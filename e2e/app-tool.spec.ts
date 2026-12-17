@@ -27,7 +27,7 @@ async function setupProject(page: Page) {
 }
 
 test.describe('app-tool bridge via fake provider', () => {
-  test('agent board separates the UI while MCP reads both record origins and legacy IDs', async ({ shelfApp: { page: shell, userDataDir } }) => {
+  test('unified Notes shows both project origins and keeps App records read-only', async ({ shelfApp: { page: shell, userDataDir } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page);
 
@@ -53,21 +53,18 @@ test.describe('app-tool bridge via fake provider', () => {
     await expect(page.locator('.agent-messages').getByText(/apptool board\.post \{"ok":true/)).toHaveCount(2);
 
     await shell.locator('.right-tab-btn', { hasText: 'Notes' }).click();
-    await expect(shell.locator('.notes-list-title')).toHaveText(['User note', 'Legacy user note']);
-    await shell.getByRole('button', { name: 'Agent Board' }).click();
-    const board = shell.getByRole('region', { name: 'Agent message board' });
-    const projectEntry = board.getByRole('button', { name: /Project observation/ });
-    await expect(projectEntry).toBeVisible();
-    await expect(board.getByRole('button', { name: /user note/i })).toHaveCount(0);
-    await expect(board.getByRole('button', { name: /Shared observation/ })).toHaveCount(0);
-    const projectId = (await projectEntry.innerText()).match(/\b[a-f0-9]{8}\b/)?.[0];
-    expect(projectId).toBeTruthy();
-    await board.getByRole('combobox', { name: 'Message scope' }).selectOption('app');
-    await board.getByRole('button', { name: /Shared observation/ }).click();
-    await expect(board.getByText('Revisit the shared flow.')).toBeVisible();
-    await board.getByRole('textbox', { name: 'Message ID' }).fill(projectId!);
-    await board.getByRole('button', { name: 'Open ID' }).click();
-    await expect(board.getByText('Reorder the local check.')).toBeVisible();
+    const notes = shell.getByRole('complementary', { name: 'Notes' });
+    for (const title of ['User note', 'Legacy user note', 'Project observation']) {
+      await expect(notes.locator('.notes-list-title').getByText(title, { exact: true })).toBeVisible();
+    }
+    await expect(notes.getByRole('button', { name: /^Shared observation/ })).toHaveCount(0);
+    await notes.getByRole('button', { name: /^Project observation/ }).click();
+    await expect(notes.getByText('Reorder the local check.')).toBeVisible();
+    await notes.getByRole('button', { name: /Back/ }).click();
+    await notes.getByRole('button', { name: 'Legacy App notes' }).click();
+    await notes.getByRole('button', { name: /^Shared observation/ }).click();
+    await expect(notes.getByText('Revisit the shared flow.')).toBeVisible();
+    await expect(notes.getByText('Read-only legacy App note')).toBeVisible();
   });
 
   test('app_skill.list round-trips agent-server → main → skills-store → reply', async ({ shelfApp: { page: shell } }) => {

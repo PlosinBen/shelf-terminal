@@ -961,7 +961,7 @@
   background: var(--danger-hover);
 }
 
-:is(.conn-btn-danger, .notes-bulk-delete:hover,
+:is(.conn-btn-danger,
   .agent-task-stop:is(:hover, .armed)):focus-visible {
   outline-color: var(--on-danger);
 }

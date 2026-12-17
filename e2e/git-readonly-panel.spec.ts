@@ -89,7 +89,7 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
       await expect(panel.locator('.notes-list-title').first()).toHaveCSS('font-size', '14px');
       await expect(panel.locator('.notes-list-time').first()).toHaveCSS('font-size', '12px');
       await expect(panel.getByRole('button', { name: /^Active\b/ })).toHaveCSS('font-size', '12px');
-      await expect(panel.getByRole('button', { name: 'Agent Board', exact: true })).toHaveCSS('font-size', '12px');
+      await expect(panel.getByRole('button', { name: 'New note', exact: true })).toHaveCSS('font-size', '12px');
     });
     await notes.getByRole('button', { name: 'Close Notes', exact: true }).click();
     const skills = await capture('Skills', async panel => {
@@ -165,12 +165,6 @@ test('Git uses the same compact header, filters and empty state as Notes', async
     const { color, fontSize, padding, textAlign } = getComputedStyle(el);
     return { color, fontSize, padding, textAlign };
   });
-  await notes.getByRole('button', { name: 'Agent Board' }).click();
-  const board = notes.getByRole('region', { name: 'Agent message board' });
-  await expect(board.getByRole('button', { name: 'Refresh' })).toHaveCSS('font-size', filterStyle.fontSize);
-  await expect(board.getByText('No messages.')).toHaveCSS('color', emptyStyle.color);
-  await notes.getByRole('button', { name: /‹ Notes/ }).click();
-
   await page.getByRole('button', { name: 'Git', exact: true }).click();
   const panel = panelOf(page);
   const empty = panel.getByRole('status');

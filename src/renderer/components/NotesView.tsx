@@ -1,155 +1,258 @@
-import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { BOARD_SCOPE, type BoardRecord, type BoardSummary } from '@shared/agent-message-board';
 import { useStore, closeRightSidebar, registerRightPanelExit } from '../store';
-import { NotesList } from './NotesList';
+import { NoteDetails, NotesList, NotesRows, type NotesRow } from './NotesList';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
-import type { NoteMeta, Filter } from './notes-types';
+import type { Filter } from './notes-types';
 import { RightPanel } from './RightPanel';
-import { AgentBoard } from './AgentBoard';
+import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
+import { ShelfModalSurface } from './ShelfModalSurface';
+import { compatibleNotes, legacyBoardNote, legacyBoardNotes, type NotesData, type NoteSummary } from './notes-data';
 import { moveMenuFocus } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
+import { renderMarkdown } from '../utils/markdown';
 
-export function NotesView() {
+interface NotesSubviewProps {
+  projectId: string;
+  onClose: () => void;
+  onChanged: () => void;
+}
+
+interface NotesViewProps {
+  data?: NotesData;
+  TrashView?: ComponentType<NotesSubviewProps>;
+  ImportDialog?: ComponentType<NotesSubviewProps & { mode: 'local' | 'remote' }>;
+}
+
+type Selection = { id: string; scope?: BoardRecord['scope']; isNew?: boolean };
+
+export function NotesView(props: NotesViewProps = {}) {
   const { projects, activeProjectIndex } = useStore();
-  const project = projects[activeProjectIndex];
-  const projectId = project?.id;
+  const [editingProjectId, setEditingProjectId] = useState<string>();
+  const projectId = editingProjectId ?? projects[activeProjectIndex]?.id;
+  const project = projects.find(item => item.id === projectId);
+  return <ProjectNotes key={projectId} {...props} projectId={projectId} projectName={project?.name}
+    onEditingChange={setEditingProjectId} />;
+}
 
-  const [notes, setNotes] = useState<NoteMeta[]>([]);
+function ProjectNotes({
+  data = compatibleNotes, TrashView, ImportDialog, projectId, projectName, onEditingChange,
+}: NotesViewProps & { projectId?: string; projectName?: string; onEditingChange: (projectId: string | undefined) => void }) {
+  const { projects } = useStore();
+  const [notes, setNotes] = useState<NoteSummary[] | null>(null);
+  const [legacyProject, setLegacyProject] = useState<BoardSummary[]>([]);
+  const [legacyApp, setLegacyApp] = useState<BoardSummary[]>([]);
   const [filter, setFilter] = useState<Filter>('active');
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [boardOpen, setBoardOpen] = useState(false);
-  // Imperative handle on the active editor so the Back button (and the Done
-  // auto-close path) can run editor-side close logic — apply title fallback,
-  // delete-if-empty, flush any pending save — before the editor unmounts.
-  const editorRef = useRef<NoteEditorHandle | null>(null);
+  const [source, setSource] = useState('');
+  const [category, setCategory] = useState('');
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [view, setView] = useState<'project' | 'legacy' | 'trash'>('project');
+  const [importMode, setImportMode] = useState<'local' | 'remote' | null>(null);
+  const [newMenu, setNewMenu] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [listError, setListError] = useState('');
+  const [legacyError, setLegacyError] = useState('');
+  const [createError, setCreateError] = useState('');
+  const [updates, setUpdates] = useState(false);
+  const [restoreFocus, setRestoreFocus] = useState<string>();
+  const backRef = useRef<HTMLButtonElement>(null);
+  const editorRef = useRef<NoteEditorHandle>(null);
+  const generation = useRef(0);
+  const previousNoteIds = useRef<Set<string> | null>(null);
 
-  // Load list when project changes
-  useEffect(() => {
-    if (!projectId) {
-      setNotes([]);
-      setActiveId(null);
-      return;
+  const refreshList = useCallback(async (notify = false) => {
+    if (!projectId) return;
+    const request = ++generation.current;
+    try {
+      const next = await data.list(projectId);
+      if (request !== generation.current) return;
+      if (notify && previousNoteIds.current && next.some(note => !previousNoteIds.current?.has(note.id))) setUpdates(true);
+      previousNoteIds.current = new Set(next.map(note => note.id));
+      setNotes(next);
+      setListError('');
+    } catch (error) {
+      if (request === generation.current) setListError(String(error));
     }
-    window.shelfApi.notes.list(projectId).then(setNotes);
-    setActiveId(null);
-  }, [projectId]);
+  }, [data, projectId]);
 
-  // Refresh list helper
-  const refreshList = useCallback(async () => {
-    if (!projectId) return;
-    const list = await window.shelfApi.notes.list(projectId);
-    setNotes(list);
-  }, [projectId]);
+  useEffect(() => {
+    void refreshList();
+    const unsubscribe = projectId && data.subscribe?.(projectId, () => { void refreshList(true); });
+    const invalidate = () => { generation.current += 1; };
+    return () => {
+      invalidate();
+      if (unsubscribe) unsubscribe();
+    };
+  }, [data, projectId, refreshList]);
 
-  const handleNew = useCallback(async () => {
+  useEffect(() => {
     if (!projectId) return;
-    const meta = await window.shelfApi.notes.create(projectId);
-    await refreshList();
-    setActiveId(meta.id);
-  }, [projectId, refreshList]);
+    let active = true;
+    legacyBoardNotes(projectId, BOARD_SCOPE.APP).then(
+      rows => { if (active) setLegacyApp(rows); },
+      error => { if (active) setLegacyError(String(error)); },
+    );
+    if (data === compatibleNotes) {
+      legacyBoardNotes(projectId, BOARD_SCOPE.PROJECT).then(
+        rows => { if (active) setLegacyProject(rows); },
+        error => { if (active) setLegacyError(String(error)); },
+      );
+    }
+    return () => { active = false; };
+  }, [data, projectId]);
+
+  const handleNew = async () => {
+    if (!projectId || creating) return;
+    setNewMenu(false);
+    setCreating(true);
+    setCreateError('');
+    try {
+      const note = await data.create(projectId);
+      onEditingChange(projectId);
+      setSelection({ id: note.id, isNew: true });
+      setFilter('active');
+      setSource('');
+      setCategory('');
+      void refreshList();
+    } catch (error) {
+      setCreateError(String(error));
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const canLeave = useCallback(async () => editorRef.current?.close() ?? true, []);
   useLayoutEffect(() => registerRightPanelExit('notes', canLeave), [canLeave]);
 
-  const handleBack = useCallback(async () => {
-    if (!(await canLeave())) return;
-    setActiveId(null);
-    await refreshList();
-  }, [canLeave, refreshList]);
+  const handleBack = async () => {
+    if (selection) {
+      if (!(await canLeave())) return;
+      setRestoreFocus(selection.id);
+      setSelection(null);
+      onEditingChange(undefined);
+      void refreshList();
+    } else {
+      setView('project');
+    }
+  };
 
-  const handleDelete = useCallback(async (id: string) => {
-    if (!projectId) return;
-    const confirmed = await window.shelfApi.dialog.confirm(
-      'Delete note',
-      'Permanently delete this note? This cannot be undone.',
-      'Delete',
-    );
-    if (!confirmed) return;
-    await window.shelfApi.notes.delete(projectId, id);
-    setActiveId(current => current === id ? null : current);
-    await refreshList();
-  }, [projectId, refreshList]);
+  useLayoutEffect(() => {
+    if (selection?.scope) backRef.current?.focus();
+  }, [selection]);
 
-  // Include the count so the user can review the scope before deleting.
-  const handleDeleteAllDone = useCallback(async () => {
-    if (!projectId) return;
-    const doneCount = notes.filter((n) => n.isDone).length;
-    if (doneCount === 0) return;
-    const ok = await window.shelfApi.dialog.confirm(
-      'Delete done notes',
-      `Delete ${doneCount} done note${doneCount === 1 ? '' : 's'}? This cannot be undone.`,
-      'Delete',
-    );
-    if (!ok) return;
-    await window.shelfApi.notes.deleteAllDone(projectId);
-    await refreshList();
-  }, [projectId, notes, refreshList]);
-
-  const counts = useMemo(() => ({
-    active: notes.filter((n) => !n.isDone).length,
-    done: notes.filter((n) => n.isDone).length,
-    all: notes.length,
-  }), [notes]);
-
-  const filtered = useMemo(() => {
-    if (filter === 'active') return notes.filter((n) => !n.isDone);
-    if (filter === 'done') return notes.filter((n) => n.isDone);
-    return notes;
-  }, [notes, filter]);
-
-  const inActive = activeId !== null;
+  const toRow = (note: Omit<NotesRow, 'author'> & { source?: NoteSummary['source'] }): NotesRow => {
+    const sourceProject = projects.find(project => project.id === note.source?.projectId);
+    const view = sourceProject?.tabs.find(tab => tab.type === 'agent' && tab.id === note.source?.viewId);
+    const projectLabel = sourceProject?.name ?? note.source?.projectId ?? projectName;
+    return { ...note, author: view?.label ?? projectLabel ?? '' };
+  };
+  const projectNotes = (notes ?? []).map(toRow);
+  const projectRecords = legacyProject.filter(record => !projectNotes.some(note => note.id === record.id));
+  const rows = [...projectNotes, ...projectRecords.map(toRow)]
+    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+  const changed = () => { void refreshList(); };
+  const back = selection || view !== 'project';
 
   return (
     <RightPanel
-      className="notes-view"
+      className={`notes-view${back ? ' notes-subview' : ''}`}
       aria-label="Notes"
-      {...(inActive ? tabFieldScope : {})}
-      onKeyDown={!inActive && !boardOpen ? moveMenuFocus : undefined}
+      {...(selection && !selection.scope ? tabFieldScope : {})}
+      onKeyDown={view !== 'trash' && !newMenu && !importMode ? moveMenuFocus : undefined}
       onRequestClose={() => closeRightSidebar('notes')}
-      header={(
-        <>
-          {boardOpen ? (
-            <PanelButton className="notes-back" onClick={() => setBoardOpen(false)}>‹ Notes</PanelButton>
-          ) : inActive ? (
-            <PanelButton className="notes-back" onClick={handleBack}>‹ Back</PanelButton>
-          ) : (
-            <span className="right-panel-title notes-title">Notes</span>
-          )}
+      header={<>
+        {back && <PanelButton ref={backRef} className="notes-back" onClick={handleBack}>‹ Back</PanelButton>}
+        <span className="right-panel-title notes-title">{view === 'legacy' ? 'Legacy App notes' : view === 'trash' ? 'Trash' : 'Notes'}</span>
+        {projectId && !back && (
           <PanelActionBar>
-            {projectId && !inActive && !boardOpen && (
-              <PanelButton className="notes-back" onClick={() => setBoardOpen(true)}>Agent Board</PanelButton>
-            )}
-            {projectId && !inActive && !boardOpen && (
-              <PanelButton variant="icon" className="notes-new-btn" onClick={handleNew} aria-label="New note" title="New note">+</PanelButton>
-            )}
+            {TrashView && <PanelButton onClick={() => setView('trash')}>Trash</PanelButton>}
+            <PanelButton variant="primary" className="notes-new-btn" disabled={creating} onClick={() => ImportDialog ? setNewMenu(true) : void handleNew()} aria-label="New note" title="New note">+ New</PanelButton>
           </PanelActionBar>
-        </>
-      )}
+        )}
+      </>}
     >
-      {!projectId ? (
-        <PanelEmptyState className="notes-empty">No project selected.</PanelEmptyState>
-      ) : boardOpen ? (
-        <AgentBoard key={projectId} projectId={projectId} />
-      ) : inActive ? (
-        <NoteEditor
-          key={activeId}
-          ref={editorRef}
-          projectId={projectId}
-          noteId={activeId!}
-          onAfterSave={refreshList}
-          onDelete={() => handleDelete(activeId!)}
-          onRequestBack={handleBack}
-        />
-      ) : (
-        <NotesList
-          notes={filtered}
-          counts={counts}
-          filter={filter}
-          onFilterChange={setFilter}
-          onPick={setActiveId}
-          onDeleteAllDone={handleDeleteAllDone}
-        />
-      )}
+      {!projectId ? <PanelEmptyState className="notes-empty">No project selected.</PanelEmptyState>
+        : view === 'trash' && TrashView ? <TrashView projectId={projectId} onClose={() => setView('project')} onChanged={changed} />
+        : selection?.scope ? <ReadOnlyNote key={selection.id} scope={selection.scope} id={selection.id} projectId={projectId} author={rows.find(note => note.id === selection.id)?.author} />
+        : selection ? (
+          <NoteEditor
+            key={selection.id}
+            ref={editorRef}
+            data={data}
+            projectId={projectId}
+            noteId={selection.id}
+            isNew={selection.isNew}
+            author={rows.find(note => note.id === selection.id)?.author ?? projectName}
+            onAfterSave={refreshList}
+            onRemoved={() => { setSelection(null); onEditingChange(undefined); changed(); }}
+            onRequestBack={handleBack}
+          />
+        ) : view === 'legacy' ? (
+          <div className="notes-body">
+            <NotesRows notes={legacyApp.map(toRow)} restoreFocus={restoreFocus} onPick={id => { setRestoreFocus(undefined); setSelection({ id, scope: BOARD_SCOPE.APP }); }} />
+          </div>
+        ) : (
+          <>
+            <div className="notes-project-name">{projectName}</div>
+            {listError && <div className="notes-save-error" role="alert">{listError} <PanelButton onClick={changed}>Retry</PanelButton></div>}
+            {legacyError && <div className="notes-save-error" role="alert">{legacyError}</div>}
+            {createError && <div className="notes-save-error" role="alert">{createError}</div>}
+            {updates && <div className="notes-update-banner" role="status">New notes are available. <PanelButton onClick={() => setUpdates(false)}>Dismiss</PanelButton></div>}
+            {notes !== null || rows.length > 0 ? (
+              <NotesList notes={rows} filter={filter} onFilterChange={setFilter} source={source} onSourceChange={setSource}
+                category={category} onCategoryChange={setCategory} restoreFocus={restoreFocus} onPick={id => {
+                  setRestoreFocus(undefined);
+                  const scope = projectRecords.some(record => record.id === id) ? BOARD_SCOPE.PROJECT : undefined;
+                  if (!scope) onEditingChange(projectId);
+                  setSelection({ id, scope });
+                }} />
+            ) : !listError && <PanelEmptyState className="notes-empty">Loading…</PanelEmptyState>}
+            {legacyApp.length > 0 && <div className="notes-legacy-footer"><PanelButton onClick={() => setView('legacy')}>Legacy App notes</PanelButton></div>}
+          </>
+        )}
+      {newMenu && <ShelfModalSurface label="New note" initialFocus="button" dismiss={() => setNewMenu(false)} className="notes-new-menu">
+        <PanelButton onClick={handleNew}>Blank note</PanelButton>
+        <PanelButton onClick={() => { setNewMenu(false); setImportMode('local'); }}>Import from this computer</PanelButton>
+        <PanelButton onClick={() => { setNewMenu(false); setImportMode('remote'); }}>Import from project connection</PanelButton>
+        <PanelButton onClick={() => setNewMenu(false)}>Cancel</PanelButton>
+      </ShelfModalSurface>}
+      {ImportDialog && importMode && projectId && <ImportDialog projectId={projectId} mode={importMode} onClose={() => setImportMode(null)} onChanged={changed} />}
     </RightPanel>
+  );
+}
+
+function ReadOnlyNote({ projectId, id, scope, author }: { projectId: string; id: string; scope: BoardRecord['scope']; author?: string }) {
+  const [record, setRecord] = useState<BoardRecord | null>(null);
+  const [error, setError] = useState('');
+  const [copyStatus, setCopyStatus] = useState('');
+  useEffect(() => {
+    let active = true;
+    legacyBoardNote(projectId, id, scope).then(
+      note => { if (active) setRecord(note); },
+      failure => { if (active) setError(String(failure)); },
+    );
+    return () => { active = false; };
+  }, [projectId, id, scope]);
+
+  if (error) return <div className="notes-save-error" role="alert">{error}</div>;
+  if (!record) return <PanelEmptyState>Loading…</PanelEmptyState>;
+  return (
+    <article className="notes-body notes-readonly">
+      <h2>{record.title || 'Untitled note'}</h2>
+      <NoteDetails note={{ ...record, author }} />
+      {scope === BOARD_SCOPE.APP && <PanelActionBar>
+        <PanelButton onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(record.body);
+            setCopyStatus('Copied Markdown.');
+          } catch (failure) {
+            setCopyStatus(String(failure));
+          }
+        }}>Copy Markdown</PanelButton>
+        {copyStatus && <span role="status">{copyStatus}</span>}
+      </PanelActionBar>}
+      <p className="notes-list-time">{scope === BOARD_SCOPE.APP ? 'Read-only legacy App note' : 'Read-only project record'}</p>
+      <div className="notes-preview" dangerouslySetInnerHTML={{ __html: renderMarkdown(record.body, { breaks: true }) }} />
+    </article>
   );
 }

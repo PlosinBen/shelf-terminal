@@ -188,7 +188,9 @@ Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[
 
 `npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。共存案例以兩種順序開啟 Notes 與 Autopilot，讓 Notes 和 Skills 同時保留草稿，並在 Notes 關閉待保存時開關 MCP、嘗試關閉 Skills 及重複請求關閉 Notes。最後分別修正、保存及關閉兩個編輯器。
 
-`e2e/notes.spec.ts` 透過隔離的 Agent Board IPC 回覆，核對 Saffron 主題下的控制項尺寸、整列按鈕和長標題在窄欄換行，並驗證範圍切換、刷新、鍵盤開啟資料、返回及錯誤回饋。一般寬度和窄欄的截圖存於 Playwright test output。`e2e/worktree-manual-create.spec.ts` 核對 New Worktree 的啟動訊息與 Autopilot 權限控制項樣式及鍵盤操作。`e2e/worktree-reconciliation.spec.ts` 核對側欄掃描警告與專案名稱的垂直中心，以及警告彈出面板的按鈕樣式。
+[`e2e/notes.spec.ts`](../e2e/notes.spec.ts) 在 Electron 核對合併清單、來源與類型篩選、唯讀舊 App 筆記、280px／400px 版面及鍵盤操作，並保存畫面。IPC fixture 回傳 revision 衝突和新版筆記，用來驗證離開時保留草稿、重新載入與更新提示。圖片 fixture 核對貼上、相對引用、解除引用和標記 Done 後仍能讀取原圖。真實 MCP、root 儲存、Trash 和匯入入口需在接線後獨立驗證。
+
+`e2e/worktree-manual-create.spec.ts` 核對 New Worktree 的啟動訊息與 Autopilot 權限控制項樣式及鍵盤操作。`e2e/worktree-reconciliation.spec.ts` 核對側欄掃描警告與專案名稱的垂直中心，以及警告彈出面板的按鈕樣式。
 
 同一 reconciliation spec 使用隔離 Git checkout，在請求 1000px 與 320px 的 Electron 視窗核對 worktree 無法使用時的字級、長路徑折行與按鈕排列。案例透過鍵盤觸發重新掃描與移除，並核對 Long-term worktree 保護及移除確認。
 

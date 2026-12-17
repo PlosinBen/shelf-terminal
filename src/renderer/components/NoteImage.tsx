@@ -1,53 +1,51 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-/**
- * Reusable thumbnail row item for note image attachments.
- *
- * Loads bytes via `notes.readImage` IPC, exposes them through a Blob URL, and
- * owns the URL's lifecycle so it's revoked on unmount or `filename` change.
- * Hover reveals an ✕ in the top-right that calls `onRemove` — the parent
- * is responsible for actually dropping the filename from its images array.
- *
- * Shared by NotesView (sidebar panel) and QuickNoteOverlay (paste-capture
- * popup). Both surfaces want the exact same "image renders below the
- * textarea, ✕ on hover" behavior, so the component lives at the components/
- * top level rather than inside either consumer.
- */
 export function NoteImage({
-  projectId,
-  filename,
-  onRemove,
+  projectId, filename, onRemove, readImage, showFilename,
 }: {
   projectId: string;
   filename: string;
-  onRemove: () => void;
+  onRemove?: () => void;
+  readImage?: (filename: string) => Promise<ArrayBuffer | null>;
+  showFilename?: boolean;
 }) {
   const [src, setSrc] = useState('');
+  const [error, setError] = useState(false);
   useEffect(() => {
     let cancelled = false;
     let url = '';
-    window.shelfApi.notes.readImage(projectId, filename).then((buf) => {
-      if (cancelled || !buf) return;
-      url = URL.createObjectURL(new Blob([buf]));
+    setSrc('');
+    setError(false);
+    const read = readImage ? readImage(filename) : window.shelfApi.notes.readImage(projectId, filename);
+    read.then(buffer => {
+      if (cancelled) return;
+      if (!buffer) {
+        setError(true);
+        return;
+      }
+      url = URL.createObjectURL(new Blob([buffer]));
       setSrc(url);
-    });
+    }).catch(() => { if (!cancelled) setError(true); });
     return () => {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [projectId, filename]);
+  }, [projectId, filename, readImage]);
+
   return (
     <div className="notes-image-wrap">
-      {src && <img src={src} className="notes-image" alt="" />}
-      <button
+      {src && <img src={src} className="notes-image" alt={showFilename ? filename : ''} onError={() => setError(true)} />}
+      {error && <span role="status">Image unavailable</span>}
+      {showFilename && <span className="notes-image-filename">{filename}</span>}
+      {onRemove && <button
         type="button"
         className="notes-image-remove"
         onClick={onRemove}
         title="Remove image"
-        aria-label="Remove image"
+        aria-label={showFilename ? `Unlink ${filename}` : 'Remove image'}
       >
         ×
-      </button>
+      </button>}
     </div>
   );
 }

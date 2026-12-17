@@ -1,75 +1,123 @@
-import { PanelActionBar, PanelButton, PanelEmptyState, PanelFilterBar, PanelList, PanelListRow, StatusBadge } from './PanelContent';
-import type { NoteMeta, Filter } from './notes-types';
+import { useLayoutEffect, useRef } from 'react';
+import { PanelButton, PanelEmptyState, PanelFilterBar, PanelList, PanelListRow, StatusBadge } from './PanelContent';
+import { RECORD_ORIGIN } from '@shared/agent-message-board';
+import type { Filter } from './notes-types';
 
-export function NotesList({
-  notes, counts, filter, onFilterChange, onPick, onDeleteAllDone,
-}: {
-  notes: NoteMeta[];
-  counts: { active: number; done: number; all: number };
-  filter: Filter;
-  onFilterChange: (f: Filter) => void;
-  onPick: (id: string) => void;
-  onDeleteAllDone: () => void;
-}) {
-  // Bulk-action row only surfaces when there's actually something to act on
-  // — keeps the toolbar clean for Active / All filters.
-  const showBulkRow = filter === 'done' && counts.done > 0;
+export interface NotesRow {
+  id: string;
+  title: string;
+  origin: keyof typeof sources;
+  category: string;
+  updatedAt: string;
+  author: string;
+  isDone?: boolean;
+  excerpt?: string;
+}
+
+const sources = {
+  [RECORD_ORIGIN.USER]: 'User note',
+  [RECORD_ORIGIN.AGENT]: 'Agent record',
+};
+
+const statuses: Filter[] = ['active', 'done', 'all'];
+
+function categoryLabel(category: string) {
+  if (category === 'note' || !category) return 'General';
+  return category.charAt(0).toUpperCase() + category.slice(1);
+}
+
+export function NoteDetails({ note }: { note: Omit<NotesRow, 'author'> & { author?: string } }) {
+  const updated = new Date(note.updatedAt);
   return (
     <>
-      <PanelFilterBar>
-        <FilterTab label="Active" count={counts.active} active={filter === 'active'} onClick={() => onFilterChange('active')} />
-        <FilterTab label="Done" count={counts.done} active={filter === 'done'} onClick={() => onFilterChange('done')} />
-        <FilterTab label="All" count={counts.all} active={filter === 'all'} onClick={() => onFilterChange('all')} />
-      </PanelFilterBar>
-      {showBulkRow && (
-        <PanelActionBar className="notes-bulk-row">
-          <PanelButton variant="danger" className="notes-bulk-delete" onClick={onDeleteAllDone}>Delete all</PanelButton>
-        </PanelActionBar>
-      )}
-      <div className="notes-body">
-        {notes.length === 0 ? (
-          <PanelEmptyState className="notes-empty">{counts.all === 0 ? 'No notes yet' : 'No notes match this filter'}</PanelEmptyState>
-        ) : (
-          <PanelList className="notes-list">
-            {notes.map((n) => (
-              <li key={n.id}>
-                <PanelListRow
-                  className={`notes-list-item ${n.isDone ? 'notes-list-item-done' : ''}`}
-                  title={<span className="notes-list-title">{n.title || '(untitled)'}</span>}
-                  meta={<span className="notes-list-time">{relativeTime(n.updated)}</span>}
-                  button={{ onClick: () => onPick(n.id) }}
-                />
-              </li>
-            ))}
-          </PanelList>
-        )}
-      </div>
+      <span className="notes-badges">
+        <StatusBadge>{sources[note.origin]}</StatusBadge>
+        <StatusBadge>{categoryLabel(note.category)}</StatusBadge>
+        {note.isDone && <StatusBadge tone="success">Done</StatusBadge>}
+      </span>
+      <span className="notes-list-time">
+        {note.author ?? sources[note.origin]}
+        {Number.isFinite(updated.getTime()) && <> · Updated <time dateTime={note.updatedAt}>{updated.toLocaleDateString()}</time></>}
+      </span>
     </>
   );
 }
 
-function FilterTab({
-  label, count, active, onClick,
-}: { label: string; count: number; active: boolean; onClick: () => void }) {
+export function NotesRows({ notes, onPick, restoreFocus }: {
+  notes: NotesRow[];
+  onPick: (id: string) => void;
+  restoreFocus?: string;
+}) {
+  const restoredButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    restoredButton.current?.focus();
+  }, [restoreFocus]);
   return (
-    <PanelButton
-      className={`notes-filter-tab ${active ? 'active' : ''}`}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      {label} <StatusBadge className="notes-filter-count">{count}</StatusBadge>
-    </PanelButton>
+    <PanelList className="notes-list">
+      {notes.map(note => (
+        <li key={note.id}>
+          <PanelListRow
+            className="notes-list-item"
+            title={<span className="notes-list-title">{note.title || 'Untitled note'}</span>}
+            subtitle={<>
+              {note.excerpt && <span className="notes-excerpt">{note.excerpt}</span>}
+              <NoteDetails note={note} />
+            </>}
+            button={{
+              onClick: () => onPick(note.id),
+              ref: note.id === restoreFocus ? restoredButton : undefined,
+            }}
+          />
+        </li>
+      ))}
+    </PanelList>
   );
 }
 
-function relativeTime(iso: string): string {
-  if (!iso) return '';
-  const t = new Date(iso).getTime();
-  if (!Number.isFinite(t)) return '';
-  const diff = Date.now() - t;
-  if (diff < 60_000) return 'just now';
-  if (diff < 3600_000) return `${Math.round(diff / 60_000)}m ago`;
-  if (diff < 86_400_000) return `${Math.round(diff / 3600_000)}h ago`;
-  if (diff < 7 * 86_400_000) return `${Math.round(diff / 86_400_000)}d ago`;
-  return new Date(iso).toLocaleDateString();
+export function NotesList({
+  notes, filter, onFilterChange, source, onSourceChange, category, onCategoryChange, onPick, restoreFocus,
+}: {
+  notes: NotesRow[];
+  filter: Filter;
+  onFilterChange: (filter: Filter) => void;
+  source: string;
+  onSourceChange: (source: string) => void;
+  category: string;
+  onCategoryChange: (category: string) => void;
+  onPick: (id: string) => void;
+  restoreFocus?: string;
+}) {
+  const categories = Array.from(new Set(notes.map(note => note.category))).sort();
+  const visible = notes.filter(note =>
+    (filter === 'all' || Boolean(note.isDone) === (filter === 'done')) &&
+    (!source || note.origin === source) &&
+    (!category || note.category === category),
+  );
+  return (
+    <>
+      <PanelFilterBar className="notes-filters">
+        <div className="notes-status-filters" role="group" aria-label="Status">
+          {statuses.map(status => (
+            <PanelButton key={status} className={`notes-filter-tab ${filter === status ? 'active' : ''}`} aria-pressed={filter === status} onClick={() => onFilterChange(status)}>
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+            </PanelButton>
+          ))}
+        </div>
+        <select aria-label="Source" value={source} onChange={event => onSourceChange(event.target.value)}>
+          <option value="">Source: all</option>
+          {Object.entries(sources).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <select aria-label="Type" value={category} onChange={event => onCategoryChange(event.target.value)}>
+          <option value="">Type: all</option>
+          {category && !categories.includes(category) && <option value={category}>{categoryLabel(category)}</option>}
+          {categories.map(value => <option key={value} value={value}>{categoryLabel(value)}</option>)}
+        </select>
+      </PanelFilterBar>
+      <div className="notes-body">
+        {visible.length
+          ? <NotesRows notes={visible} onPick={onPick} restoreFocus={restoreFocus} />
+          : <PanelEmptyState className="notes-empty">{notes.length ? 'No notes match these filters.' : 'No notes yet'}</PanelEmptyState>}
+      </div>
+    </>
+  );
 }

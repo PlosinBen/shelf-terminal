@@ -1,12 +1,13 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { connectToProject, test as shelfTest } from './helpers';
+import { connectToProject, openAgentFromProject, test as shelfTest } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { BOARD_SCOPE } from '../src/shared/agent-message-board';
+import { NOTE_REVISION_CONFLICT } from '../src/shared/markdown-note';
+import { BOARD_SCOPE, RECORD_ORIGIN } from '../src/shared/agent-message-board';
 import { IPC } from '../src/shared/ipc-channels';
-import { selectTheme, stubNativeConfirmation } from './helpers';
+import { stubNativeConfirmation } from './helpers';
 import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
 
 // Notes is a per-project panel, so we need a project on disk before launch.
@@ -28,7 +29,7 @@ function seedProject(userDataDir: string) {
   const project = {
     id: PROJECT_ID,
     name: 'Notes Test',
-    cwd: os.homedir(),
+    cwd: userDataDir,
     connection: { type: 'local' },
     maxTabs: 5,
   };
@@ -79,6 +80,25 @@ shelfTest('Notes form cycles title, status and body without landing on its actio
   await expect(editor).toBeFocused();
 });
 
+shelfTest('Send to Agent saves the note and stages its content in the composer', async ({ shelfApp: { page, userDataDir } }) => {
+  const project = 'Note to Agent';
+  await page.evaluate(({ cwd, name }) => window.shelfApi.project.add({
+    name, cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), { cwd: userDataDir, name: project });
+  await page.reload();
+  await page.getByRole('group', { name: project, exact: true }).click();
+  const runtime = await openAgentFromProject(page);
+  await openNotesPanel(runtime);
+  const panel = runtime.getByRole('complementary', { name: 'Notes' });
+  await panel.getByRole('button', { name: 'New note' }).click();
+  await panel.getByRole('textbox', { name: 'Markdown body' }).fill('Draft for Agent');
+  await panel.getByRole('button', { name: 'Send to Agent' }).click();
+  await expect(runtime.locator('.agent-textarea:visible')).toHaveValue('Draft for Agent');
+  await expect(panel).toHaveCount(0);
+  await openNotesPanel(runtime);
+  await expect(panel.getByRole('button', { name: /^Draft for Agent/ })).toBeVisible();
+});
+
 test.describe('Notes panel', () => {
   let userDataDir: string;
   let app: ElectronApplication;
@@ -112,84 +132,169 @@ test.describe('Notes panel', () => {
     await editor.fill('Keyboard note');
     await panel.locator('.notes-back').click();
 
-    await panel.getByRole('button', { name: /^All/ }).focus();
-    await page.keyboard.press('ArrowDown');
+    await panel.getByRole('button', { name: /^Keyboard note/ }).focus();
     await expect(panel.getByRole('button', { name: /^Keyboard note/ })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(editor).toHaveValue('Keyboard note');
   });
 
-  test('Agent Board fits the Notes sidebar and preserves message actions', async ({}, testInfo) => {
-    await app.evaluate(({ ipcMain }, { list, get, projectScope }) => {
-      const record = { id: 'a1b2c3', title: `Fixture record ${'LongTitle'.repeat(8)}`, category: 'test', createdAt: '2026-01-01T00:00:00Z', scope: projectScope };
-      let projectReads = 0;
+  test('unified Notes filters, renders narrow rows, and keeps legacy App notes read-only', async ({}, testInfo) => {
+    await app.evaluate(({ ipcMain }, { list, get, scopes, origins, projectId }) => {
+      const record = {
+        id: 'a1b2c3', title: `Research ${'LongTitle'.repeat(8)}`, category: 'research',
+        createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+        origin: origins.AGENT, source: { projectId, sessionId: 'test-session' },
+        scope: scopes.PROJECT, body: 'Project observation',
+      };
+      const legacy = { ...record, id: 'd4e5f6', title: 'Shared observation', body: 'Legacy App content', scope: scopes.APP };
       ipcMain.removeHandler(list);
-      ipcMain.handle(list, (_event, _projectId, scope) => {
-        if (scope !== projectScope) return [];
-        if (++projectReads === 2) throw new Error('Fixture list error');
-        return [record];
-      });
+      ipcMain.handle(list, (_event, _projectId, scope) => scope === scopes.PROJECT ? [record] : [legacy]);
       ipcMain.removeHandler(get);
-      ipcMain.handle(get, (_event, _projectId, id) => {
-        if (id !== record.id) throw new Error('Unknown fixture record');
-        return { ...record, body: 'Fixture message body' };
-      });
-    }, { list: IPC.AGENT_BOARD_LIST, get: IPC.AGENT_BOARD_GET, projectScope: BOARD_SCOPE.PROJECT });
-    await selectTheme(page, 'saffron');
+      ipcMain.handle(get, (_event, _projectId, id) => id === record.id ? record : legacy);
+    }, { list: IPC.AGENT_BOARD_LIST, get: IPC.AGENT_BOARD_GET, scopes: BOARD_SCOPE, origins: RECORD_ORIGIN, projectId: PROJECT_ID });
+
+    await page.evaluate(projectId => window.shelfApi.notes.quickCreate(projectId, '# Personal notes\n\nReview the project plan.'), PROJECT_ID);
     await openNotesPanel(page);
-    await page.getByRole('button', { name: 'Agent Board', exact: true }).click();
-    const board = page.getByRole('region', { name: 'Agent message board' });
-    const id = board.getByRole('textbox', { name: 'Message ID' });
-    const open = board.getByRole('button', { name: 'Open ID' });
-    const scope = board.getByRole('combobox', { name: 'Message scope' });
-    const refresh = board.getByRole('button', { name: 'Refresh' });
-    const entry = board.getByRole('button', { name: /Fixture record/ });
     const panel = page.getByRole('complementary', { name: 'Notes' });
+    await expect(panel.getByRole('button', { name: /^Personal notes/ })).toBeVisible();
+    const entry = panel.getByRole('button', { name: /^Research LongTitle/ });
     const separator = page.getByRole('separator', { name: 'Resize Notes' });
     await expect(entry).toBeVisible();
-    await panel.screenshot({ path: testInfo.outputPath('normal-list.png') });
-    const normalWidth = Number(await separator.getAttribute('aria-valuenow'));
+    await expect(panel).toHaveCSS('width', '400px');
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-list-400.png') });
     await separator.press('Home');
-    await expect.poll(async () => Number(await separator.getAttribute('aria-valuenow'))).toBeLessThan(normalWidth);
-    await panel.screenshot({ path: testInfo.outputPath('narrow-list.png') });
-    await expect(open).toBeDisabled();
-    await id.fill('   ');
-    await expect(open).toBeDisabled();
-    for (const control of [id, scope, open, refresh]) {
-      await expect.soft(control).toHaveCSS('height', '26px', { timeout: 1000 });
-    }
-    await expect.soft(entry).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)', { timeout: 1000 });
-    await expect.soft(entry).toHaveCSS('padding-left', '16px', { timeout: 1000 });
-    expect.soft(await entry.evaluate(node => node.offsetWidth)).toBe(await board.evaluate(node => node.clientWidth));
-    expect.soft(await board.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
-    const title = entry.getByText(/^Fixture record/);
-    expect.soft(await title.evaluate(node => {
+    await expect(panel).toHaveCSS('width', '280px');
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-list-280.png') });
+    expect(await panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    const title = entry.getByText(/^Research LongTitle/);
+    expect(await title.evaluate(node => {
       const range = document.createRange();
       range.selectNodeContents(node);
       return range.getClientRects().length;
     })).toBeGreaterThan(1);
+
+    const source = panel.getByRole('combobox', { name: 'Source' });
+    await source.selectOption(RECORD_ORIGIN.USER);
+    await expect(entry).toHaveCount(0);
+    await source.selectOption(RECORD_ORIGIN.AGENT);
+    await panel.getByRole('combobox', { name: 'Type' }).selectOption('research');
     await entry.press('Enter');
-    await expect(board.getByText('Fixture message body')).toBeVisible();
-    const back = board.getByRole('button', { name: 'Back to messages' });
-    await panel.screenshot({ path: testInfo.outputPath('narrow-detail.png') });
-    await back.press('Enter');
-    await expect(entry).toBeVisible();
-    await refresh.click();
-    await expect(board.getByRole('alert')).toContainText('Fixture list error');
-    await refresh.click();
-    await expect(entry).toBeVisible();
-    await scope.selectOption(BOARD_SCOPE.APP);
-    await expect(board.getByText('No messages.')).toBeVisible();
-    await id.fill('unknown');
-    await open.click();
-    await expect(board.getByRole('alert')).toContainText('Unknown fixture record');
-    await id.fill(' a1b2c3 ');
-    await id.press('Enter');
-    await expect(board.getByText('Fixture message body')).toBeVisible();
-    await back.click();
-    await expect(board.getByText('No messages.')).toBeVisible();
-    await scope.selectOption(BOARD_SCOPE.PROJECT);
-    await expect(entry).toBeVisible();
+    await expect(panel.getByText('Project observation')).toBeVisible();
+    await panel.getByRole('button', { name: /Back/ }).click();
+    await expect(source).toHaveValue(RECORD_ORIGIN.AGENT);
+    await panel.getByRole('button', { name: 'Legacy App notes' }).click();
+    await panel.getByRole('button', { name: /Shared observation/ }).click();
+    await expect(panel.getByText('Legacy App content')).toBeVisible();
+    await expect(panel.getByText('Read-only legacy App note')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  });
+
+  test('revision conflicts preserve the draft and reject a stale close', async ({}, testInfo) => {
+    await app.evaluate(({ ipcMain }, { channels, conflict, origin, projectId }) => {
+      const note = {
+        id: 'versioned-note', rootProjectId: projectId, title: 'Concurrent work', body: 'Previous body',
+        category: 'feature', origin, source: { projectId }, isDone: false, images: [],
+        createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', revision: 1,
+      };
+      let writes = 0;
+      ipcMain.removeHandler(channels.NOTES_LIST);
+      ipcMain.handle(channels.NOTES_LIST, () => {
+        const { body: _body, ...summary } = note;
+        return writes ? [summary, { ...summary, id: 'new-note', title: 'Agent update' }] : [summary];
+      });
+      ipcMain.removeHandler(channels.NOTES_GET);
+      ipcMain.handle(channels.NOTES_GET, () => note);
+      ipcMain.removeHandler(channels.NOTES_UPDATE);
+      ipcMain.handle(channels.NOTES_UPDATE, (_event, { patch }) => {
+        writes += 1;
+        if (writes > 1 || patch.expectedRevision !== 1) throw new Error('Unexpected write after conflict');
+        note.revision = 2;
+        note.body = 'Saved elsewhere';
+        return { ok: false, code: conflict, currentRevision: note.revision };
+      });
+    }, { channels: IPC, conflict: NOTE_REVISION_CONFLICT, origin: RECORD_ORIGIN.AGENT, projectId: PROJECT_ID });
+    await openNotesPanel(page);
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    const separator = page.getByRole('separator', { name: 'Resize Notes' });
+    await panel.getByRole('button', { name: /^Concurrent work/ }).click();
+    await expect(panel.getByText('Previous body')).toBeVisible();
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-preview-400.png') });
+    await separator.press('Home');
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-preview-280.png') });
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = panel.getByRole('textbox', { name: 'Markdown body' });
+    await editor.fill('My concurrent draft');
+    await expect(panel.getByRole('alert')).toContainText('revision 2');
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-conflict-280.png') });
+    await panel.getByRole('button', { name: 'Close Notes' }).click();
+    await expect(editor).toHaveValue('My concurrent draft');
+    await expect(panel.getByRole('alert')).toContainText('Your draft is still here');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await stubNativeConfirmation(app, true);
+    await panel.getByRole('button', { name: 'Discard draft and reload' }).click();
+    await expect(panel.getByText('Saved elsewhere')).toBeVisible();
+    await panel.getByRole('button', { name: /Back/ }).click();
+    await expect(panel.getByRole('status')).toContainText('New notes are available');
+    await expect(panel.getByRole('button', { name: /^Agent update/ })).toBeVisible();
+  });
+
+  test('versioned attachment unlink updates the note and preserves image bytes', async ({}, testInfo) => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await app.evaluate(({ ipcMain }, { channels, conflict, origin, projectId }) => {
+      const note = {
+        id: 'attachment-note', rootProjectId: projectId, title: 'Attachment check', body: 'Text body',
+        category: 'note', origin, source: { projectId }, isDone: false, images: [] as string[],
+        revision: 1, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+      };
+      let image: ArrayBuffer | null = null;
+      ipcMain.removeHandler(channels.NOTES_LIST);
+      ipcMain.handle(channels.NOTES_LIST, () => {
+        const { body: _body, ...summary } = note;
+        return [summary];
+      });
+      ipcMain.removeHandler(channels.NOTES_GET);
+      ipcMain.handle(channels.NOTES_GET, () => note);
+      ipcMain.removeHandler(channels.NOTES_SAVE_IMAGE);
+      ipcMain.handle(channels.NOTES_SAVE_IMAGE, (_event, { buffer }) => {
+        image = buffer;
+        return 'shot.png';
+      });
+      ipcMain.removeHandler(channels.NOTES_READ_IMAGE);
+      ipcMain.handle(channels.NOTES_READ_IMAGE, (_event, { filename }) => filename === 'shot.png' ? image : null);
+      ipcMain.removeHandler(channels.NOTES_UPDATE);
+      ipcMain.handle(channels.NOTES_UPDATE, (_event, { patch }) => {
+        const { expectedRevision, ...draft } = patch;
+        if (expectedRevision !== note.revision) return { ok: false, code: conflict, currentRevision: note.revision };
+        Object.assign(note, draft, { revision: note.revision + 1 });
+        return { ok: true, note };
+      });
+    }, { channels: IPC, conflict: NOTE_REVISION_CONFLICT, origin: RECORD_ORIGIN.USER, projectId: PROJECT_ID });
+
+    await openNotesPanel(page);
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    await panel.getByRole('button', { name: /^Attachment check/ }).click();
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = panel.getByRole('textbox', { name: 'Markdown body' });
+    await editor.evaluate((target, base64) => {
+      const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, png);
+    await expect(editor).toHaveValue(/\.\/images\/shot\.png/);
+    await expect(panel.getByRole('img', { name: 'shot.png' })).toBeVisible();
+    await panel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-edit-attachment-280.png') });
+    await panel.getByRole('button', { name: 'Preview', exact: true }).click();
+    await expect.poll(() => persistedNotes(page)).toEqual([expect.objectContaining({ images: ['shot.png'] })]);
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await panel.getByRole('button', { name: 'Unlink shot.png' }).click();
+    await panel.getByRole('button', { name: 'Mark done' }).click();
+    await expect(panel.getByText('No notes match these filters.')).toBeVisible();
+    await expect.poll(() => persistedNotes(page)).toEqual([
+      expect.objectContaining({ isDone: true, images: [], body: expect.not.stringContaining('./images/shot.png') }),
+    ]);
+    expect(await page.evaluate(async id => (await window.shelfApi.notes.readImage(id, 'shot.png'))?.byteLength, PROJECT_ID)).toBeGreaterThan(0);
   });
 
   test('coexisting panels isolate editor closes and preserve failed drafts', async () => {
@@ -287,7 +392,7 @@ test.describe('Notes panel', () => {
     await openNotesPanel(page);
     await expect(page.locator('.notes-title')).toContainText('Notes');
     await expect(page.locator('.notes-empty')).toContainText('No notes yet');
-    await page.getByRole('button', { name: 'Done 0', exact: true }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page.locator('.notes-empty')).toHaveText('No notes yet');
   });
 
@@ -354,7 +459,7 @@ test.describe('Notes panel', () => {
     await doneToggle.click();
 
     // Active tab is empty.
-    await expect(page.locator('.notes-empty')).toHaveText('No notes match this filter');
+    await expect(page.locator('.notes-empty')).toHaveText('No notes match these filters.');
 
     await expect.poll(() => persistedNotes(page)).toEqual([expect.objectContaining({ isDone: true })]);
 
@@ -362,11 +467,7 @@ test.describe('Notes panel', () => {
     await page.locator('.notes-filter-tab', { hasText: 'Done' }).click();
     await expect(page.locator('.notes-list-title')).toContainText('Task');
 
-    // Filter tab counts.
-    const activeTab = page.locator('.notes-filter-tab', { hasText: 'Active' });
-    await expect(activeTab.locator('.notes-filter-count')).toHaveText('0');
-    const doneTab = page.locator('.notes-filter-tab', { hasText: 'Done' });
-    await expect(doneTab.locator('.notes-filter-count')).toHaveText('1');
+    await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('Delete requires confirmation before removing the note from disk', async () => {

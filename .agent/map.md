@@ -322,11 +322,11 @@ title: shelf-terminal — Intent → File Index
 | Search Everywhere button | `components/SearchEverywhereButton.tsx`、`components/BottomBar.tsx`、`App.tsx` | 主視窗底部與獨立專案視窗工具列共用按鈕，在所在視窗開啟搜尋 |
 | Saved SSH project connection | `App.tsx`, `ssh-project-connect.ts`, `components/SshProjectConnectError.tsx` | Sidebar connect, host-key confirmation, and project-scoped password retry |
 | 刪除確認 | `components/RemoveConfirmDialog.tsx` | Remove project 確認 modal，可勾選清理 worktree files |
-| Notes 面板 | `components/NotesView.tsx` | ⌘N 右側 panel，per-project markdown scratch pad（preview/edit、貼圖、auto-save） |
-| Agent Board 檢視 | `components/AgentBoard.tsx` | 從 Notes 開啟，切換 Project／App 留言並用短 ID 查單筆 |
+| Notes 面板 | `components/NotesView.tsx`、`components/NotesList.tsx`、`components/NoteEditor.tsx` | 專案筆記與 Agent 紀錄的統一入口、篩選、Markdown 編輯／預覽及舊 App 筆記唯讀入口 |
+| Notes Renderer 資料介面 | `components/notes-data.ts` | 清單、revision 存檔、筆記附圖與變更通知的面板契約，含既有 IPC 的相容接線 |
 | Skills 面板 | `components/SkillsView.tsx` | 右側 panel，app 層 Agent Skills 管理（master-detail md 編輯器 + lock toggle + enable/disable mount toggle） |
 | Quick Note overlay | `components/QuickNoteOverlay.tsx` | ⌘⇧N floating textarea，送到當下 active project（支援貼圖） |
-| Note 圖片縮圖 | `components/NoteImage.tsx` | 共用縮圖元件，透過 `notes.readImage` IPC 載 Blob URL |
+| Note 圖片縮圖 | `components/NoteImage.tsx` | Quick Note 與編輯器共用的 Blob URL 縮圖，編輯器可提供筆記範圍的讀取器 |
 | Clipboard / drop 解析 | `utils/parse-data-transfer.ts` | 純 parser，`DataTransfer → PastedItem[]`（paste/drop 共用） |
 | 右側 panel 共用內容 | `components/PanelContent.tsx`、`styles/panel-content.css` | 空狀態、動作與篩選工具列、清單列與狀態 badge。功能佈局放在各領域樣式表 |
 | 右側 panel 共用外框 / resize | `components/RightPanel.tsx`、`components/ResizeSeparator.tsx` | 各右側 panel 共用的 aside shell、width policy、header 與 drag lifecycle，分隔線與 Sidebar 共用鍵盤調寬 |

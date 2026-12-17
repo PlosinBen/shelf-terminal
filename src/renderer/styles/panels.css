@@ -210,89 +210,6 @@
 
 /* ── Notes panel: list / editor extras ─────────────────────────── */
 
-.agent-board {
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-}
-
-.agent-board-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border);
-}
-
-.agent-board-controls :is(input, select, button) {
-  min-height: 26px;
-}
-
-.agent-board-controls :is(input, select) {
-  min-width: 0;
-  padding: 2px var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--bg-secondary);
-  color: var(--text);
-  font-size: var(--text-sm);
-}
-
-.agent-board-controls select {
-  justify-self: start;
-  max-width: 100%;
-}
-
-.agent-board-controls button:disabled {
-  opacity: .4;
-  cursor: not-allowed;
-  background: transparent;
-  color: var(--text-muted);
-}
-
-.agent-board-title {
-  color: var(--text);
-  font-size: var(--text-base);
-  font-weight: 600;
-}
-
-.agent-board-detail,
-.agent-board-status {
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--text-base);
-  line-height: 1.6;
-}
-
-.agent-board-back {
-  margin-inline-start: calc(-1 * var(--space-2));
-}
-
-.agent-board-detail .agent-board-title {
-  margin: var(--space-2) 0 var(--space-1);
-}
-
-.agent-board-detail .notes-list-time {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
-.agent-board-message {
-  margin-top: var(--space-3);
-  white-space: pre-wrap;
-}
-
-/* Bulk-action row appears below the filter row when the "Done" filter is
- * active and there's at least one done note to clear. Low-key visual weight
- * (smaller padding than filter row, no own background) so it doesn't compete
- * with the note list below. */
-.notes-bulk-row {
-  display: flex;
-  justify-content: flex-end;
-  padding: var(--space-1) var(--space-3);
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
 .notes-list-item {
   border-bottom: 1px solid var(--border);
 }
@@ -626,11 +543,10 @@
   min-height: 0;
 }
 
-:is(.notes-mode-spacer, .skills-editor-action-spacer) {
+.skills-editor-action-spacer {
   flex: 1;
 }
 
-.notes-view .notes-new-btn,
 .skills-view [title="New skill"] {
   font-size: var(--text-lg);
   line-height: 1;
@@ -1501,4 +1417,136 @@ button.git-line-number:hover {
 .git-diff-add .git-line-number,
 .git-diff-delete .git-line-number {
   color: inherit;
+}
+
+/* Unified Notes panel */
+.notes-view .notes-list-item {
+  display: block;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.notes-view .notes-list-title,
+.notes-readonly,
+.notes-detail-title,
+.notes-image-filename {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.notes-project-name,
+.notes-editor-details,
+.notes-legacy-footer,
+.notes-update-banner,
+.notes-conflict-actions {
+  padding: var(--space-2) var(--space-3);
+}
+
+.notes-project-name,
+.notes-image-filename {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.notes-filters,
+.notes-status-filters,
+.notes-badges,
+.notes-view .notes-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.notes-filters select {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  background: var(--bg);
+  font-size: var(--text-sm);
+}
+
+.notes-excerpt {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-badges {
+  margin-block: var(--space-1);
+}
+
+.notes-view .notes-mode-row {
+  justify-content: flex-start;
+}
+
+.notes-detail-title,
+.notes-readonly h2 {
+  margin: 0;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--text-lg);
+}
+
+.notes-readonly {
+  padding: var(--space-3);
+}
+
+.notes-readonly .notes-preview {
+  padding-inline: 0;
+}
+
+.notes-view .notes-preview {
+  overflow-wrap: anywhere;
+}
+
+.notes-view .notes-preview pre {
+  white-space: pre-wrap;
+}
+
+.notes-view .notes-image {
+  max-width: 100%;
+}
+
+.notes-view .notes-image-remove {
+  opacity: 1;
+}
+
+.notes-legacy-footer {
+  border-top: 1px solid var(--border);
+}
+
+.notes-new-menu {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.notes-view .notes-list-time {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.notes-view .notes-title-input {
+  min-width: 0;
+}
+
+.notes-subview .notes-title {
+  margin-inline-end: auto;
+}
+
+.notes-view .notes-image-wrap {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.notes-image-filename {
+  display: block;
+}
+
+.notes-view .notes-preview table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
