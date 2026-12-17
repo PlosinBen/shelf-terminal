@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { app, dialog } from 'electron';
 import { DEFAULT_SETTINGS } from '@shared/defaults';
 import { log } from '@shared/logger';
-import { loadSettings, type LoadResult } from './settings-store';
+import { CORRUPT_CONFIG_BACKUP_SUFFIX, loadSettings, type LoadResult } from './settings-store';
 import type { AppSettings } from '@shared/types';
 import { createProjectConfigFileIo } from './projects/project-config-file-io';
 import { createProjectConfigPersistence } from './projects/project-config-persistence';
@@ -114,7 +114,7 @@ function showBackupFailedDialog(filePath: string, message: string): void {
  * Returns null on success, error message on failure.
  */
 function backupCorruptFile(filePath: string): string | null {
-  const backupPath = `${filePath}.corrupt.${timestampSuffix()}`;
+  const backupPath = `${filePath}${CORRUPT_CONFIG_BACKUP_SUFFIX}${timestampSuffix()}`;
   try {
     fs.renameSync(filePath, backupPath);
     log.info('bootstrap', `renamed corrupt config: ${filePath} → ${backupPath}`);

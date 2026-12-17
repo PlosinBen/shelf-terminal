@@ -58,13 +58,13 @@ test('restores from Trash and requires native confirmation for permanent deletio
   expect(fs.existsSync(active)).toBe(true);
 });
 
-for (const policy of [30, 0]) {
+for (const policy of ['default', 0]) {
   test(`startup sweep with retention ${policy} protects recent, undated and active notes`, async () => {
     const base = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-trash-sweep-'));
     const rootId = 'trash-sweep-root';
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined;
     try {
-      fs.writeFileSync(path.join(base, 'settings.json'), JSON.stringify({ notesTrashRetentionDays: policy }));
+      if (policy === 0) fs.writeFileSync(path.join(base, 'settings.json'), JSON.stringify({ notesTrashRetentionDays: policy }));
       fs.writeFileSync(path.join(base, 'projects.json'), JSON.stringify([
         { id: rootId, name: 'Sweep fixture', cwd: base, connection: { type: 'local' }, maxTabs: 5 },
       ]));
@@ -90,6 +90,56 @@ for (const policy of [30, 0]) {
     }
   });
 }
+
+test('corrupt Config recovery retains old Trash across restart until a valid policy is saved', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-trash-recovery-'));
+  const rootId = 'trash-recovery-root';
+  let app: Awaited<ReturnType<typeof launchElectron>> | undefined;
+  const launch = async () => {
+    app = await launchElectron({
+      args: [path.join(__dirname, '..'), `--user-data-dir=${base}`],
+      env: { ...process.env, HOME: base, SHELF_TEST_MODE: '1', NODE_ENV: 'test', SHELF_BOOTSTRAP_DIALOG_RESPONSE: 'continue' },
+    });
+    const page = await app.firstWindow();
+    await page.waitForSelector('.app');
+    return page;
+  };
+  const close = async () => {
+    if (!app) return;
+    await closeTestApp(app);
+    app = undefined;
+  };
+  try {
+    const config = path.join(base, 'settings.json');
+    fs.writeFileSync(config, '{"notesTrashRetentionDays":90,');
+    fs.writeFileSync(path.join(base, 'projects.json'), JSON.stringify([
+      { id: rootId, name: 'Recovery fixture', cwd: base, connection: { type: 'local' }, maxTabs: 5 },
+    ]));
+    const older = seedNote(base, rootId, deletedId, 'Older than the default', true, Date.now() - 40 * NOTES_TRASH_DAY_MS);
+    let page = await launch();
+    expect(await page.evaluate(() => window.shelfApi.settings.load())).toMatchObject({ notesTrashRetentionDays: 0 });
+    expect(await page.evaluate(id => window.shelfApi.notesTrash.list(id), rootId)).toMatchObject([{ id: deletedId }]);
+    await close();
+    expect(fs.existsSync(config)).toBe(false);
+    expect(fs.readdirSync(base).some(name => name.startsWith('settings.json.corrupt.'))).toBe(true);
+
+    page = await launch();
+    expect(await page.evaluate(id => window.shelfApi.notesTrash.list(id), rootId)).toMatchObject([{ id: deletedId }]);
+    expect(fs.existsSync(older)).toBe(true);
+    expect(await page.evaluate(async () => {
+      const baseline = await window.shelfApi.settings.load();
+      return window.shelfApi.settings.save({ ...baseline, notesTrashRetentionDays: 30 }, baseline);
+    })).toMatchObject({ notesTrashRetentionDays: 30 });
+    await close();
+
+    page = await launch();
+    await expect.poll(() => page.evaluate(id => window.shelfApi.notesTrash.list(id), rootId)).toEqual([]);
+    expect(fs.existsSync(older)).toBe(false);
+  } finally {
+    await close();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
 
 test('saves Notes Trash Retention in the isolated global Config', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   await stubLocalFonts(page);

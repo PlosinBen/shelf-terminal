@@ -28,10 +28,11 @@ export function startNotesTrashRetention(): void {
           // Invalid on-disk policy (including a file edited during this session)
           // must not turn a retention sweep into a default-policy deletion.
           await repo.expireTrash(project.id, () => {
+            const activeDays = getSettings().notesTrashRetentionDays;
             if (getProjectsRepository().get(project.id)?.parentProjectId !== null
-              || !validNotesTrashRetentionDays(getSettings().notesTrashRetentionDays)) return undefined;
+              || !validNotesTrashRetentionDays(activeDays)) return undefined;
             const loaded = loadSettings();
-            return loaded.ok ? loaded.value.notesTrashRetentionDays : undefined;
+            return loaded.ok && loaded.value.notesTrashRetentionDays === activeDays ? activeDays : undefined;
           });
         } catch (error) {
           log.warn('notes-trash', `Could not expire trash for ${project.id}: ${String(error)}`);

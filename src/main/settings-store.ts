@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { readdirSync } from 'node:fs';
 import { app } from 'electron';
 import { DEFAULT_MAX_PROJECT_WINDOWS, DEFAULT_SETTINGS, validMaxProjectWindows } from '@shared/defaults';
 import { log } from '@shared/logger';
@@ -13,6 +14,9 @@ export type LoadError = 'parse' | 'permission' | 'read' | 'schema';
 export type LoadResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: LoadError; path: string; message: string };
+
+export const CORRUPT_CONFIG_BACKUP_SUFFIX = '.corrupt.';
+let observedSettingsPath: string | undefined;
 
 const optionalSettings = [
   'agentProfiles', 'codexWorkerPermission', 'defaultLocalPath', 'unicode11', 'agentDisplay',
@@ -51,6 +55,18 @@ function getSettingsPath(): string {
   return path.join(app.getPath('userData'), 'settings.json');
 }
 
+function defaultTrashRetention(filePath: string): number | undefined {
+  // A backup survives an exit before the user saves replacement settings.
+  const prefix = path.basename(filePath) + CORRUPT_CONFIG_BACKUP_SUFFIX;
+  try {
+    return readdirSync(path.dirname(filePath)).some(name => name.startsWith(prefix))
+      ? 0 : DEFAULT_SETTINGS.notesTrashRetentionDays;
+  } catch (error) {
+    log.warn('settings-store', `Could not verify Notes Trash retention in ${path.dirname(filePath)}: ${String(error)}`);
+    return 0;
+  }
+}
+
 export function loadSettings(): LoadResult<AppSettings> {
   const filePath = getSettingsPath();
   const file = readFileSync(filePath);
@@ -58,7 +74,11 @@ export function loadSettings(): LoadResult<AppSettings> {
     log.error('settings-store', `failed to read ${filePath}: ${file.error.message}`);
     return { ok: false, error: file.error.kind === 'permission' ? 'permission' : 'read', path: filePath, message: file.error.message };
   }
-  if (file.state === 'missing') return { ok: true, value: { ...DEFAULT_SETTINGS } };
+  if (file.state === 'missing') {
+    const notesTrashRetentionDays = observedSettingsPath === filePath ? 0 : defaultTrashRetention(filePath);
+    return { ok: true, value: { ...DEFAULT_SETTINGS, notesTrashRetentionDays } };
+  }
+  observedSettingsPath = filePath;
 
   let saved: Partial<AppSettings>;
   try {
@@ -69,6 +89,9 @@ export function loadSettings(): LoadResult<AppSettings> {
     return { ok: false, error: error instanceof VersionedDocumentError && error.stage === 'schema' ? 'schema' : 'parse', path: filePath, message };
   }
   const merged = { ...DEFAULT_SETTINGS, ...saved };
+  if (!Object.hasOwn(saved, 'notesTrashRetentionDays')) {
+    merged.notesTrashRetentionDays = defaultTrashRetention(filePath);
+  }
   if (!validMaxProjectWindows(merged.maxProjectWindows)) merged.maxProjectWindows = DEFAULT_MAX_PROJECT_WINDOWS;
   if (saved.keybindings) {
     const previous = saved.keybindings;
@@ -89,8 +112,10 @@ export function loadSettings(): LoadResult<AppSettings> {
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {
-  const result = await writeAtomic(getSettingsPath(), settingsFile.encode(settings), 'replace', { mode: 0o600 });
+  const filePath = getSettingsPath();
+  const result = await writeAtomic(filePath, settingsFile.encode(settings), 'replace', { mode: 0o600 });
   if (!result.ok) {
     throw new Error(`Could not save ${result.error.path}: ${result.error.message}`, { cause: result.error.cause });
   }
+  observedSettingsPath = filePath;
 }
