@@ -11,7 +11,7 @@ related:
 
 ## projects#1 — Keep-alive views have stable project and tab identity  ·  [Decision]
 
-**Decision:** Project visual order and right-side keep-alive view order are separate. Sidebar and persistence follow visual order; mounted terminal/agent/web views render in stable project identity order. The mounted-view tree identifies each outer project group by project id and each tab by tab id.
+**Decision:** Persistence keeps manual project order. The Sidebar projects this order through pinning and filtering. Mounted terminal/agent/web views render in stable project identity order. The mounted-view tree identifies each outer project group by project id and each tab by tab id.
 
 **Reason:** Stable sorting prevents visual reorder from moving mounted views, but it does not establish identity by itself. Tab keys inside an unkeyed nested project array are scoped to that array position; inserting or removing an earlier project changes the positional path and makes React remount otherwise unchanged tabs. An agent remount can re-run initialization, while terminal/web remounts can repaint, refit, or reload.
 
@@ -45,7 +45,7 @@ related:
 
 ## projects#4 — Connected-only sidebar is a non-destructive projection  ·  [Decision]
 
-**Decision:** The connected-only Sidebar mode is transient renderer view state derived from runtime tab presence (`tabs.length > 0`). A contiguous worktree parent/child visual group uses OR semantics: one connected member keeps the whole group visible. Filtering preserves the real project order and active project id; previous/next project actions search the nearest visible real index in their direction without wrapping.
+**Decision:** The connected-only Sidebar mode is transient renderer view state derived from runtime tab presence (`tabs.length > 0`). One connected member keeps its entire group visible. Previous/next project actions follow the same pin order as the Sidebar, skip hidden rows and stop at the ends. Filtering preserves the active project ID even when its group becomes hidden.
 
 An empty connected-only list offers Show all projects when there are projects to restore. Worktree connector lines follow the displayed row order.
 
@@ -226,13 +226,15 @@ checks both labels at normal and narrow viewport widths, text/hint containment a
 
 ## projects#17 — Project list reflects the runtime state of each project's Agent Views  ·  [Decision]
 
-Parent and worktree rows are 40px tall. A 4px rail sits at the left edge with 2px of clearance at each end, so the labels align independently of Agent activity. Open projects, including Terminal-only projects, use the normal text color. Disconnected projects use the theme's muted color, with `#8792b6` in Tokyo Night. Worktree labels retain their indent and end with a pin when marked long-term.
+Parent rows are 40px tall with a 4px activity rail on the left and 2px of clearance at each end. Worktree rows are 28px tall with an indented 13px label and a fixed trailing activity position. A blue pin and a muted lock precede the dot when their respective preferences are enabled.
 
-Ready Agent Views contribute Running or Idle according to their execution flag. The rail is yellow for Running, green for Idle, and split into equal yellow and green halves from top to bottom for Mixed. Multiple contributing Views show their total, or idle count over total for Mixed. Widths of 185px and below hide the count. Hover over the rail or focus the row to read the contributing View labels and states.
+Ready Agent Views contribute Running or Idle according to their execution flag. The parent rail is yellow for Running, green for Idle, and split into equal yellow and green halves from top to bottom for Mixed. Parents with multiple contributing Views show their total, or idle count over total for Mixed. Widths of 185px and below hide the count. Worktrees show a yellow filled dot, green ring or half-yellow/half-green filled dot. An empty position represents no available Agent. Hover over the activity indicator or focus the row to read the contributing View labels and states.
 
-Slow, Unstable and Lost pair a trailing plug with a matching gradient that fades toward the left. Lost hides the rail and count until the project's connection health recovers.
+Slow, Unstable and Lost pair a plug with a matching gradient that fades toward the left. On worktrees the plug precedes the pin, lock and dot. Lost suppresses Agent activity until the project's connection health recovers.
 
 Each row's activity component subscribes only to its own Agent tab IDs. The snapshot contains only readiness and execution state, so streamed output can change in the Agent store without rendering the sidebar or the activity component.
+
+Pinning uses a stable partition of root groups and of each set of worktree siblings. Unpin restores the row or group to its position in manual order. Dragging operates within the displayed pin partition, so a drop always has a visible result. Protection uses the same child-only field in the context menu and Project Edit.
 
 ## projects#18 — New Project shares one folder target across mouse and keyboard · [Decision]
 

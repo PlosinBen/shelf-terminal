@@ -47,9 +47,11 @@ export function useKeybindings() {
     for (let n = 1; n <= 9; n++) {
       comboToAction.set(`mod+${n}`, `switchTab_${n}` as KeybindingAction);
     }
-    const visibleProjectIndices = computeVisibleProjectIndices(projects, hideDisconnected);
+    const orderedProjectIndices = computeVisibleProjectIndices(projects, false);
+    const visibleProjectIndices = hideDisconnected ? computeVisibleProjectIndices(projects, true) : orderedProjectIndices;
     const navigateVisibleProject = (direction: -1 | 1) => () => {
       const nextIndex = findDirectionalVisibleProjectIndex(
+        orderedProjectIndices,
         visibleProjectIndices,
         activeProjectIndex,
         direction,

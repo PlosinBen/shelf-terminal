@@ -365,6 +365,9 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
   if (value.longTermWorktree !== undefined && (typeof value.longTermWorktree !== 'boolean' || !value.parentProjectId)) {
     throw new SchemaIssue(`${context}.longTermWorktree`, 'expected a worktree child and a boolean');
   }
+  if (value.pinned !== undefined && typeof value.pinned !== 'boolean') {
+    throw new SchemaIssue(`${context}.pinned`, 'expected boolean');
+  }
   for (const [tabIndex, tab] of canonicalTabs.entries()) {
     if (tab.kind !== 'agent') continue;
     if (!tab.sessionId || agentViews[tab.sessionId]?.provider !== tab.provider || seenSessions.has(tab.sessionId)) {
@@ -389,6 +392,7 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     quickCommands: objectArray(value, 'quickCommands', context, shape, normalizeQuickCommand),
     featureNoteDir: nullableString(value, 'featureNoteDir', context, shape),
     parentProjectId: nullableString(value, 'parentProjectId', context, shape),
+    ...(value.pinned === true ? { pinned: true } : {}),
     ...(value.longTermWorktree === true ? { longTermWorktree: true } : {}),
     ...(typeof autopilotCreateWorktrees === 'boolean' ? { autopilotCreateWorktrees } : {}),
     ...(allowedAgentProviders !== undefined ? { allowedAgentProviders } : {}),

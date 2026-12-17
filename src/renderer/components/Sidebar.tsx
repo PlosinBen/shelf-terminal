@@ -2,6 +2,7 @@ import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
 import { getDetachedProjects } from '../project-window-state';
 import { ResizeSeparator } from './ResizeSeparator';
 import { canReorderProject } from '@shared/projects';
+import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '@shared/project-mutations';
 import { isWorktreeUnavailable } from '@shared/worktree';
 import { WorktreeScanWarning } from './WorktreeScanWarning';
 import React, { useState, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
@@ -16,15 +17,16 @@ import {
   projectHealth,
   HEALTH_RANK,
   toggleHideDisconnected,
+  showProjectNotice,
   type ReadonlyProjectRuntime,
 } from '../store';
 import type { ConnectionHealth, ConnectionHealthState } from '@shared/types';
-import { emit, Events } from '../events';
+import { emit, emitUpdateProject, Events } from '../events';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { isMac } from '../hooks/useKeybindings';
 import { TOGGLE_CONNECTED_FILTER_ACTION } from '@shared/types';
 import { computeVisibleProjectIndices } from '../project-grouping';
-import { ConnectionPlugIcon, FilterIcon, PinIcon } from './icons';
+import { ConnectionPlugIcon, FilterIcon, LockIcon, PinIcon } from './icons';
 import { clampMenuPosition } from '../menu-position';
 import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
 import { AGENT_ACTIVITY, useAgentActivity } from '../agentTabStore';
@@ -42,10 +44,11 @@ function preventButtonFocus(e: React.MouseEvent<HTMLButtonElement>) {
 }
 
 const ProjectAgentActivity = React.memo(function ProjectAgentActivity({
-  tabs, lost, descriptionId,
+  tabs, lost, child, descriptionId,
 }: {
   tabs: ReadonlyProjectRuntime['tabs'];
   lost: boolean;
+  child: boolean;
   descriptionId: string;
 }) {
   const agents = useMemo(() => lost ? [] : tabs.filter(tab => tab.type === 'agent'), [tabs, lost]);
@@ -58,13 +61,15 @@ const ProjectAgentActivity = React.memo(function ProjectAgentActivity({
 
   return (
     <>
-      {total > 0 && <span className="project-agent-rail" data-activity={status} aria-hidden="true" />}
+      {child
+        ? <span className="project-agent-dot" data-activity={total > 0 ? status : undefined} aria-hidden="true" />
+        : total > 0 && <span className="project-agent-rail" data-activity={status} aria-hidden="true" />}
       <span className="project-status-tooltip project-agent-tooltip" id={descriptionId} role="tooltip">
         {agents.map((tab, index) => activity[index] !== AGENT_ACTIVITY.unavailable && (
           <span key={tab.id}>{tab.label} · {activity[index] === AGENT_ACTIVITY.running ? 'Running' : 'Idle'}</span>
         ))}
       </span>
-      {total > 1 && (
+      {!child && total > 1 && (
         <span className="project-agent-count" aria-hidden="true">
           {status === 'mixed' ? `${idle}/${total}` : total}
         </span>
@@ -260,8 +265,15 @@ export function Sidebar() {
   };
 
   const dragSource = projects.find(project => project.id === dragId);
+  const canDropOn = (target: ReadonlyProjectRuntime) => {
+    if (!dragSource || !canReorderProject(dragSource, target)) return false;
+    const targetGroup = !dragSource.parentProjectId && target.parentProjectId
+      ? projects.find(project => project.id === target.parentProjectId) ?? target
+      : target;
+    return Boolean(dragSource.pinned) === Boolean(targetGroup.pinned);
+  };
   const handleDragOver = (e: React.DragEvent, index: number) => {
-    if (!dragSource || !canReorderProject(dragSource, projects[index])) {
+    if (!canDropOn(projects[index])) {
       e.dataTransfer.dropEffect = 'none';
       setDragOverIndex(null);
       return;
@@ -274,7 +286,7 @@ export function Sidebar() {
   const handleDrop = (e: React.DragEvent, toIndex: number) => {
     e.preventDefault();
     const target = projects[toIndex];
-    if (dragSource && canReorderProject(dragSource, target)) {
+    if (dragSource && canDropOn(target)) {
       emit(Events.REORDER_PROJECTS, dragSource.id, target.id);
     }
     setDragId(null);
@@ -376,16 +388,22 @@ export function Sidebar() {
                 <span className="project-name" title={label}>
                   {label}
                 </span>
-                {isWorktreeChild && proj.longTermWorktree && (
-                  <span className="worktree-long-term-icon" role="img" aria-label="Long-term worktree" title="Long-term worktree">
-                    <PinIcon />
-                  </span>
-                )}
                 {!proj.parentProjectId && <WorktreeScanWarning projectId={proj.id} />}
               </span>
               <span className="project-row-status">
-                <ProjectAgentActivity tabs={proj.tabs} lost={health?.state === 'dead'} descriptionId={activityDescriptionId} />
-                {connectionIssue && <ProjectConnection health={connectionIssue} descriptionId={connectionDescriptionId} />}
+                {isWorktreeChild && connectionIssue && <ProjectConnection health={connectionIssue} descriptionId={connectionDescriptionId} />}
+                {proj.pinned && (
+                  <span className="project-pin-icon" role="img" aria-label="Pinned" title="Pinned">
+                    <PinIcon size={isWorktreeChild ? 13 : 14} />
+                  </span>
+                )}
+                {isWorktreeChild && proj.longTermWorktree && (
+                  <span className="worktree-long-term-icon" role="img" aria-label="Long-term worktree" title="Long-term worktree">
+                    <LockIcon size={13} />
+                  </span>
+                )}
+                <ProjectAgentActivity tabs={proj.tabs} lost={health?.state === 'dead'} child={isWorktreeChild} descriptionId={activityDescriptionId} />
+                {!isWorktreeChild && connectionIssue && <ProjectConnection health={connectionIssue} descriptionId={connectionDescriptionId} />}
               </span>
             </div>
           );
@@ -402,9 +420,21 @@ export function Sidebar() {
 
       {contextMenu && (() => {
         const proj = projects.find((p) => p.id === contextMenu.projectId);
-        if (proj && isWorktreeUnavailable(proj)) return null;
-        const isConnected = proj && proj.tabs.length > 0;
-        const isInvalid = proj?.folderInvalid;
+        if (!proj || isWorktreeUnavailable(proj)) return null;
+        const isConnected = proj.tabs.length > 0;
+        const isInvalid = proj.folderInvalid;
+        const toggleProjectFlag = (field: typeof PROJECT_EDIT_FIELD.PINNED | typeof PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE) => {
+          const before = proj[field];
+          emitUpdateProject(proj.id, {
+            kind: PROJECT_MUTATION.EDIT,
+            edits: [{ field, before, value: !before }],
+          }, result => {
+            if (!result.ok && 'conflicts' in result) {
+              showProjectNotice({ projectId: proj.id, severity: 'warning', message: 'This project setting changed. Reopen the project menu to try again.' });
+            }
+          });
+          setContextMenu(null);
+        };
         return (
           <div
             ref={menuRef}
@@ -444,7 +474,7 @@ export function Sidebar() {
                 Connect
               </button>
             )}
-            {!proj?.parentProjectId && (
+            {!proj.parentProjectId && (
               <button
                 className="context-menu-item"
                 disabled={isInvalid}
@@ -459,8 +489,16 @@ export function Sidebar() {
             >
               Edit
             </button>
+            <button className="context-menu-item" onClick={() => toggleProjectFlag(PROJECT_EDIT_FIELD.PINNED)}>
+              {proj.pinned ? 'Unpin' : 'Pin'} {proj.parentProjectId ? 'Worktree' : 'Project'}
+            </button>
+            {proj.parentProjectId && (
+              <button className="context-menu-item" onClick={() => toggleProjectFlag(PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE)}>
+                {proj.longTermWorktree ? 'Unlock' : 'Lock'} Worktree
+              </button>
+            )}
             <div className="context-menu-separator" />
-            {proj?.parentProjectId ? (
+            {proj.parentProjectId ? (
               // A worktree child closes via Finish (ff merge-back) or Abandon
               // (discard) — both user-initiated (#lifecycle). Plain Remove would
               // orphan the git worktree + branch, so it's replaced here.

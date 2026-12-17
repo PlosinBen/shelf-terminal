@@ -38,6 +38,7 @@ export interface Project {
   readonly defaultTabs: readonly ReadonlyDeep<TabTemplate>[];
   readonly quickCommands: readonly ReadonlyDeep<QuickCommand>[];
   readonly featureNoteDir: string | null;
+  readonly pinned?: boolean;
   readonly longTermWorktree?: boolean;
   readonly autopilotCreateWorktrees?: boolean;
   readonly allowedAgentProviders?: readonly AgentProvider[];

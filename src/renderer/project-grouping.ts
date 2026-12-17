@@ -37,6 +37,7 @@ export function computeGroups<T extends GroupableItem>(items: readonly T[]): num
 
 export interface ConnectableGroupableItem extends GroupableItem {
   readonly tabs: readonly unknown[];
+  readonly pinned?: boolean;
 }
 
 /**
@@ -47,25 +48,24 @@ export function computeVisibleProjectIndices<T extends ConnectableGroupableItem>
   items: readonly T[],
   hideDisconnected: boolean,
 ): number[] {
-  if (!hideDisconnected) return items.map((_, index) => index);
-
-  return computeGroups(items).flatMap((group) =>
-    group.some((index) => items[index].tabs.length > 0) ? group : [],
-  );
+  const byPin = (a: number, b: number) => Number(items[b].pinned === true) - Number(items[a].pinned === true);
+  return computeGroups(items)
+    .filter(group => !hideDisconnected || group.some(index => items[index].tabs.length > 0))
+    .sort(([a], [b]) => Number(!items[b].parentProjectId && items[b].pinned === true)
+      - Number(!items[a].parentProjectId && items[a].pinned === true))
+    .flatMap(([head, ...children]) => [head, ...children.sort(byPin)]);
 }
 
-/** Find the nearest visible real project index in one direction, without wrap. */
+/** Navigate in display order, even when the current project is filtered out. */
 export function findDirectionalVisibleProjectIndex(
+  orderedIndices: readonly number[],
   visibleIndices: readonly number[],
   activeProjectIndex: number,
   direction: -1 | 1,
 ): number | null {
-  if (direction === 1) {
-    return visibleIndices.find((index) => index > activeProjectIndex) ?? null;
-  }
-
-  for (let i = visibleIndices.length - 1; i >= 0; i--) {
-    if (visibleIndices[i] < activeProjectIndex) return visibleIndices[i];
+  const current = orderedIndices.indexOf(activeProjectIndex);
+  for (let i = current + direction; i >= 0 && i < orderedIndices.length; i += direction) {
+    if (visibleIndices.includes(orderedIndices[i])) return orderedIndices[i];
   }
   return null;
 }

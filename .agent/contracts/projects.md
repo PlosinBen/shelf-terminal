@@ -26,6 +26,7 @@ interface Project {
   readonly defaultTabs: readonly ReadonlyDeep<TabTemplate>[];
   readonly quickCommands: readonly ReadonlyDeep<QuickCommand>[];
   readonly featureNoteDir: string | null;
+  readonly pinned?: boolean;
   readonly longTermWorktree?: boolean;
   readonly autopilotCreateWorktrees?: boolean;
   readonly allowedAgentProviders?: readonly AgentProvider[];
@@ -264,9 +265,11 @@ Project Edit exposes one **Allowed Agent Providers** checklist. Omitting `allowe
 
 The provider policy applies to new Agent Views and startup tabs, preference lookups, worktree snapshots and Git creation, worker attachment and recovery, and consultation dispatch. Open Agent Views remain usable. Connect skips blocked startup templates and displays their names. Their persisted templates and session IDs survive revocation and can open again after the provider is allowed.
 
-## Long-term worktrees
+## Sidebar Pin and Worktree Lock
 
-The optional child-only boolean `longTermWorktree` defaults to off when absent. A protected child can be merged through Finish. Direct removal requires clearing the flag, including when the checkout is missing. Parent removal still includes every registered descendant in its Shelf cleanup.
+The optional boolean `pinned` defaults to off. Pin and Unpin persist a single field through the project mutation boundary. Pinned roots appear first with their children, and pinned children appear first among their own siblings. Each partition retains its manual order.
+
+The optional child-only boolean `longTermWorktree` defaults to off. Lock and Unlock edit the same field as Long-term worktree in Project Edit. A protected child can use merge-only Finish. Abandon and automatic worktree reclamation are blocked while protected. Direct removal requires clearing the flag, including when the checkout is missing. Parent removal still includes every registered descendant in its Shelf cleanup. Pin and Lock are independent.
 
 ## Projects in the main window
 

@@ -130,10 +130,6 @@
   flex: 1 1 auto;
 }
 
-.project-name-group > .worktree-long-term-icon {
-  margin-left: var(--space-2);
-}
-
 .project-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -174,9 +170,34 @@
 /* The elbow sits inside the child indent. The vertical guide continues
    through the row when another child follows. */
 .sidebar-item.worktree-child {
+  --worktree-label-inset: 38px;
+  --worktree-status-inset: 20px;
+  --worktree-label-gap: 7px;
+  --worktree-status-gap: 5px;
   height: 28px;
-  position: relative;
-  padding-left: calc(var(--space-4) * 2 + 2px);
+  padding-inline: var(--worktree-label-inset) var(--worktree-status-inset);
+  font-size: var(--text-worktree);
+  gap: var(--worktree-label-gap);
+  isolation: isolate;
+  color: var(--text-muted);
+  background-color: transparent;
+}
+
+.worktree-child > .project-name-group::before {
+  content: '';
+  position: absolute;
+  inset: 1px 6px 1px 30px;
+  border-radius: var(--radius-control);
+  z-index: -1;
+}
+
+.worktree-child:hover > .project-name-group::before { background-color: var(--bg); }
+.worktree-child.active > .project-name-group::before { background-color: var(--surface); }
+.sidebar-item.worktree-child:is(:hover, .active) .project-name { color: var(--text); }
+
+/* Let an open tooltip overlap adjacent worktree rows. */
+.worktree-child:is(:hover, :focus-visible) {
+  z-index: var(--z-local);
 }
 
 /* vertical guide: drops to the elbow (last child), or full-height when another
@@ -187,7 +208,7 @@
   left: 20px;
   top: 0;
   bottom: 50%;
-  border-left: 1px solid color-mix(in srgb, var(--text-muted) 40%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--text-muted) 25%, transparent);
 }
 
 .sidebar-item.worktree-child.has-sibling-below::before {
@@ -201,18 +222,21 @@
   left: 20px;
   top: 50%;
   width: 7px;
-  border-top: 1px solid color-mix(in srgb, var(--text-muted) 40%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--text-muted) 25%, transparent);
 }
 
 .sidebar-item[data-open="false"] .project-name {
   color: var(--project-disconnected-text);
 }
 
+.project-pin-icon,
 .worktree-long-term-icon {
   display: inline-flex;
   flex: none;
   color: var(--text-muted);
 }
+
+.project-pin-icon { color: var(--accent); }
 
 /* ── Context Menu ── */
 
@@ -356,20 +380,33 @@
   background: var(--agent-success);
 }
 
-.project-agent-rail[data-activity="mixed"] {
+.project-agent-rail[data-activity="mixed"],
+.project-agent-dot[data-activity="mixed"] {
   background: linear-gradient(to bottom, var(--agent-warning) 50%, var(--agent-success) 50%);
 }
+
+.project-agent-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+}
+
+.project-agent-dot[data-activity="idle"] { border: 1.5px solid var(--agent-success); }
+.project-agent-dot[data-activity="running"] { background: var(--agent-warning); }
 
 .project-row-status {
   display: contents;
 }
 
-.project-row-status:has(.project-agent-count, .project-connection) {
+.project-row-status:has(.project-agent-count, .project-connection, .project-pin-icon),
+.worktree-child .project-row-status {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   flex: none;
 }
+
+.worktree-child .project-row-status { gap: var(--worktree-status-gap); }
 
 .project-agent-count {
   font-size: var(--text-sm);
@@ -380,7 +417,7 @@
 /* The sidebar's 1px border sits outside the queried content box. */
 @container project-sidebar (max-width: 184px) {
   .project-agent-count { display: none; }
-  .project-row-status:not(:has(.project-connection)) { display: contents; }
+  .sidebar-item:not(.worktree-child) .project-row-status:not(:has(.project-connection, .project-pin-icon)) { display: contents; }
 }
 
 .project-connection {
@@ -426,6 +463,11 @@
   bottom: 100%;
 }
 
+.worktree-child .project-agent-tooltip {
+  left: auto;
+  right: var(--space-3);
+}
+
 .project-connection-tooltip {
   right: 12px;
 }
@@ -445,7 +487,7 @@
   bottom: 0;
 }
 
-.project-agent-rail:hover + .project-agent-tooltip:not(:empty),
+:is(.project-agent-rail, .project-agent-dot):hover + .project-agent-tooltip:not(:empty),
 .sidebar-item:focus-visible .project-agent-tooltip:not(:empty),
 .project-connection:hover > .project-connection-tooltip,
 .sidebar-item:focus-visible .project-connection-tooltip {

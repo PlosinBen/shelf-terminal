@@ -30,6 +30,8 @@ title: Shelf — 驗證能力與執行入口
 
 Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 Shell 的介面和 Terminal 字體設定更新。`e2e/worktree-manual-create.spec.ts` 的 Autopilot Stop 案例核對相同文件的主題、控制項繼承、同一原生圖層數量及回焦。
 
+`e2e/sidebar-g.spec.ts` 在 Tokyo Night 的 299px 與 180px 側欄使用本機 Git worktree 和 fake Agent，核對 Pin／Lock 四種組合、選取及狀態點對齊，並保存兩種欄寬及正式的右鍵選單截圖。`e2e/worktree-grouping.spec.ts` 透過右鍵與 Project Edit 核對置頂、解鎖、重啟持久化、解釘復位、拖曳與快捷切換。
+
 `e2e/shelf-modal.spec.ts` 核對同文件的 Terminal、Agent composer 與對話框鍵盤操作。Remove Project 保持背景 Terminal 可見，在確認前新增子專案時要求重新確認。全域請求使用隔離 fixture 觀察 web.fetch、browser_open 和 External URL intent 的取消、composer 草稿與游標。負載案例沿用持續輸出的 local Terminal 和背景 fake Agent 串流，記錄 Settings 點擊到 dialog 進入 top layer、淡入後首個可見 frame 與下一個 frame 的時間。Mocha 和 Latte 下的 Settings、Remove Project 截圖保存在 Playwright test output。
 
 `e2e/web-tab.spec.ts` 從實際 Web guest 聚焦內容欄位，記錄背景鍵鼠事件，核對 Settings 開啟期間零事件，以及 Escape 後的 guest 焦點、草稿和游標。

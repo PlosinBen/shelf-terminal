@@ -185,6 +185,7 @@ test.describe('sidebar connected-only filter', () => {
     const foreground = row('Bravo');
     const closed = row('Charlie');
     const rail = (project: ReturnType<typeof row>) => project.locator('.project-agent-rail');
+    const dot = child.locator('.project-agent-dot');
     const count = parent.locator('.project-agent-count');
     const sidebar = page.locator('.sidebar');
     const childName = child.locator('.project-name');
@@ -211,7 +212,7 @@ test.describe('sidebar connected-only filter', () => {
     }
     const worker = await connectProject(page, 'feature/connected-child');
     await openAgentTab(worker);
-    await expect(rail(child)).toHaveAttribute('data-activity', 'idle');
+    await expect(dot).toHaveAttribute('data-activity', 'idle');
     await expect(child.locator('.project-agent-count')).toHaveCount(0);
     await connectProject(page, 'Bravo');
     await expect(rail(foreground)).toHaveCount(0);
@@ -227,17 +228,19 @@ test.describe('sidebar connected-only filter', () => {
     await expect(rail(parent)).toHaveCSS('background-image', /linear-gradient\(.* 50%, .* 50%\)/);
     await expect(rail(parent)).not.toHaveCSS('background-image', /90deg/);
     await expect(count).toHaveText('1/2');
-    for (const project of [parent, child]) {
-      const box = (await project.boundingBox())!;
-      expect(await rail(project).boundingBox()).toEqual({ x: box.x, y: box.y + 2, width: 4, height: box.height - 4 });
-    }
+    const box = (await parent.boundingBox())!;
+    expect(await rail(parent).boundingBox()).toEqual({ x: box.x, y: box.y + 2, width: 4, height: box.height - 4 });
+    await expect(dot).toHaveCSS('width', '8px');
+    await expect(dot).toHaveCSS('height', '8px');
+    await dot.hover();
+    await expect(child.locator('.project-agent-tooltip')).toHaveText('Claude · Idle');
     await rail(parent).hover();
     await expect(agentTip).toBeVisible();
     await expect(agentTip.locator('span')).toHaveText(['Claude · Running', 'Claude 2 · Idle']);
     await send(1, IPC.AGENT_STATUS, { state: 'streaming' });
     await expect(rail(parent)).toHaveAttribute('data-activity', 'running');
     await expect(count).toHaveText('2');
-    await expect(rail(child)).toHaveAttribute('data-activity', 'idle');
+    await expect(dot).toHaveAttribute('data-activity', 'idle');
     await send(0, IPC.AGENT_STATUS, { state: 'idle' });
     await expect(rail(parent)).toHaveAttribute('data-activity', 'mixed');
     await send(1, IPC.AGENT_STATUS, { state: 'idle' });
@@ -245,10 +248,10 @@ test.describe('sidebar connected-only filter', () => {
     await expect(count).toHaveText('2');
 
     await send(2, IPC.AGENT_INIT_STATUS, { state: 'starting' });
-    await expect(rail(child)).toHaveCount(0);
+    await expect(dot).not.toHaveAttribute('data-activity');
     await expect(rail(parent)).toHaveAttribute('data-activity', 'idle');
     await send(2, IPC.AGENT_INIT_STATUS, { state: 'ready' });
-    await expect(rail(child)).toHaveAttribute('data-activity', 'idle');
+    await expect(dot).toHaveAttribute('data-activity', 'idle');
 
     await send(0, IPC.AGENT_CONNECTION_HEALTH, { state: 'healthy', rttMs: 42 });
     await expect(plug).toHaveCount(0);
@@ -284,9 +287,9 @@ test.describe('sidebar connected-only filter', () => {
       child.getByRole('img', { name: 'Long-term worktree' }).boundingBox(),
       parent.locator('.project-name').boundingBox(),
     ]);
-    expect(nameBox!.x).toBe(childBox!.x + 34);
+    expect(nameBox!.x).toBe(childBox!.x + 38);
     expect(parentNameBox!.x).toBe(childBox!.x + 16);
-    expect(pinBox!.x).toBe(nameBox!.x + nameBox!.width + 8);
+    expect(pinBox!.x + pinBox!.width + 5).toBe((await dot.boundingBox())!.x);
     expect(pinBox!.x + pinBox!.width).toBeLessThan(childBox!.x + childBox!.width);
     expect(await childName.evaluate(el => el.scrollWidth)).toBeGreaterThan(nameBox!.width);
     expect(await child.evaluate(el => {
@@ -310,7 +313,7 @@ test.describe('sidebar connected-only filter', () => {
     await expect(icon.locator('path')).not.toHaveAttribute('d', connectedPath!);
     await expect(rail(parent)).toHaveCount(0);
     await expect(count).toHaveCount(0);
-    await expect(rail(child)).toHaveAttribute('data-activity', 'idle');
+    await expect(dot).toHaveAttribute('data-activity', 'idle');
     await expect(child.locator('.project-connection')).toHaveCount(0);
     await send(0, IPC.AGENT_CONNECTION_HEALTH, { state: 'healthy' });
     await expect(plug).toHaveAttribute('data-health', 'unstable');

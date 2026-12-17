@@ -199,6 +199,7 @@ function ProjectEditor({ project, close, save }: {
       defaultTabs: tabs,
       quickCommands: cmds,
       featureNoteDir: savedFeatureNoteDir,
+      pinned: original.pinned,
       ...(!project.parentProjectId && (autopilotCreateWorktrees || original.autopilotCreateWorktrees !== undefined) ? { autopilotCreateWorktrees } : {}),
       ...(project.parentProjectId && (longTermWorktree || original.longTermWorktree !== undefined) ? { longTermWorktree } : {}),
       allowedAgentProviders,

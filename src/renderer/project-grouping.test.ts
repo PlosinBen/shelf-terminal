@@ -120,24 +120,39 @@ describe('computeVisibleProjectIndices', () => {
     const items = [project('A', true), project('X1', false, 'GONE'), project('B', true)];
     expect(computeVisibleProjectIndices(items, true)).toEqual([0, 2]);
   });
+
+  it('pins root groups and siblings independently, preserving order within each partition', () => {
+    const items = [
+      project('A', true),
+      project('A1', false, 'A'),
+      { ...project('A2', false, 'A'), pinned: true },
+      { ...project('B', false), pinned: true },
+      { ...project('B1', false, 'B'), pinned: true },
+      { ...project('C', true), pinned: true },
+      { ...project('X1', false, 'GONE'), pinned: true },
+    ];
+    expect(computeVisibleProjectIndices(items, false)).toEqual([3, 4, 5, 0, 2, 1, 6]);
+    expect(computeVisibleProjectIndices(items, true)).toEqual([5, 0, 2, 1]);
+  });
 });
 
 describe('findDirectionalVisibleProjectIndex', () => {
+  const order = [5, 0, 1, 2, 3, 4];
   const visible = [0, 2, 5];
 
   it('finds the nearest visible index in either direction', () => {
-    expect(findDirectionalVisibleProjectIndex(visible, 2, -1)).toBe(0);
-    expect(findDirectionalVisibleProjectIndex(visible, 2, 1)).toBe(5);
+    expect(findDirectionalVisibleProjectIndex(order, visible, 2, -1)).toBe(0);
+    expect(findDirectionalVisibleProjectIndex(order, visible, 5, 1)).toBe(0);
   });
 
   it('can navigate outward from a currently hidden index', () => {
-    expect(findDirectionalVisibleProjectIndex(visible, 3, -1)).toBe(2);
-    expect(findDirectionalVisibleProjectIndex(visible, 3, 1)).toBe(5);
+    expect(findDirectionalVisibleProjectIndex(order, visible, 1, -1)).toBe(0);
+    expect(findDirectionalVisibleProjectIndex(order, visible, 1, 1)).toBe(2);
   });
 
   it('does not wrap when no visible index exists in the direction', () => {
-    expect(findDirectionalVisibleProjectIndex(visible, 0, -1)).toBeNull();
-    expect(findDirectionalVisibleProjectIndex(visible, 5, 1)).toBeNull();
-    expect(findDirectionalVisibleProjectIndex([], 2, 1)).toBeNull();
+    expect(findDirectionalVisibleProjectIndex(order, visible, 5, -1)).toBeNull();
+    expect(findDirectionalVisibleProjectIndex(order, visible, 2, 1)).toBeNull();
+    expect(findDirectionalVisibleProjectIndex(order, [], 2, 1)).toBeNull();
   });
 });

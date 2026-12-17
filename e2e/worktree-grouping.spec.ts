@@ -87,7 +87,7 @@ test.describe('sidebar worktree grouping', () => {
     const standalone = sidebar.locator(`[data-project-id="${B}"]`);
     const children = sidebar.locator('.sidebar-item.worktree-child');
     const selected = children.filter({ hasText: 'feature/second' });
-    const pin = selected.getByRole('img', { name: 'Long-term worktree' });
+    const lock = selected.getByRole('img', { name: 'Long-term worktree' });
 
     await expect(children).toHaveCount(2);
     await expect(sidebar).toHaveCSS('width', '220px');
@@ -100,10 +100,10 @@ test.describe('sidebar worktree grouping', () => {
 
     await selected.click();
     await expect(selected).toHaveClass(/active/);
-    await expect(pin).toBeVisible();
+    await expect(lock).toBeVisible();
     const rowBox = (await selected.boundingBox())!;
-    const pinBox = (await pin.boundingBox())!;
-    expect(pinBox.y + pinBox.height / 2).toBeCloseTo(rowBox.y + rowBox.height / 2, 0);
+    const lockBox = (await lock.boundingBox())!;
+    expect(lockBox.y + lockBox.height / 2).toBeCloseTo(rowBox.y + rowBox.height / 2, 0);
     await page.mouse.move(0, 0);
     await sidebar.screenshot({ path: testInfo.outputPath('project-sidebar.png'), animations: 'disabled' });
 
@@ -115,6 +115,74 @@ test.describe('sidebar worktree grouping', () => {
     await expect(menu).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
+  });
+
+  test('pins projects and siblings independently of protection and restores manual order', async () => {
+    const row = (name: string) => page.getByRole('group', { name, exact: true });
+    const rows = () => page.locator('.sidebar-item .project-name');
+    const menu = () => page.getByRole('group', { name: 'Project actions' });
+    const openMenu = (name: string) => row(name).click({ button: 'right' });
+    const action = (name: string) => menu().getByRole('button', { name, exact: true }).click();
+    const child = row('feature/child');
+    const second = row('feature/second');
+    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+
+    await expect(rows()).toHaveText(['Alpha', 'feature/child', 'feature/second', 'Bravo']);
+    await expect(second.getByRole('img', { name: 'Long-term worktree' })).toBeVisible();
+    await expect(second.getByRole('img', { name: 'Pinned' })).toHaveCount(0);
+    await openMenu('feature/second');
+    await action('Pin Worktree');
+    await expect(rows()).toHaveText(['Alpha', 'feature/second', 'feature/child', 'Bravo']);
+    await expect(second).toHaveClass(/\bactive\b/);
+    await child.dragTo(second);
+    await expect(rows()).toHaveText(['Alpha', 'feature/second', 'feature/child', 'Bravo']);
+
+    await openMenu('feature/second');
+    await action('Unlock Worktree');
+    await expect(second.getByRole('img', { name: 'Long-term worktree' })).toHaveCount(0);
+    await expect(second.getByRole('img', { name: 'Pinned' })).toBeVisible();
+    await openMenu('feature/second');
+    await expect(menu().getByRole('button', { name: 'Abandon' })).toBeEnabled();
+    await action('Lock Worktree');
+    await expect(second.getByRole('img', { name: 'Long-term worktree' })).toBeVisible();
+
+    await openMenu('feature/second');
+    await action('Edit');
+    const protection = page.getByRole('checkbox', { name: 'Long-term worktree' });
+    await expect(protection).toBeChecked();
+    await protection.uncheck();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(protection).toHaveCount(0);
+    await expect(second.getByRole('img', { name: 'Pinned' })).toBeVisible();
+    await expect(second.getByRole('img', { name: 'Long-term worktree' })).toHaveCount(0);
+    await openMenu('feature/second');
+    await action('Lock Worktree');
+    await expect(second.getByRole('img', { name: 'Long-term worktree' })).toBeVisible();
+
+    await openMenu('Bravo');
+    await expect(menu().getByRole('button', { name: /Lock Worktree/ })).toHaveCount(0);
+    await action('Pin Project');
+    await expect(rows()).toHaveText(['Bravo', 'Alpha', 'feature/second', 'feature/child']);
+    await page.keyboard.press(`${modifier}+ArrowDown`);
+    await expect(row('Alpha')).toHaveClass(/\bactive\b/);
+    await page.keyboard.press(`${modifier}+ArrowDown`);
+    await expect(second).toHaveClass(/\bactive\b/);
+
+    await closeTestApp(app);
+    app = await launchElectron({
+      args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+      env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } as Record<string, string>,
+    });
+    page = await app.firstWindow();
+    await expect(rows()).toHaveText(['Bravo', 'Alpha', 'feature/second', 'feature/child']);
+    await openMenu('feature/second');
+    await expect(menu().getByRole('button', { name: 'Abandon' })).toBeDisabled();
+    await action('Unpin Worktree');
+    await expect(rows()).toHaveText(['Bravo', 'Alpha', 'feature/child', 'feature/second']);
+    await expect(row('feature/second').getByRole('img', { name: 'Long-term worktree' })).toBeVisible();
+    await openMenu('Bravo');
+    await action('Unpin Project');
+    await expect(rows()).toHaveText(['Alpha', 'feature/child', 'feature/second', 'Bravo']);
   });
 
   test('dragging the parent moves the whole group as a unit', async () => {

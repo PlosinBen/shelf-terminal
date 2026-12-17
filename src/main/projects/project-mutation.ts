@@ -46,6 +46,9 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
         if (edit.field === PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE && (!current.parentProjectId || typeof edit.value !== 'boolean')) {
           throw new Error('Long-term worktree requires a child project and a boolean setting');
         }
+        if (edit.field === PROJECT_EDIT_FIELD.PINNED && typeof edit.value !== 'boolean') {
+          throw new Error('Pinned must be a boolean');
+        }
         if (edit.field === PROJECT_EDIT_FIELD.ALLOW_CONSULTATION && typeof edit.value !== 'boolean') {
           throw new Error('Allow consultation must be a boolean');
         }

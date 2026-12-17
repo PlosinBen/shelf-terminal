@@ -22,11 +22,12 @@ related:
 
 [base.css](../../src/renderer/styles/base.css) 在 `html, body, #root` 設定 `font-size: var(--text-base)`，作為主視窗內專案與對話框的字級基準。清單主標、commit 標題、表單與面板內文用 `--text-base`。同列的描述、路徑、時間與狀態用 `--text-sm`。
 
-UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 階常規字級（≥2px 級距）與 1 個顯示特例；同字級內以 `font-weight`（`400` / `500` / `600`）與顏色（`--text` / `--text-muted`）拉開層次，禁止新增 `8–11px` 或 `13px` / `15px` 等離散字級：
+UI chrome 使用 [tokens.css](../../src/renderer/styles/tokens.css) 的常規字級與下表的指定特例。同字級內以 `font-weight`（`400` / `500` / `600`）與顏色（`--text` / `--text-muted`）拉開層次。
 
 | Token | 適用 UI 角色 |
 |---|---|
-| `--text-sm` | 輔助列與高密度資訊：StatusBar、BottomBar、Sidebar branch、badge、chip、`kbd`、表單提示（hint）、工具列次要標籤 |
+| `--text-sm` | 輔助列與高密度資訊：StatusBar、BottomBar、badge、chip、`kbd`、表單提示（hint）、工具列次要標籤 |
+| `--text-worktree` | Project 側欄 worktree 子列標籤（13px） |
 | `--text-base` | 全站主力 UI：專案名、Tab 標題、清單項、表單輸入與標籤、一般按鈕、面板內文；搭配 `font-weight: 600` 作為區塊／面板小標 |
 | `--text-lg` | Modal 主標題、RightPanel 頂層標題、空狀態標題 |
 | `--text-display` | 單一特例：裝置登入驗證碼（`.agent-auth-code`）等需清晰抄寫的大字碼 |
@@ -43,7 +44,7 @@ Project Edit 維持單頁，區段沿用 `.settings-section-title`、`.settings-
 
 ## Project 側欄
 
-Project 清單的 worktree 子列（含 Autopilot worker）高 28px。Parent 與獨立 Project 列高 40px。子列沿用 Project 清單字級，樹線轉角和狀態圖示對齊列的垂直中心。
+Project 清單的 worktree 子列（含 Autopilot worker）高 28px，標籤使用 `--text-worktree`。淡樹線沿左側，hover 與選取底色由樹線右側起內縮並保留右側間距，整列可點。列尾依序呈現藍色 Pin、Lock 與固定位置的 Agent 狀態點。Parent 與獨立 Project 列高 40px，沿用左側 Agent 狀態條及計數。
 
 ## 主題色與語意色（Theme & Semantic Colors）
 

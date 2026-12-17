@@ -15,6 +15,7 @@ export const PROJECT_MUTATION = {
 } as const;
 
 export const PROJECT_EDIT_FIELD = {
+  PINNED: 'pinned',
   LONG_TERM_WORKTREE: 'longTermWorktree',
   AUTOPILOT_CREATE_WORKTREES: 'autopilotCreateWorktrees',
   ALLOWED_AGENT_PROVIDERS: 'allowedAgentProviders',
