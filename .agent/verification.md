@@ -592,6 +592,8 @@ Changes 案例在同一 renderer 比對 Unified 與 Git 面板 Changes 的選取
 
 `npm run test:e2e -- e2e/app-tool.spec.ts e2e/skills.spec.ts` 涵蓋 Electron 內的管理與 hot-reload。App-tool spec 的隔離 HOME 案例經 fake Agent 與 Main bridge 核對 Create／Update 的拒絕、警告回覆、原文保存和 rename，並讀取來源及投影確認驗證失敗無寫入。案例經既有 editor IPC 儲存 MCP 更新後的 Skill，核對名稱可回讀。另一案例驗證巢狀附屬檔的寫入、刪除及投影拒絕編輯。Unit 測試涵蓋備份 payload 驗證、清單內 fence 與 fence 後的 TODO、無警告的回覆形狀、權限分類與序列化寫入時的鎖定檢查。
 
+App-tool spec 也核對批次主檔與附屬檔讀取經 Main bridge 回傳有序的成功及錯誤項目，涵蓋保留檔、路徑越界與單讀相容。`shelf-tool-contract.test.ts` 分別透過 Claude SDK 與 HTTP MCP 核對工具 schema、批次轉送與回覆。`app-tool.test.ts` 核對 Main 參數檢查、UTF-8 JSON 大小邊界，以及略過大項目後繼續讀取。
+
 `npm run test:agent-deploy-ssh` 在 Debian 容器以登入 agent 的非 root 帳號驗證 dispatcher 與 direct，也檢查投影的直接寫入、暫存檔與 rename、app-level 附屬檔更新、直接執行腳本，以及停用後移除。Provider 使用 fixture。這些檢查的權限證據限於測試的檔案系統與使用者身分。原生 Windows、WSL 掛載模式與其他遠端檔案系統需各自驗證。
 
 

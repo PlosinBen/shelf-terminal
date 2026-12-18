@@ -18,19 +18,25 @@ import { BOARD_OP, BOARD_TOOL } from '@shared/agent-message-board';
 import { boardGetSchema, boardListSchema, boardPostSchema } from '@shared/agent-message-board-schema';
 import { NOTES_TRASH_MCP } from '@shared/notes-trash';
 import { noteTrashTargetSchema } from '@shared/notes-trash-schema';
+import { SKILL_READ_BATCH_MAX_BYTES, SKILL_READ_BATCH_MAX_ITEMS, SKILL_READ_OP } from '@shared/skill-files';
 
 export const APP_SKILL_LIST_DESC =
   'List the app-level Agent Skills available in this app (each skill\'s name and description). '
   + 'Use this before creating a skill to avoid duplicate names, or to find one to read/update.';
 
+const SKILL_BATCH_RESULT_DESC = ' Batch replies contain `results` in input order with a zero-based `index` '
+  + 'and either `ok: true` with the usual read fields or `ok: false` with an `error`. '
+  + `The batch reply is capped at ${SKILL_READ_BATCH_MAX_BYTES / 1024} KiB of UTF-8 JSON. Split batches or use a single read for size-limit errors.`;
+
 export const APP_SKILL_GET_DESC =
-  'Read one app-level skill by its folder name (as returned by list_app_skills). Returns the full SKILL.md '
-  + 'content AND `files` — the skill\'s bundled aux files (scripts, reference docs) as folder-relative paths. '
-  + 'Use read_app_skill_file to read one of those files.';
+  `Read app-level skills. Pass exactly one of \`name\` or \`names\` (1–${SKILL_READ_BATCH_MAX_ITEMS} literal folder names from list_app_skills). `
+  + 'Each successful read returns the full SKILL.md content and `files` (folder-relative aux paths). '
+  + 'Use read_app_skill_file for those files.' + SKILL_BATCH_RESULT_DESC;
 
 export const APP_SKILL_READ_FILE_DESC =
-  'Read one bundled aux file of an app-level skill (a script or reference doc, NOT SKILL.md itself). '
-  + '`name` is the skill folder name; `path` is a folder-relative path as listed in get_app_skill\'s `files`.';
+  'Read bundled aux files of one app-level skill (such as scripts or reference docs). Pass its folder `name` '
+  + `and exactly one of \`path\` or \`paths\` (1–${SKILL_READ_BATCH_MAX_ITEMS} literal folder-relative paths from get_app_skill's \`files\`).`
+  + SKILL_BATCH_RESULT_DESC;
 
 export const APP_SKILL_WRITE_FILE_DESC =
   'Create or overwrite one bundled aux file inside an app-level skill\'s folder (e.g. `scripts/build.sh`, '
@@ -180,8 +186,11 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
   { name: D.TOOL.CONSUME, description: 'Remove one handled Autopilot report by ID. Does not reply to the worker or approve its work.', operation: D.OP.CONSUME, inputSchema: { reportId: z.string() } },
   { name: 'list_app_skills', description: APP_SKILL_LIST_DESC, inputSchema: {}, operation: 'app_skill.list' },
   {
-    name: 'get_app_skill', description: APP_SKILL_GET_DESC, operation: 'app_skill.get',
-    inputSchema: { name: z.string().describe('skill folder name from list_app_skills') },
+    name: 'get_app_skill', description: APP_SKILL_GET_DESC, operation: SKILL_READ_OP.GET,
+    inputSchema: {
+      name: z.string().optional().describe('single skill folder name from list_app_skills'),
+      names: z.array(z.string()).min(1).max(SKILL_READ_BATCH_MAX_ITEMS).optional().describe('skill folder names for a batch'),
+    },
   },
   {
     name: 'create_app_skill', description: APP_SKILL_CREATE_DESC, operation: 'app_skill.create',
@@ -195,10 +204,11 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
     },
   },
   {
-    name: 'read_app_skill_file', description: APP_SKILL_READ_FILE_DESC, operation: 'app_skill.read_file',
+    name: 'read_app_skill_file', description: APP_SKILL_READ_FILE_DESC, operation: SKILL_READ_OP.READ_FILE,
     inputSchema: {
       name: z.string().describe('skill folder name'),
-      path: z.string().describe('folder-relative aux-file path from get_app_skill `files`'),
+      path: z.string().optional().describe('single folder-relative aux-file path from get_app_skill `files`'),
+      paths: z.array(z.string()).min(1).max(SKILL_READ_BATCH_MAX_ITEMS).optional().describe('folder-relative aux-file paths for a batch'),
     },
   },
   {

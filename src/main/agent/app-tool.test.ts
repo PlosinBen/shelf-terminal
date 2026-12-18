@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { NOTES_OP } from '@shared/markdown-note';
+import { SKILL_READ_BATCH_MAX_BYTES, SKILL_READ_BATCH_MAX_ITEMS, SKILL_READ_OP } from '@shared/skill-files';
 import { createRootNotesService } from '../records/root-notes-service';
 import { CONSULTATION_OP } from '@shared/agent-consultation';
 import { createConsultationManager } from './consultation';
@@ -374,6 +375,75 @@ describe('app-tool dispatcher (read ops)', () => {
     expect(isSafeAppToolOp('app_skill.delete_file')).toBe(false);
     expect(isKnownAppToolOp('app_skill.create')).toBe(true);
     expect(isKnownAppToolOp('app_skill.delete')).toBe(false); // whole-skill delete: never exposed to the agent
+  });
+});
+
+describe('app-tool dispatcher (batch Skill reads)', () => {
+  it.each([
+    { op: SKILL_READ_OP.GET, plural: 'names', single: 'name', base: {} },
+    { op: SKILL_READ_OP.READ_FILE, plural: 'paths', single: 'path', base: { name: 'foo' } },
+  ])('$op rejects invalid batch shapes without reading files', async ({ op, plural, single, base }) => {
+    for (const items of [[], Array(SKILL_READ_BATCH_MAX_ITEMS + 1).fill('a'), 'a', [42]]) {
+      expect(await handleAppTool(op, { ...base, [plural]: items })).toMatchObject({ ok: false, error: expect.stringContaining(plural) });
+    }
+    expect(await handleAppTool(op, { ...base, [single]: '', [plural]: ['a'] }))
+      .toMatchObject({ ok: false, error: expect.stringContaining('exactly one') });
+    expect(await handleAppTool(op, base)).toMatchObject({ ok: false, error: expect.stringContaining(single) });
+    expect(getSkill).not.toHaveBeenCalled();
+  });
+
+  it('keeps order and duplicates while isolating missing or invalid skill names', async () => {
+    getSkill.mockImplementation(async name => name === 'foo' ? 'body' : null);
+    listSkillAuxFiles.mockResolvedValue(['reference.md']);
+    const success = { ok: true, name: 'foo', content: 'body', files: ['reference.md'] };
+    expect(await handleAppTool(SKILL_READ_OP.GET, { names: [' foo ', '*', '', 'foo'] }))
+      .toEqual({ ok: true, data: { results: [
+        { index: 0, ...success },
+        { index: 1, ok: false, error: 'skill not found: *' },
+        { index: 2, ok: false, error: 'app_skill.get requires a "name"' },
+        { index: 3, ...success },
+      ] } });
+    expect(await handleAppTool(SKILL_READ_OP.GET, { names: Array(SKILL_READ_BATCH_MAX_ITEMS).fill('foo') }))
+      .toEqual({ ok: true, data: { results: Array.from({ length: SKILL_READ_BATCH_MAX_ITEMS }, (_, index) => ({ index, ...success })) } });
+  });
+
+  it('enforces the exact UTF-8 JSON limit, including quotes, multibyte text and aux paths', async () => {
+    const files = ['參考.md'];
+    listSkillAuxFiles.mockResolvedValue(files);
+    const prefix = '漢\"\n';
+    const reply = { results: [{ index: 0, ok: true, name: 'foo', content: prefix, files }] };
+    const content = prefix + 'x'.repeat(SKILL_READ_BATCH_MAX_BYTES - Buffer.byteLength(JSON.stringify(reply)));
+    getSkill.mockResolvedValue(content);
+    const exact = await handleAppTool(SKILL_READ_OP.GET, { names: ['foo'] });
+    expect(exact).toMatchObject({ ok: true, data: { results: [{ ok: true, content }] } });
+    expect(Buffer.byteLength(JSON.stringify(exact.data))).toBe(SKILL_READ_BATCH_MAX_BYTES);
+
+    getSkill.mockResolvedValue(content + 'x');
+    expect(await handleAppTool(SKILL_READ_OP.GET, { names: ['foo'] }))
+      .toMatchObject({ ok: true, data: { results: [{ index: 0, ok: false, error: expect.stringContaining('Split the batch') }] } });
+    expect(await handleAppTool(SKILL_READ_OP.GET, { name: 'foo' }))
+      .toEqual({ ok: true, data: { name: 'foo', content: content + 'x', files } });
+  });
+
+  it('omits oversized files and error details while retaining later successes and every index', async () => {
+    getSkill.mockResolvedValue('skill');
+    const hugePath = '"'.repeat(SKILL_READ_BATCH_MAX_BYTES);
+    const mainContent = '漢'.repeat(60_000);
+    const content = new Map([['first', mainContent], ['second', mainContent], ['small', 'small']]);
+    resolveAuxPath.mockImplementation((_name, filePath) => filePath === hugePath ? null : '/valid');
+    readSkillFile.mockImplementation(async (_name, filePath) => content.get(filePath) ?? null);
+    const paths = ['first', 'second', hugePath, 'missing', 'small'];
+    const result = await handleAppTool(SKILL_READ_OP.READ_FILE, { name: 'foo', paths });
+    expect(result).toEqual({ ok: true, data: { results: [
+      { index: 0, ok: true, name: 'foo', path: 'first', content: mainContent },
+      { index: 1, ok: false, error: expect.stringContaining('Split the batch') },
+      { index: 2, ok: false, error: 'invalid or reserved skill file path' },
+      { index: 3, ok: false, error: 'file not found: missing' },
+      { index: 4, ok: true, name: 'foo', path: 'small', content: 'small' },
+    ] } });
+    expect(Buffer.byteLength(JSON.stringify(result.data))).toBeLessThanOrEqual(SKILL_READ_BATCH_MAX_BYTES);
+    expect(getSkill).toHaveBeenCalledExactlyOnceWith('foo');
+    expect(readSkillFile).not.toHaveBeenCalledWith('foo', hugePath);
   });
 });
 

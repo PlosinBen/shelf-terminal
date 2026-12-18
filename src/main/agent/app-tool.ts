@@ -31,7 +31,7 @@ import {
   listSkills, getSkill, importSkillFiles, updateSkill, isSkillLocked,
   listSkillAuxFiles, readSkillFile, writeSkillFile, deleteSkillFile, resolveAuxPath,
 } from '../skills-store';
-import { SKILL_MAIN_FILE } from '@shared/skill-files';
+import { SKILL_MAIN_FILE, SKILL_READ_BATCH_MAX_BYTES, SKILL_READ_BATCH_MAX_ITEMS, SKILL_READ_OP } from '@shared/skill-files';
 import { validateSkillMcpContent } from '../skill-mcp-validation';
 import { onSkillsChanged } from '../skills-sync';
 import { webFetch } from '../web-session';
@@ -71,6 +71,61 @@ export interface AppToolResult {
   data?: unknown;
   /** Present when !ok — human-readable reason surfaced to the model. */
   error?: string;
+}
+
+class SkillReadError extends Error {
+  constructor(readonly reason: string, item: string) {
+    super(`${reason}: ${item}`);
+  }
+}
+
+function skillReadBatchItems(args: Record<string, unknown>, single: string, plural: string): string[] | undefined {
+  const items = args[plural];
+  if (items === undefined) return undefined;
+  if (args[single] !== undefined) throw new Error(`Pass exactly one of "${single}" or "${plural}"`);
+  if (!Array.isArray(items) || items.length < 1 || items.length > SKILL_READ_BATCH_MAX_ITEMS
+    || items.some(item => typeof item !== 'string')) {
+    throw new Error(`"${plural}" must contain 1 to ${SKILL_READ_BATCH_MAX_ITEMS} strings`);
+  }
+  return items;
+}
+
+async function readSkillBatch<T extends object>(items: string[], read: (item: string) => Promise<T>) {
+  const sizeOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value), 'utf8');
+  const failures = items.map((_item, index) => ({
+    index, ok: false as const, error: 'Batch response size limit exceeded. Split the batch or read this item individually.',
+  }));
+  const results: Array<(typeof failures)[number] | ({ index: number; ok: true } & T)> = [...failures];
+  let bytes = sizeOf({ results });
+  for (const [index, item] of items.entries()) {
+    const reservedBytes = sizeOf(failures[index]);
+    // Reserve a bounded, index-addressed receipt for every item before adding content.
+    const availableBytes = SKILL_READ_BATCH_MAX_BYTES - bytes + reservedBytes;
+    let result: (typeof results)[number];
+    try {
+      result = { index, ok: true, ...await read(item.trim()) };
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      result = { index, ok: false, error: detail };
+      if (sizeOf(result) > availableBytes) {
+        result.error = error instanceof SkillReadError ? error.reason : 'Read failed. Read this item individually for details.';
+      }
+    }
+    const resultBytes = sizeOf(result);
+    if (resultBytes <= availableBytes) {
+      results[index] = result;
+      bytes += resultBytes - reservedBytes;
+    }
+  }
+  return { results };
+}
+
+async function readSkillMain(name: string) {
+  if (!name) throw new Error(`${SKILL_READ_OP.GET} requires a "name"`);
+  const content = await getSkill(name);
+  if (content === null) throw new SkillReadError('skill not found', name);
+  const files = await listSkillAuxFiles(name);
+  return { name, content, files };
 }
 
 export const NESTED_WORKTREE_CREATE_ERROR =
@@ -292,32 +347,31 @@ const REGISTRY: Record<string, AppToolDef> = {
     safe: true,
     run: async () => ({ skills: await listSkills() }),
   },
-  'app_skill.get': {
+  [SKILL_READ_OP.GET]: {
     safe: true,
     run: async (args) => {
-      const name = typeof args.name === 'string' ? args.name.trim() : '';
-      if (!name) throw new Error('app_skill.get requires a "name"');
-      const content = await getSkill(name);
-      if (content === null) throw new Error(`skill not found: ${name}`);
-      // `files` lets the model SEE bundled scripts/resources (read them via
-      // read_app_skill_file); excludes SKILL.md (already in `content`) + .locked.
-      const files = await listSkillAuxFiles(name);
-      return { name, content, files };
+      const names = skillReadBatchItems(args, 'name', 'names');
+      if (names) return readSkillBatch(names, readSkillMain);
+      return readSkillMain(typeof args.name === 'string' ? args.name.trim() : '');
     },
   },
-  'app_skill.read_file': {
+  [SKILL_READ_OP.READ_FILE]: {
     safe: true,
     run: async (args) => {
       const name = typeof args.name === 'string' ? args.name.trim() : '';
-      const filePath = typeof args.path === 'string' ? args.path.trim() : '';
-      if (!name) throw new Error('app_skill.read_file requires a "name"');
-      if (!filePath) throw new Error('app_skill.read_file requires a "path"');
-      if (await getSkill(name) === null) throw new Error(`skill not found: ${name}`);
-      // Distinguish an invalid/reserved path (guard) from a genuinely absent file.
-      if (resolveAuxPath(name, filePath) === null) throw new Error(`invalid or reserved skill file path: ${filePath}`);
-      const content = await readSkillFile(name, filePath);
-      if (content === null) throw new Error(`file not found: ${filePath}`);
-      return { name, path: filePath, content };
+      if (!name) throw new Error(`${SKILL_READ_OP.READ_FILE} requires a "name"`);
+      const paths = skillReadBatchItems(args, 'path', 'paths');
+      let skill: ReturnType<typeof getSkill> | undefined;
+      const read = async (filePath: string) => {
+        if (!filePath) throw new Error(`${SKILL_READ_OP.READ_FILE} requires a "path"`);
+        if (await (skill ??= getSkill(name)) === null) throw new SkillReadError('skill not found', name);
+        if (resolveAuxPath(name, filePath) === null) throw new SkillReadError('invalid or reserved skill file path', filePath);
+        const content = await readSkillFile(name, filePath);
+        if (content === null) throw new SkillReadError('file not found', filePath);
+        return { name, path: filePath, content };
+      };
+      if (paths) return readSkillBatch(paths, read);
+      return read(typeof args.path === 'string' ? args.path.trim() : '');
     },
   },
   'app_skill.write_file': {

@@ -52,10 +52,10 @@ const cases = [
   { name: 'shelf_get_report', op: 'agent_delegation.get_report', args: { reportId: 'report' } },
   { name: 'shelf_consume_report', op: 'agent_delegation.consume_report', args: { reportId: 'report' } },
   { name: 'list_app_skills', op: 'app_skill.list', args: {} },
-  { name: 'get_app_skill', op: 'app_skill.get', args: { name: 'sample' } },
+  { name: 'get_app_skill', op: 'app_skill.get', args: { name: 'sample' }, omitted: { names: undefined } },
   { name: 'create_app_skill', op: 'app_skill.create', args: { content: 'skill' } },
   { name: 'update_app_skill', op: 'app_skill.update', args: { name: 'sample', content: 'skill' } },
-  { name: 'read_app_skill_file', op: 'app_skill.read_file', args: { name: 'sample', path: 'ref.md' } },
+  { name: 'read_app_skill_file', op: 'app_skill.read_file', args: { name: 'sample', path: 'ref.md' }, omitted: { paths: undefined } },
   { name: 'write_app_skill_file', op: 'app_skill.write_file', args: { name: 'sample', path: 'ref.md', content: 'text' } },
   { name: 'delete_app_skill_file', op: 'app_skill.delete_file', args: { name: 'sample', path: 'ref.md' } },
   { name: 'browser_fetch', op: 'web.fetch', args: { url: 'https://example.com', method: 'POST', headers: { test: 'value' }, body: 'query' } },
@@ -114,12 +114,29 @@ describe('Shelf tool contracts across Claude SDK and HTTP MCP', () => {
       : claudeClient.callTool({ name, arguments: args });
 
     describe(adapter, () => {
-      it.each(cases)('$name forwards only declared arguments to $op', async ({ name, op, args }) => {
+      it.each(cases)('$name forwards only declared arguments to $op', async (entry) => {
+        const { name, op, args } = entry;
         callMainMock.mockResolvedValue({ ok: true, data: { result: 'ok' } });
         await expect(invoke(name, { ...args, extra: 'not forwarded' })).resolves.toEqual({
           content: [{ type: 'text', text: '{"result":"ok"}' }],
         });
-        expect(callMainMock).toHaveBeenCalledExactlyOnceWith(op, args);
+        expect(callMainMock).toHaveBeenCalledExactlyOnceWith(op, { ...args, ...('omitted' in entry ? entry.omitted : {}) });
+      });
+
+      it.each([
+        { name: 'get_app_skill', op: 'app_skill.get', args: { names: ['sample', 'missing'] }, absent: 'name' },
+        { name: 'read_app_skill_file', op: 'app_skill.read_file', args: { name: 'sample', paths: ['ref.md', 'missing'] }, absent: 'path' },
+      ])('$name forwards batches and returns mixed results', async ({ name, op, args, absent }) => {
+        const data = { results: [{ index: 0, ok: true, content: 'readable' }, { index: 1, ok: false, error: 'missing' }] };
+        callMainMock.mockResolvedValue({ ok: true, data });
+        await expect(invoke(name, args)).resolves.toEqual({ content: [{ type: 'text', text: JSON.stringify(data) }] });
+        expect(callMainMock).toHaveBeenCalledExactlyOnceWith(op, { ...args, [absent]: undefined });
+      });
+
+      it.each([{ items: [] }, { items: Array(21).fill('sample') }, { items: [42] }])('rejects malformed batch $items before dispatch', async ({ items }) => {
+        await expect(invoke('get_app_skill', { names: items })).resolves.toMatchObject({ isError: true });
+        await expect(invoke('read_app_skill_file', { name: 'sample', paths: items })).resolves.toMatchObject({ isError: true });
+        expect(callMainMock).not.toHaveBeenCalled();
       });
 
       it('only accepts submission from a consultant', async () => {

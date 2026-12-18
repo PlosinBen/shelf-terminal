@@ -121,8 +121,8 @@ Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/ma
 | op | args | return (`data`) | safe? | tool name |
 |----|------|-----------------|-------|-----------|
 | `app_skill.list` | — | `{ skills: SkillMeta[] }` (each `{ name, description? }`, includes `locked`) | **yes** (read) | `list_app_skills` |
-| `app_skill.get` | `{ name: string }` | `{ name, content, files }` (`content` = full raw SKILL.md; `files` = aux-file paths) | **yes** (read) | `get_app_skill` |
-| `app_skill.read_file` | `{ name, path }` | `{ name, path, content }` (one aux file, utf-8) | **yes** (read) | `read_app_skill_file` |
+| `app_skill.get` | `{ name: string }` or `{ names: string[] }` | `{ name, content, files }` for a single read, `{ results }` for a batch | **yes** (read) | `get_app_skill` |
+| `app_skill.read_file` | `{ name, path }` or `{ name, paths: string[] }` | `{ name, path, content }` for a single read, `{ results }` for a batch | **yes** (read) | `read_app_skill_file` |
 | `app_skill.create` | `{ content: string }` (full SKILL.md) | `{ name, warnings?: string[] }` (final folder name) | no (write — confirm) | `create_app_skill` |
 | `app_skill.update` | `{ name: string, content: string }` | `{ name, warnings?: string[] }` (final folder name) | no (write — confirm) | `update_app_skill` |
 | `app_skill.write_file` | `{ name, path, content }` | `{ name, path }` | no (write — confirm) | `write_app_skill_file` |
@@ -157,6 +157,14 @@ Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/ma
 Notes uses the caller's canonical root. Consultants can use `list_notes` and `get_note` within that root. Create and update retain existing provider write approval. For updates, `body` is text, `{ kind: 'append', text }`, or `{ kind: 'replace', search, replacement }`. Replace requires exactly one match. Updates preserve original creators and image references. Move and restore require a live Parent View with no Worker role or incoming delegation. They resolve the root from the transport binding. Permanent purge is available through the user confirmation flow.
 
 The MCP result goes back to the caller. For successful Shelf posts, adapters omit the conversation tool card while preserving errors and normal presentation for other MCP tools. Codex uses its server and tool fields, Claude uses the native namespaced tool name, and Copilot ACP matches the exact opening `shelf-post_board_message` title with `kind: other`; status updates inherit the opening identity. Unrecognized provider events follow normal presentation.
+
+### Skill read batches
+
+`get_app_skill` accepts either `name` or `names`. `read_app_skill_file` requires one skill `name` and accepts either `path` or `paths` within that skill. A batch has 1–20 literal strings. Wildcards are treated literally. The dispatcher rejects mixed selectors, missing selectors and malformed arrays as call errors.
+
+A valid batch returns `{ results }`, one entry per input in order, including duplicate inputs. Each entry has a zero-based `index` and `ok`. A success carries the single-read fields, including the full raw `SKILL.md` and aux-file list for `get_app_skill`, or the complete UTF-8 file content for `read_app_skill_file`. A failure carries `error` and the index of the original input. Missing skills and files and rejected paths yield per-item errors. The same aux path guards apply to both read forms.
+
+The batch `data` JSON, which is also the MCP result text, is limited to 256 KiB measured in UTF-8 after serialization. The dispatcher budgets space for every index and failure receipt. A result that exceeds the available space yields an error directing the caller to split the batch or retry that item as a single read. Remaining items are still attempted. Long failure details can be reduced to their reason. Single reads use their original response shapes and size behavior.
 
 ### Multi-file skills — the aux-file ops (`*_file`)
 

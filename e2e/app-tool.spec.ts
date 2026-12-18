@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { NOTES_TRASH_MCP } from '../src/shared/notes-trash';
+import { SKILL_READ_OP } from '../src/shared/skill-files';
 
 /**
  * App-tool bridge — end-to-end over the fake provider (SHELF_TEST_MODE=1).
@@ -293,6 +294,45 @@ test.describe('Skill MCP writes with an isolated local HOME', () => {
     const cleanContent = '---\nname: validation-renamed\ndescription: Complete fixture\n---\nBody\n';
     await invoke('update', { name: renamed, content: cleanContent }, { ok: true, data: { name: renamed } });
     await expect(fs.readFile(path.join(source, renamed, 'SKILL.md'), 'utf8')).resolves.toBe(cleanContent);
+  });
+
+  test('reads ordered batches and legacy single Skill results over the Main bridge', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    const invoke = async (op: string, args: object, result: object) => {
+      const label = `apptool ${op}`;
+      const replies = page.locator('.agent-messages').getByText(label, { exact: false });
+      const next = await replies.count();
+      await sendAgentPrompt(page, `apptool:${op}:${JSON.stringify(args)}`);
+      await expect(replies.nth(next)).toHaveText(`${label} ${JSON.stringify(result)}`);
+    };
+
+    const name = 'batch-fixture';
+    const content = `---\nname: ${name}\ndescription: Read batch fixture\n---\nFull instructions`;
+    const guide = { name, path: 'references/guide.md', content: '完整參考內容' };
+    const tips = { name, path: 'tips.md', content: 'Complete tips' };
+    await invoke('app_skill.create', { content }, { ok: true, data: { name } });
+    await invoke('app_skill.write_file', guide, { ok: true, data: { name, path: guide.path } });
+    await invoke('app_skill.write_file', tips, { ok: true, data: { name, path: tips.path } });
+
+    const skill = { name, content, files: [guide.path, tips.path] };
+    await invoke(SKILL_READ_OP.GET, { names: ['missing-skill', name] }, { ok: true, data: { results: [
+      { index: 0, ok: false, error: 'skill not found: missing-skill' },
+      { index: 1, ok: true, ...skill },
+    ] } });
+    const paths = [guide.path, 'sub/../SKILL.md', 'missing.md', '../outside.md', '.locked', '.disabled', tips.path];
+    await invoke(SKILL_READ_OP.READ_FILE, { name, paths }, { ok: true, data: { results: [
+      { index: 0, ok: true, ...guide },
+      { index: 1, ok: false, error: 'invalid or reserved skill file path: sub/../SKILL.md' },
+      { index: 2, ok: false, error: 'file not found: missing.md' },
+      { index: 3, ok: false, error: 'invalid or reserved skill file path: ../outside.md' },
+      { index: 4, ok: false, error: 'invalid or reserved skill file path: .locked' },
+      { index: 5, ok: false, error: 'invalid or reserved skill file path: .disabled' },
+      { index: 6, ok: true, ...tips },
+    ] } });
+    await invoke(SKILL_READ_OP.GET, { name }, { ok: true, data: skill });
+    await invoke(SKILL_READ_OP.READ_FILE, { name, path: guide.path }, { ok: true, data: guide });
+    await invoke(SKILL_READ_OP.READ_FILE, { name, path: 'missing.md' }, { ok: false, error: 'file not found: missing.md' });
   });
 
   test('app tool updates and deletes files through the source while the projection rejects edits', async ({ shelfApp: { page: shell, userDataDir } }) => {

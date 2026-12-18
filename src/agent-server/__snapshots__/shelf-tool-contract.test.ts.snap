@@ -897,18 +897,24 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "list_app_skills",
   },
   {
-    "description": "Read one app-level skill by its folder name (as returned by list_app_skills). Returns the full SKILL.md content AND \`files\` — the skill's bundled aux files (scripts, reference docs) as folder-relative paths. Use read_app_skill_file to read one of those files.",
+    "description": "Read app-level skills. Pass exactly one of \`name\` or \`names\` (1–20 literal folder names from list_app_skills). Each successful read returns the full SKILL.md content and \`files\` (folder-relative aux paths). Use read_app_skill_file for those files. Batch replies contain \`results\` in input order with a zero-based \`index\` and either \`ok: true\` with the usual read fields or \`ok: false\` with an \`error\`. The batch reply is capped at 256 KiB of UTF-8 JSON. Split batches or use a single read for size-limit errors.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
         "name": {
-          "description": "skill folder name from list_app_skills",
+          "description": "single skill folder name from list_app_skills",
           "type": "string",
         },
+        "names": {
+          "description": "skill folder names for a batch",
+          "items": {
+            "type": "string",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
       },
-      "required": [
-        "name",
-      ],
       "type": "object",
     },
     "name": "get_app_skill",
@@ -953,7 +959,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "update_app_skill",
   },
   {
-    "description": "Read one bundled aux file of an app-level skill (a script or reference doc, NOT SKILL.md itself). \`name\` is the skill folder name; \`path\` is a folder-relative path as listed in get_app_skill's \`files\`.",
+    "description": "Read bundled aux files of one app-level skill (such as scripts or reference docs). Pass its folder \`name\` and exactly one of \`path\` or \`paths\` (1–20 literal folder-relative paths from get_app_skill's \`files\`). Batch replies contain \`results\` in input order with a zero-based \`index\` and either \`ok: true\` with the usual read fields or \`ok: false\` with an \`error\`. The batch reply is capped at 256 KiB of UTF-8 JSON. Split batches or use a single read for size-limit errors.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -962,13 +968,21 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "path": {
-          "description": "folder-relative aux-file path from get_app_skill \`files\`",
+          "description": "single folder-relative aux-file path from get_app_skill \`files\`",
           "type": "string",
+        },
+        "paths": {
+          "description": "folder-relative aux-file paths for a batch",
+          "items": {
+            "type": "string",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
         },
       },
       "required": [
         "name",
-        "path",
       ],
       "type": "object",
     },
@@ -2159,7 +2173,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "list_app_skills",
   },
   {
-    "description": "Read one app-level skill by its folder name (as returned by list_app_skills). Returns the full SKILL.md content AND \`files\` — the skill's bundled aux files (scripts, reference docs) as folder-relative paths. Use read_app_skill_file to read one of those files.",
+    "description": "Read app-level skills. Pass exactly one of \`name\` or \`names\` (1–20 literal folder names from list_app_skills). Each successful read returns the full SKILL.md content and \`files\` (folder-relative aux paths). Use read_app_skill_file for those files. Batch replies contain \`results\` in input order with a zero-based \`index\` and either \`ok: true\` with the usual read fields or \`ok: false\` with an \`error\`. The batch reply is capped at 256 KiB of UTF-8 JSON. Split batches or use a single read for size-limit errors.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -2167,13 +2181,19 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
         "name": {
-          "description": "skill folder name from list_app_skills",
+          "description": "single skill folder name from list_app_skills",
           "type": "string",
         },
+        "names": {
+          "description": "skill folder names for a batch",
+          "items": {
+            "type": "string",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
       },
-      "required": [
-        "name",
-      ],
       "type": "object",
     },
     "name": "get_app_skill",
@@ -2224,7 +2244,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "update_app_skill",
   },
   {
-    "description": "Read one bundled aux file of an app-level skill (a script or reference doc, NOT SKILL.md itself). \`name\` is the skill folder name; \`path\` is a folder-relative path as listed in get_app_skill's \`files\`.",
+    "description": "Read bundled aux files of one app-level skill (such as scripts or reference docs). Pass its folder \`name\` and exactly one of \`path\` or \`paths\` (1–20 literal folder-relative paths from get_app_skill's \`files\`). Batch replies contain \`results\` in input order with a zero-based \`index\` and either \`ok: true\` with the usual read fields or \`ok: false\` with an \`error\`. The batch reply is capped at 256 KiB of UTF-8 JSON. Split batches or use a single read for size-limit errors.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -2236,13 +2256,21 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "path": {
-          "description": "folder-relative aux-file path from get_app_skill \`files\`",
+          "description": "single folder-relative aux-file path from get_app_skill \`files\`",
           "type": "string",
+        },
+        "paths": {
+          "description": "folder-relative aux-file paths for a batch",
+          "items": {
+            "type": "string",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
         },
       },
       "required": [
         "name",
-        "path",
       ],
       "type": "object",
     },
