@@ -914,7 +914,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "get_app_skill",
   },
   {
-    "description": "Create a new app-level Agent Skill. \`content\` is the full SKILL.md, including YAML frontmatter with \`name\` (lowercase kebab-case — this is the skill's identity) and \`description\`, followed by the markdown body. Fails if a skill with that name already exists (read list_app_skills first, or use update_app_skill). Takes effect for the agent on the next session.",
+    "description": "Create a new app-level Agent Skill. \`content\` is the full SKILL.md, including YAML frontmatter with \`name\` (lowercase kebab-case — this is the skill's identity) and \`description\`, followed by the markdown body. Fails if a skill with that name already exists (read list_app_skills first, or use update_app_skill). Shelf automatically validates the YAML frontmatter, requiring a lowercase kebab-case name and a non-empty description. Validation errors block the write. Success returns { name } and includes a warnings array if there are advisory findings. Takes effect for the agent on the next session.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -931,7 +931,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "create_app_skill",
   },
   {
-    "description": "Overwrite an existing app-level skill. \`name\` is its current folder name; \`content\` is the full new SKILL.md (its frontmatter \`name\` may rename the skill). Fails if the skill is locked (the user has reserved it — do not retry; list_app_skills reports \`locked\`). Takes effect on the next session.",
+    "description": "Overwrite an existing app-level skill. \`name\` is its current folder name; \`content\` is the full new SKILL.md (its frontmatter \`name\` may rename the skill). Fails if the skill is locked (the user has reserved it — do not retry; list_app_skills reports \`locked\`). Shelf automatically validates the YAML frontmatter, requiring a lowercase kebab-case name and a non-empty description. Validation errors block the write. Success returns { name } and includes a warnings array if there are advisory findings. Takes effect on the next session.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -2179,7 +2179,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "get_app_skill",
   },
   {
-    "description": "Create a new app-level Agent Skill. \`content\` is the full SKILL.md, including YAML frontmatter with \`name\` (lowercase kebab-case — this is the skill's identity) and \`description\`, followed by the markdown body. Fails if a skill with that name already exists (read list_app_skills first, or use update_app_skill). Takes effect for the agent on the next session.",
+    "description": "Create a new app-level Agent Skill. \`content\` is the full SKILL.md, including YAML frontmatter with \`name\` (lowercase kebab-case — this is the skill's identity) and \`description\`, followed by the markdown body. Fails if a skill with that name already exists (read list_app_skills first, or use update_app_skill). Shelf automatically validates the YAML frontmatter, requiring a lowercase kebab-case name and a non-empty description. Validation errors block the write. Success returns { name } and includes a warnings array if there are advisory findings. Takes effect for the agent on the next session.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -2199,7 +2199,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "create_app_skill",
   },
   {
-    "description": "Overwrite an existing app-level skill. \`name\` is its current folder name; \`content\` is the full new SKILL.md (its frontmatter \`name\` may rename the skill). Fails if the skill is locked (the user has reserved it — do not retry; list_app_skills reports \`locked\`). Takes effect on the next session.",
+    "description": "Overwrite an existing app-level skill. \`name\` is its current folder name; \`content\` is the full new SKILL.md (its frontmatter \`name\` may rename the skill). Fails if the skill is locked (the user has reserved it — do not retry; list_app_skills reports \`locked\`). Shelf automatically validates the YAML frontmatter, requiring a lowercase kebab-case name and a non-empty description. Validation errors block the write. Success returns { name } and includes a warnings array if there are advisory findings. Takes effect on the next session.",
     "execution": {
       "taskSupport": "forbidden",
     },

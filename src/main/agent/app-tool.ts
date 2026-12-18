@@ -28,9 +28,11 @@ import { isWorktreeUnavailable } from '@shared/worktree';
  * Internal MCP bootstrap shares this RPC but is not a model-facing tool.
  */
 import {
-  listSkills, getSkill, createSkill, updateSkill, isSkillLocked,
+  listSkills, getSkill, importSkillFiles, updateValidatedSkill, isSkillLocked,
   listSkillAuxFiles, readSkillFile, writeSkillFile, deleteSkillFile, resolveAuxPath,
 } from '../skills-store';
+import { SKILL_MAIN_FILE } from '@shared/skill-files';
+import { validateSkillMcpContent } from '../skill-mcp-validation';
 import { onSkillsChanged } from '../skills-sync';
 import { webFetch } from '../web-session';
 import { parseHttpOrigin } from '../web-session-helpers';
@@ -360,17 +362,10 @@ const REGISTRY: Record<string, AppToolDef> = {
     run: async (args) => {
       const content = typeof args.content === 'string' ? args.content : '';
       if (!content.trim()) throw new Error('app_skill.create requires "content" (a full SKILL.md)');
-      // Materialise a placeholder, then write the real content — its frontmatter
-      // `name` becomes the identity (folder renamed to match; collision → error).
-      const placeholder = await createSkill();
-      const res = await updateSkill(placeholder.name, content, agentSkillMutationGuard(placeholder.name));
-      if (!res.ok) {
-        // Roll back the empty placeholder so a failed create leaves nothing.
-        await deleteSkillSafe(placeholder.name);
-        throw new Error(res.error ?? 'failed to create skill');
-      }
+      const { name, warnings } = validateSkillMcpContent(content);
+      await importSkillFiles(name, new Map([[SKILL_MAIN_FILE, { contents: Buffer.from(content), executable: false }]]), []);
       onSkillsChanged();
-      return { name: res.name };
+      return warnings.length ? { name, warnings } : { name };
     },
   },
   'web.fetch': {
@@ -519,29 +514,16 @@ const REGISTRY: Record<string, AppToolDef> = {
       const content = typeof args.content === 'string' ? args.content : '';
       if (!name) throw new Error('app_skill.update requires a "name"');
       if (!content.trim()) throw new Error('app_skill.update requires "content" (a full SKILL.md)');
-      // updateSkill UPSERTS at the store level (the create flow relies on that),
-      // so without this guard "updating" a wrong/typo'd name would silently
-      // CREATE a skill. The agent contract is overwrite-existing-only — direct
-      // it to create_app_skill instead by failing on a missing target.
-      if (await getSkill(name) === null) throw new Error(`skill not found: ${name} (use create_app_skill to make a new one)`);
-      // Lock = the user's hard "agent, hands off this skill" — enforced here so
-      // it holds even in bypass permission mode (where the update confirm is
-      // pre-granted). The manager UI is the only way to edit/unlock a locked one.
-      if (isSkillLocked(name)) throw new Error(`skill '${name}' is locked against agent edits; unlock it in the Skills panel`);
-      const res = await updateSkill(name, content, agentSkillMutationGuard(name));
+      const guard = agentSkillMutationGuard(name);
+      await guard();
+      const { name: nextName, warnings } = validateSkillMcpContent(content);
+      const res = await updateValidatedSkill(name, nextName, content, guard);
       if (!res.ok) throw new Error(res.error ?? 'failed to update skill');
       onSkillsChanged();
-      return { name: res.name };
+      return warnings.length ? { name: res.name, warnings } : { name: res.name };
     },
   },
 };
-
-async function deleteSkillSafe(name: string): Promise<void> {
-  try {
-    const { deleteSkill } = await import('../skills-store');
-    await deleteSkill(name);
-  } catch { /* best-effort rollback */ }
-}
 
 /** True iff `op` is a known safe (read-only) op — caller may skip confirmation. */
 export function isSafeAppToolOp(op: string): boolean {

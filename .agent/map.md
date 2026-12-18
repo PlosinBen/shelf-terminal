@@ -32,6 +32,7 @@ title: shelf-terminal — Intent → File Index
 | Electron process memory attribution | `app-memory.ts` | 將 app process metrics 映射成 App role rows |
 | Named retained channel logs | `channel-log.ts` | 依 channel/day append log 並執行 retention policy cleanup |
 | App 層 Agent Skills（CRUD + lock + disable） | `skills-store.ts` | `<userData>/skills/` 下 app 層 skill 的檔案 CRUD + frontmatter 驗證 + `.locked`（agent 編輯鎖）+ `.disabled`（mount 開關）marker |
+| Skill MCP 寫入驗證 | `skill-mcp-validation.ts` | Create／Update 的 SKILL.md 驗證與相容性警告 |
 | Skill command source metadata | `skill-commands.ts` + `skills-mutation.ts` | 既有 sidecar、從 skill 名稱衍生的 runtime catalog、來源修改序列化 |
 | App command menu / submission identity | `agent/skill-command-menu.ts` + `agent/skill-invocations.ts` | Provider-neutral menu、main binding ownership 與 source revalidation |
 | Skill payload correctness digest | `../shared/skill-payload.ts` + `../shared/skill-invocation.ts` | Strict per-skill digest、typed selection／invocation／validation control |

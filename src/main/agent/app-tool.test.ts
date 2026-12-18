@@ -14,21 +14,20 @@ import { randomUUID } from 'node:crypto';
 
 const listSkills = vi.fn();
 const getSkill = vi.fn();
-const createSkill = vi.fn();
-const updateSkill = vi.fn();
-const deleteSkill = vi.fn();
+const importSkillFiles = vi.fn();
+const updateValidatedSkill = vi.fn();
 const isSkillLocked = vi.fn();
 const listSkillAuxFiles = vi.fn();
 const readSkillFile = vi.fn();
 const writeSkillFile = vi.fn();
 const deleteSkillFile = vi.fn();
 const resolveAuxPath = vi.fn();
-vi.mock('../skills-store', () => ({
+vi.mock('../skills-store', async (importOriginal) => ({
+  isValidSkillName: (await importOriginal<typeof import('../skills-store')>()).isValidSkillName,
   listSkills: (...a: unknown[]) => listSkills(...a),
   getSkill: (...a: unknown[]) => getSkill(...a),
-  createSkill: (...a: unknown[]) => createSkill(...a),
-  updateSkill: (...a: unknown[]) => updateSkill(...a),
-  deleteSkill: (...a: unknown[]) => deleteSkill(...a),
+  importSkillFiles: (...a: unknown[]) => importSkillFiles(...a),
+  updateValidatedSkill: (...a: unknown[]) => updateValidatedSkill(...a),
   isSkillLocked: (...a: unknown[]) => isSkillLocked(...a),
   listSkillAuxFiles: (...a: unknown[]) => listSkillAuxFiles(...a),
   readSkillFile: (...a: unknown[]) => readSkillFile(...a),
@@ -97,9 +96,8 @@ import {
 beforeEach(() => {
   listSkills.mockReset();
   getSkill.mockReset();
-  createSkill.mockReset();
-  updateSkill.mockReset();
-  deleteSkill.mockReset();
+  importSkillFiles.mockReset();
+  updateValidatedSkill.mockReset();
   isSkillLocked.mockReset();
   listSkillAuxFiles.mockReset();
   readSkillFile.mockReset();
@@ -500,66 +498,74 @@ describe('app-tool dispatcher (aux-file ops)', () => {
 });
 
 describe('app-tool dispatcher (write ops)', () => {
-  it('app_skill.create writes content over a placeholder, returns finalName, fires onSkillsChanged', async () => {
-    createSkill.mockResolvedValue({ name: 'my-skill' });
-    updateSkill.mockResolvedValue({ ok: true, name: 'deploy-helper' });
-    const r = await handleAppTool('app_skill.create', { content: '---\nname: deploy-helper\n---\nbody' });
+  it('app_skill.create writes verbatim and returns the final name', async () => {
+    const content = '---\nname: deploy-helper\ndescription: Deployment helper\n---\nbody';
+    const r = await handleAppTool('app_skill.create', { content });
     expect(r).toEqual({ ok: true, data: { name: 'deploy-helper' } });
-    expect(updateSkill).toHaveBeenCalledWith('my-skill', '---\nname: deploy-helper\n---\nbody', expect.any(Function));
+    expect(importSkillFiles).toHaveBeenCalledWith('deploy-helper', new Map([
+      ['SKILL.md', { contents: Buffer.from(content), executable: false }],
+    ]), []);
     expect(onSkillsChanged).toHaveBeenCalledTimes(1);
-    expect(deleteSkill).not.toHaveBeenCalled();
   });
 
-  it('app_skill.create rolls back the placeholder + no broadcast when updateSkill fails (e.g. name collision)', async () => {
-    createSkill.mockResolvedValue({ name: 'my-skill' });
-    updateSkill.mockResolvedValue({ ok: false, error: 'A skill named "x" already exists' });
-    const r = await handleAppTool('app_skill.create', { content: '---\nname: x\n---\nb' });
-    expect(r.ok).toBe(false);
-    expect(r.error).toMatch(/already exists/);
-    expect(deleteSkill).toHaveBeenCalledWith('my-skill'); // rolled back
+  it('app_skill.create surfaces a name collision without broadcasting', async () => {
+    importSkillFiles.mockRejectedValue(new Error('A skill named "x" already exists'));
+    const r = await handleAppTool('app_skill.create', { content: '---\nname: x\ndescription: Fixture\n---\nb' });
+    expect(r).toEqual({ ok: false, error: 'A skill named "x" already exists' });
+    expect(onSkillsChanged).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid content in both operations before writing or broadcasting', async () => {
+    getSkill.mockResolvedValue('existing content');
+    const content = '---\nname: new-name\n---\nBody';
+    const error = 'SKILL.md frontmatter description must be a non-empty string.';
+    expect(await handleAppTool('app_skill.create', { content })).toEqual({ ok: false, error });
+    expect(await handleAppTool('app_skill.update', { name: 'old', content })).toEqual({ ok: false, error });
+    expect(importSkillFiles).not.toHaveBeenCalled();
+    expect(updateValidatedSkill).not.toHaveBeenCalled();
     expect(onSkillsChanged).not.toHaveBeenCalled();
   });
 
   it('app_skill.create without content → ok:false, touches nothing', async () => {
     const r = await handleAppTool('app_skill.create', {});
     expect(r.ok).toBe(false);
-    expect(createSkill).not.toHaveBeenCalled();
+    expect(importSkillFiles).not.toHaveBeenCalled();
     expect(onSkillsChanged).not.toHaveBeenCalled();
   });
 
   it('app_skill.update writes by name, returns finalName, fires onSkillsChanged', async () => {
     getSkill.mockResolvedValue('---\nname: old\n---\nb'); // exists → passes the guard
-    updateSkill.mockResolvedValue({ ok: true, name: 'renamed' });
-    const r = await handleAppTool('app_skill.update', { name: 'old', content: '---\nname: renamed\n---\nb' });
+    updateValidatedSkill.mockResolvedValue({ ok: true, name: 'renamed' });
+    const r = await handleAppTool('app_skill.update', { name: 'old', content: '---\nname: renamed # keep the old folder as source\ndescription: Fixture\n---\nb' });
     expect(r).toEqual({ ok: true, data: { name: 'renamed' } });
-    expect(updateSkill).toHaveBeenCalledWith('old', '---\nname: renamed\n---\nb', expect.any(Function));
+    expect(updateValidatedSkill).toHaveBeenCalledWith('old', 'renamed', '---\nname: renamed # keep the old folder as source\ndescription: Fixture\n---\nb', expect.any(Function));
     expect(onSkillsChanged).toHaveBeenCalledTimes(1);
   });
 
   it('app_skill.update on a non-existent skill → ok:false, never upserts (no create)', async () => {
     getSkill.mockResolvedValue(null); // skill does not exist
-    const r = await handleAppTool('app_skill.update', { name: 'does-not-exist', content: '---\nname: does-not-exist\n---\nb' });
+    const r = await handleAppTool('app_skill.update', { name: 'does-not-exist', content: '---\nname: does-not-exist\ndescription: Fixture\n---\nb' });
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/not found/);
-    expect(updateSkill).not.toHaveBeenCalled(); // must not fall through to the store's upsert
+    expect(updateValidatedSkill).not.toHaveBeenCalled(); // must not fall through to the store's upsert
     expect(onSkillsChanged).not.toHaveBeenCalled();
   });
 
   it('app_skill.update on a locked skill → ok:false, never writes (holds in bypass mode)', async () => {
-    getSkill.mockResolvedValue('---\nname: locked-one\n---\nb'); // exists
+    getSkill.mockResolvedValue('---\nname: locked-one\ndescription: Fixture\n---\nb'); // exists
     isSkillLocked.mockReturnValue(true);
-    const r = await handleAppTool('app_skill.update', { name: 'locked-one', content: '---\nname: locked-one\n---\nnew' });
+    const r = await handleAppTool('app_skill.update', { name: 'locked-one', content: '---\nname: locked-one\ndescription: Fixture\n---\nnew' });
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/locked/);
-    expect(updateSkill).not.toHaveBeenCalled();
+    expect(updateValidatedSkill).not.toHaveBeenCalled();
     expect(onSkillsChanged).not.toHaveBeenCalled();
   });
 
   it('app_skill.update surfaces store errors without firing onSkillsChanged', async () => {
     getSkill.mockResolvedValue('---\nname: old\n---\nb'); // exists → passes the guard
-    updateSkill.mockResolvedValue({ ok: false, error: 'needs a name' });
-    const r = await handleAppTool('app_skill.update', { name: 'old', content: '...' });
-    expect(r.ok).toBe(false);
+    updateValidatedSkill.mockResolvedValue({ ok: false, error: 'needs a name' });
+    const r = await handleAppTool('app_skill.update', { name: 'old', content: '---\nname: old\ndescription: Fixture\n---\nbody' });
+    expect(r).toEqual({ ok: false, error: 'needs a name' });
     expect(onSkillsChanged).not.toHaveBeenCalled();
   });
 });
@@ -567,13 +573,13 @@ describe('app-tool dispatcher (write ops)', () => {
 it('rechecks agent edit permission at the serialized write boundary', async () => {
   getSkill.mockResolvedValue('---\nname: foo\n---\nbody');
   isSkillLocked.mockReturnValue(false);
-  updateSkill.mockImplementationOnce(async (_name: string, _content: string, beforeMutation: () => Promise<void>) => {
+  updateValidatedSkill.mockImplementationOnce(async (_name: string, _nextName: string, _content: string, beforeMutation: () => Promise<void>) => {
     // A UI lock was queued before this source write got its turn.
     isSkillLocked.mockReturnValue(true);
     await beforeMutation();
     return { ok: true, name: 'foo' };
   });
-  const result = await handleAppTool('app_skill.update', { name: 'foo', content: '---\nname: foo\n---\nchanged' });
+  const result = await handleAppTool('app_skill.update', { name: 'foo', content: '---\nname: foo\ndescription: Fixture\n---\nchanged' });
   expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/locked against agent edits/) });
   expect(onSkillsChanged).not.toHaveBeenCalled();
 });

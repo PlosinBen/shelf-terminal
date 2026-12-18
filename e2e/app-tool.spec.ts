@@ -217,11 +217,67 @@ test.describe('app-tool bridge via fake provider', () => {
   });
 });
 
-test.describe('isolated local skill projection', () => {
+test.describe('Skill MCP writes with an isolated local HOME', () => {
   test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
-  test.skip(process.platform === 'win32' || process.getuid?.() === 0, 'Requires a non-root POSIX user');
+
+  test('validation errors leave source and projection untouched while warnings save verbatim', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    const name = 'validation-fixture';
+    const renamed = 'validation-renamed';
+    const source = path.join(userDataDir, 'skills', 'skills');
+    const createContent = '---\nname: validation-fixture\ndescription: "Example <tag>"\n---\nBody\n';
+    const updateContent = '---\n"name": validation-renamed # YAML comment\ndescription: Updated fixture\n---\n[TODO: finish]\n';
+    const invoke = async (op: string, args: Record<string, string>, result: object) => {
+      const label = `apptool app_skill.${op}`;
+      const replies = page.locator('.agent-messages').getByText(label, { exact: false });
+      const next = await replies.count();
+      await sendAgentPrompt(page, `apptool:app_skill.${op}:${JSON.stringify(args)}`);
+      await expect(replies.nth(next)).toHaveText(`${label} ${JSON.stringify(result)}`);
+    };
+
+    const invalid = { content: `---\nname: ${renamed}\n---\nMissing description` };
+    const rejection = { ok: false, error: 'SKILL.md frontmatter description must be a non-empty string.' };
+    await invoke('create', invalid, rejection);
+    await expect(fs.access(source)).rejects.toMatchObject({ code: 'ENOENT' });
+    await invoke('create', { content: createContent }, {
+      ok: true, data: { name, warnings: ['Codex compatibility: description contains angle brackets.'] },
+    });
+    const appId = (await fs.readFile(path.join(userDataDir, 'app-instance-id'), 'utf8')).trim();
+    const projection = path.join(userDataDir, 'home', '.shelf', 'apps', appId, 'skills', 'skills');
+    const original = path.join(source, name, 'SKILL.md');
+    const projected = path.join(projection, name, 'SKILL.md');
+    await expect(fs.readFile(original, 'utf8')).resolves.toBe(createContent);
+    await expect(fs.readFile(projected, 'utf8')).resolves.toBe(createContent);
+
+    await invoke('update', { name, ...invalid }, rejection);
+    expect(await fs.readdir(source)).toEqual([name]);
+    expect(await fs.readdir(projection)).toEqual([name]);
+    await expect(fs.readFile(original, 'utf8')).resolves.toBe(createContent);
+    await expect(fs.readFile(projected, 'utf8')).resolves.toBe(createContent);
+
+    await shell.evaluate(name => window.shelfApi.skills.setLocked(name, true), name);
+    await invoke('update', { name, content: updateContent }, {
+      ok: false, error: `skill '${name}' is locked against agent edits; unlock it in the Skills panel`,
+    });
+    await expect(fs.readFile(original, 'utf8')).resolves.toBe(createContent);
+    await shell.evaluate(name => window.shelfApi.skills.setLocked(name, false), name);
+
+    await invoke('update', { name, content: updateContent }, {
+      ok: true, data: { name: renamed, warnings: ['Skill template still contains a [TODO: …] placeholder.'] },
+    });
+    expect(await fs.readdir(source)).toEqual([renamed]);
+    expect(await fs.readdir(projection)).toEqual([renamed]);
+    await expect(fs.readFile(path.join(source, renamed, 'SKILL.md'), 'utf8')).resolves.toBe(updateContent);
+    await expect(fs.readFile(path.join(projection, renamed, 'SKILL.md'), 'utf8')).resolves.toBe(updateContent);
+
+    const cleanContent = '---\nname: validation-renamed\ndescription: Complete fixture\n---\nBody\n';
+    await invoke('update', { name: renamed, content: cleanContent }, { ok: true, data: { name: renamed } });
+    await expect(fs.readFile(path.join(source, renamed, 'SKILL.md'), 'utf8')).resolves.toBe(cleanContent);
+  });
 
   test('app tool updates and deletes files through the source while the projection rejects edits', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    test.skip(process.platform === 'win32' || process.getuid?.() === 0, 'Requires a non-root POSIX user');
     const page = await setupProject(shell);
     await openAgentTab(page);
     const name = 'projection-fixture';

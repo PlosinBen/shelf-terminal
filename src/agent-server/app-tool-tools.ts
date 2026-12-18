@@ -43,16 +43,21 @@ export const APP_SKILL_DELETE_FILE_DESC =
   + 'a folder-relative path. Cannot delete SKILL.md (deleting a whole skill is UI-only) and fails if the skill '
   + 'is locked. Takes effect on the next session.';
 
+const APP_SKILL_VALIDATION_DESC =
+  'Shelf automatically validates the YAML frontmatter, requiring a lowercase kebab-case name and a non-empty description. '
+  + 'Validation errors block the write. Success returns { name } and includes a warnings array if there are advisory findings.';
+
 export const APP_SKILL_CREATE_DESC =
   'Create a new app-level Agent Skill. `content` is the full SKILL.md, including YAML frontmatter with `name` '
   + '(lowercase kebab-case — this is the skill\'s identity) and `description`, followed by the markdown body. '
   + 'Fails if a skill with that name already exists (read list_app_skills first, or use update_app_skill). '
-  + 'Takes effect for the agent on the next session.';
+  + APP_SKILL_VALIDATION_DESC + ' Takes effect for the agent on the next session.';
 
 export const APP_SKILL_UPDATE_DESC =
   'Overwrite an existing app-level skill. `name` is its current folder name; `content` is the full new SKILL.md '
   + '(its frontmatter `name` may rename the skill). Fails if the skill is locked (the user has reserved it — '
-  + 'do not retry; list_app_skills reports `locked`). Takes effect on the next session.';
+  + 'do not retry; list_app_skills reports `locked`). '
+  + APP_SKILL_VALIDATION_DESC + ' Takes effect on the next session.';
 
 export const WEB_FETCH_DESC =
   "HTTP request to an internal/SSO-protected web service using the USER's logged-in browser session "

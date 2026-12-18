@@ -123,8 +123,8 @@ Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/ma
 | `app_skill.list` | — | `{ skills: SkillMeta[] }` (each `{ name, description? }`, includes `locked`) | **yes** (read) | `list_app_skills` |
 | `app_skill.get` | `{ name: string }` | `{ name, content, files }` (`content` = full raw SKILL.md; `files` = aux-file paths) | **yes** (read) | `get_app_skill` |
 | `app_skill.read_file` | `{ name, path }` | `{ name, path, content }` (one aux file, utf-8) | **yes** (read) | `read_app_skill_file` |
-| `app_skill.create` | `{ content: string }` (full SKILL.md) | `{ name }` (final folder name) | no (write — confirm) | `create_app_skill` |
-| `app_skill.update` | `{ name: string, content: string }` | `{ name }` (may differ if frontmatter renames) | no (write — confirm) | `update_app_skill` |
+| `app_skill.create` | `{ content: string }` (full SKILL.md) | `{ name, warnings?: string[] }` (final folder name) | no (write — confirm) | `create_app_skill` |
+| `app_skill.update` | `{ name: string, content: string }` | `{ name, warnings?: string[] }` (final folder name) | no (write — confirm) | `update_app_skill` |
 | `app_skill.write_file` | `{ name, path, content }` | `{ name, path }` | no (write — confirm) | `write_app_skill_file` |
 | `app_skill.delete_file` | `{ name, path }` | `{ name, path }` | no (write — confirm) | `delete_app_skill_file` |
 | `web.fetch` | `{ url, method?, headers?, body? }` | `{ status, headers, body }` (raw response) | no — gated **in main** per origin (not the provider confirm; see below) | `browser_fetch` |
@@ -168,13 +168,13 @@ The store gate is `resolveAuxPath(name, rel)` (`src/main/skills-store.ts`): reso
 
 ### Write-path details (`src/main/agent/app-tool.ts`)
 
-- **`app_skill.create`** — materialises a placeholder via `createSkill()`, then `updateSkill(placeholder, content)` writes the real body; the frontmatter `name` becomes identity (folder renamed; collision → error). On failure the placeholder is **rolled back** (`deleteSkillSafe`) so a failed create leaves nothing. On success calls `onSkillsChanged()` (re-project + hot-reload + renderer notify; see `context/skills` skills#2C).
+Both writes validate the full SKILL.md in Main before mutation. The document must begin with a delimited YAML mapping with top-level non-empty string values for `name` and `description`. Shelf requires lowercase kebab-case for `name` and uses the parsed YAML value as the destination folder name. A validation failure returns `ok: false` and a reason before any write, rename, projection, or change notification.
 
-- **`app_skill.update` guards** — `updateSkill` is an **upsert** at the store level (the create flow depends on it), so the bridge enforces the overwrite-existing-only contract here, not in the store:
-  1. **Existence guard** — `getSkill(name) === null` → `skill not found: <name> (use create_app_skill...)`. Without this, updating a typo'd name would silently *create* a skill (context/skills skills#5).
-  2. **Lock guard** — `isSkillLocked(name)` → error. The lock is a `.locked` marker the user sets in the Skills panel; it is enforced in **main** so it holds even under bypass/allow-all permission mode (where the write confirm is pre-granted). Agents have no unlock tool.
+Successful writes preserve the submitted text and return `{ name }`. The result adds `warnings` only when there are advisory findings. Codex compatibility findings cover a name over 64 characters, a description over 1024 characters or containing angle brackets, and extra top-level fields beyond `name`, `description`, `license`, `allowed-tools`, and `metadata`. A `[TODO: …]` at the start of the description or on its own body line also warns. Body checks skip fenced code examples.
 
-  Only after both guards does it call `updateSkill` and, on `ok`, `onSkillsChanged()`.
+- **`app_skill.create`** stages the validated SKILL.md and publishes the complete directory with the shared Skills mutation lock. An existing destination causes a collision error.
+- **`app_skill.update`** checks that the source exists and is unlocked, then repeats those checks inside the same mutation lock used by the editor. The lock applies in bypass mode as well. Changing the declared name moves the whole folder after checking for a destination collision.
+- Both invoke `onSkillsChanged()` after a successful write to project, hot-reload, and notify the renderer. The Skills editor, import, and backup keep their own validation contracts.
 
 ### `web.fetch` — gated in main, not at the provider (`context/web-tab`)
 

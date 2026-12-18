@@ -38,13 +38,13 @@ related:
 
 **Decision A — in-process 工具當 RPC bridge，不是真 server**：provider 各用自家機制註冊「shelf」工具（Claude 以 `new McpServer` 與 `registerTool` 建立 SDK bridge；**copilot 走 ACP 後 = L1 in-process HTTP MCP server**，見 `mcp#9`——**原 native SDK 的 `defineTool`+`session.registerTools` 已刪**），handler **不在 agent-server 做事**，而是 `callMain(op,args)` emit `{type:'app_tool',…}` 經 stdio wire 給 main → main `handleAppTool` 動 `skills-store` → 回 `app_tool_result`。**client 才是真正執行主體**，renderer 完全無感。
 
-**Decision B — main 端 dispatcher 用 `op=resource.verb` registry**（`agent/app-tool.ts`，純函式可單測）：每筆標 `safe`；read（`app_skill.list/get`）免確認，write（`create/update`）走 provider tool-permission。`create` 用 placeholder+rollback；`update` 先 guard「存在且未 locked」（見 `skills#5`）。**不開 `delete` 給 agent**（高風險，同 UI-only 立場）。
+**Decision B — main 端 dispatcher 用 `op=resource.verb` registry**（`agent/app-tool.ts`，純函式可單測）：每筆標 `safe`；read（`app_skill.list/get`）免確認，write（`create/update`）走 provider tool-permission。Main 在寫入前共用 YAML 驗證，讓 Agent 可依拒絕原因修正內容。Codex 相容性及樣板提醒屬警告，保留其他 provider 使用額外欄位的彈性。Create 暫存完整檔案後發布，Update 守「存在且未 locked」（見 `skills#5`）。**不開 `delete` 給 agent**（高風險，同 UI-only 立場）。回覆格式見 [App-Tool Bridge](../contracts/app-tool-bridge.md#write-path-details-srcmainagentapp-toolts)。
 
 **Decision C — 統一 mutation pipeline**（`skills-sync.ts onSkillsChanged()`）：所有觸發點（manager UI 的 `ipc/skills.ts`、agent bridge 的 `app-tool.ts`）mutation 後**只呼叫 `onSkillsChanged()`**：①本機 re-project ②跑 subscribers（remote re-mirror + hot-reload，由 `agent/index.ts` 經 `subscribeSkillsChanged` **反向注入**避免 `remote→app-tool→skills-sync` import cycle）③`SKILLS_CHANGED` 通知 renderer。觸發點只負責寫 store + 喊一聲。`onSkillsChanged()` 涵蓋的是**內容變更**（create/update/delete/aux）。**lock/unlock 不是內容變更**（skill bytes 不動）→ 本就不屬於這條 pipeline：`SKILLS_SET_LOCKED` 只呼叫抽出來的 `notifyRendererSkillsChanged()`（即 ③ 那步）重畫鎖頭 badge。lock 在 main 端強制、agent 從不讀,所以無需 re-project / re-sync / reload —— 若硬讓它走完整 `onSkillsChanged()`,反而會在無關的 live agent tab 冒出 `skills#9` 的 "Skills reloaded"。
 
 **Decision D — per-skill lock（防全域污染）**：`update` 雖被 permission gate，但 **bypass/allow-all 會繞過** → lock 是不受權限模式影響的硬性「agent 別碰這顆」。folder 內 `.locked` marker（`isSkillLocked`/`setSkillLocked`；**in-folder → rename 自動帶走**），`app_skill.update` 在 **main 端**檢查 locked 就報錯（remote agent + bypass 都擋得住）。manager UI 永遠能改/解鎖；**agent 無解鎖工具**（同 delete 立場）。`.locked` 是 **main-only 控制檔**：`skills-projection` 的 `listSkillFilesRel` / `projectSkillsLocal` 都把它**排除**(basename `.locked`),所以它不外流到 consumption tree、也不進 `hashSkillsTree` → lock/unlock 讓投影樹與 hash **不變**(不觸發遠端 re-sync)。
 
-**Do not change casually because**：`updateSkill` 的 upsert 行為是 create flow 的依賴（placeholder → 寫入），lock 與「不准 upsert 新建」都是 **bridge 層的契約**，守門加在 `app-tool.ts`、**不要動 store**（見 `skills#5`）。
+**Do not change casually because**：更新目錄時使用 Main 驗證出的 YAML 名稱。編輯器另有既有 metadata 解析契約，若用該解析結果重算 MCP 的目錄名稱，YAML 引號或行尾註解可能造成解析分歧。
 
 **Related**：`skills#1`、`deployment#1`、`agent-providers#1`、`background-tasks#3`、`src/main/agent/app-tool.ts`、`src/main/{skills-sync,skills-store,ipc/skills}.ts`、`src/agent-server/{app-tool-client,app-tool-tools}.ts`、測試 `app-tool.test.ts` / `skills-store.test.ts`。
 
@@ -81,9 +81,9 @@ related:
 
 **Symptom**：agent 經 `update_app_skill` 改一個打錯/不存在的 skill name，竟然**成功**並建出新 skill（而非報錯）。
 
-**Root cause**：`updateSkill(currentName, content)` 同名分支 `mkdir+writeFile`、rename 分支來源不存在時也 `mkdir`，本質是 **upsert**。這是刻意的 —— `createSkill` flow 依賴它（placeholder dir → `updateSkill` 寫內容）。但 bridge 的 `app_skill.update` 契約是「只覆蓋既有」，直接信任 store 就 fall through 成新建。
+**Root cause**：共用的 store 寫入路徑在來源缺少時可建立目錄。Bridge 的 `app_skill.update` 契約要求已有來源。
 
-**Fix**：守門加在 **bridge 層**（`agent/app-tool.ts` 的 `app_skill.update`）：先 `getSkill(name)===null → 報錯`（指引去 `create_app_skill`），再查 `isSkillLocked`。**別把 `updateSkill` 改成非 upsert** —— 會打斷 create flow 的 placeholder 寫入。store 維持 upsert、由 bridge 補契約（`skills#2`）。
+**Fix**：`app_skill.update` 先檢查 `getSkill(name)`，缺少來源時指引使用 `create_app_skill`，接著檢查 `isSkillLocked`。Store 在序列化的 mutation 內再次執行兩項檢查，涵蓋等待寫入期間的刪除或鎖定。
 
 ## skills#6 — SKILL.md frontmatter 無效 YAML → Copilot 默默跳過該 skill（Claude 卻載得到）  ·  [Gotcha]
 

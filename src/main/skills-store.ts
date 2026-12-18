@@ -284,6 +284,10 @@ async function updateSkillUnlocked(currentName: string, content: string): Promis
     return { ok: false, error: `Skill name must be lowercase kebab-case (got "${nextName}")` };
   }
 
+  return writeSkillUnlocked(currentName, nextName, content);
+}
+
+async function writeSkillUnlocked(currentName: string, nextName: string, content: string): Promise<SkillUpdateResult> {
   if (nextName === currentName) {
     invalidateSkillInvocations(currentName);
     await fs.promises.mkdir(skillDir(currentName), { recursive: true });
@@ -473,6 +477,16 @@ export function updateSkill(currentName: string, content: string, beforeMutation
   return withSkillsMutation(async () => {
     await beforeMutation?.();
     return updateSkillUnlocked(currentName, content);
+  });
+}
+
+/** The MCP validator already parsed the destination name from this content. */
+export function updateValidatedSkill(
+  currentName: string, nextName: string, content: string, beforeMutation: SkillMutationGuard,
+): Promise<SkillUpdateResult> {
+  return withSkillsMutation(async () => {
+    await beforeMutation();
+    return writeSkillUnlocked(currentName, nextName, content);
   });
 }
 
