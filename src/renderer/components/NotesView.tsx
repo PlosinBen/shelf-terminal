@@ -11,11 +11,13 @@ import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 import type { Filter } from './notes-types';
 import { RightPanel, RightPanelIconButton } from './RightPanel';
 import { ArrowLeftIcon, PlusIcon, TrashIcon } from './icons';
-import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
+import { PanelButton, PanelEmptyState } from './PanelContent';
 import { ShelfModalSurface } from './ShelfModalSurface';
 import { legacyBoardNote, legacyBoardNotes, noteSourceDetails } from './notes-data';
 import { moveMenuFocus } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
+import { RightPanelDetail } from './RightPanelDetail';
+import { notePreview } from '../utils/note-preview';
 import { renderMarkdown } from '../utils/markdown';
 
 type Selection = { id: string; scope?: BoardRecord['scope']; isNew?: boolean };
@@ -273,11 +275,11 @@ function ReadOnlyNote({ projectId, id, scope, author, sourceProject }: { project
 
   if (error) return <div className="notes-save-error" role="alert">{error}</div>;
   if (!record) return <PanelEmptyState>Loading…</PanelEmptyState>;
+  const preview = notePreview(record.title, record.body);
   return (
-    <article className="notes-body notes-readonly">
-      <h2>{record.title || 'Untitled note'}</h2>
-      <NoteDetails note={{ ...record, author, sourceProject }} />
-      {scope === BOARD_SCOPE.APP && <PanelActionBar>
+    <RightPanelDetail title={preview.title} subtitle="Read-only legacy App note"
+      metadata={<NoteDetails note={{ ...record, author, sourceProject }} />}
+      actions={scope === BOARD_SCOPE.APP && <>
         <PanelButton onClick={async () => {
           try {
             await navigator.clipboard.writeText(record.body);
@@ -287,9 +289,8 @@ function ReadOnlyNote({ projectId, id, scope, author, sourceProject }: { project
           }
         }}>Copy Markdown</PanelButton>
         {copyStatus && <span role="status">{copyStatus}</span>}
-      </PanelActionBar>}
-      <p className="notes-list-time">{scope === BOARD_SCOPE.APP ? 'Read-only legacy App note' : 'Read-only project record'}</p>
-      <div className="notes-preview" dangerouslySetInnerHTML={{ __html: renderMarkdown(record.body, { breaks: true }) }} />
-    </article>
+      </>}>
+      <div className="notes-preview" dangerouslySetInnerHTML={{ __html: renderMarkdown(preview.body, { breaks: true }) }} />
+    </RightPanelDetail>
   );
 }

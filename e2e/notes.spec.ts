@@ -1,3 +1,4 @@
+import { captureRightPanelDetail } from './fixtures/right-panel-detail';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { closeTestApp, connectToProject, openAgentFromProject, selectTheme, test as shelfTest } from './helpers';
 import { launchElectron } from './launch-electron';
@@ -179,6 +180,46 @@ test.describe('Notes panel', () => {
     await expect(panel.getByRole('button', { name: /^Keyboard note/ })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(panel.locator('.notes-preview')).toContainText('Keyboard note');
+  });
+
+  test('Notes detail presents imported Markdown and collapses a scrolling title', async ({}, testInfo) => {
+    const title = 'Review terminal layout when opening several panels in a short window';
+    const topics = ['Terminal width', 'Split panes', 'Sidebar resize', 'Scrollbar', 'Acceptance'];
+    const body = `---\ntitle: ${title}\ntags: [terminal]\n---\n# ${title}\n\n` +
+      'The last column is clipped when the project and detail panels are open.\n\n' +
+      topics.map(topic => `## ${topic}\n\n- Open a terminal and print a value in the final column.\n- Resize the pane and confirm the value remains visible.\n\n`).join('');
+    const malformed = '---\ntitle: [unclosed\n---\n\nOriginal content';
+    await openNotesPanel(page);
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    await page.evaluate(async ({ projectId, body, malformed }) => {
+      for (const [title, text] of [['legacy.md', body], ['malformed.md', malformed]]) {
+        const note = await window.shelfApi.notes.create(projectId);
+        await window.shelfApi.notes.update(projectId, note.id, { title, body: text, expectedRevision: note.revision });
+      }
+    }, { projectId: PROJECT_ID, body, malformed });
+    await selectTheme(page, 'tokyo-night');
+    const row = panel.getByRole('button', { name: 'legacy.md', exact: true });
+    await row.click();
+    await expect(panel.getByRole('heading', { name: title, exact: true })).toHaveCount(1);
+    const scroll = panel.locator('.right-detail-scroll');
+    await expect(scroll).not.toContainText('tags:');
+    await captureRightPanelDetail(panel, 'notes-detail', testInfo);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 400));
+    await scroll.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    const compact = panel.getByRole('button', { name: `Back to top: ${title}` });
+    await expect(compact).toBeVisible();
+    await panel.screenshot({ path: testInfo.outputPath('notes-detail-compact-280.png'), scale: 'css' });
+    await compact.press('Enter');
+    await expect(panel.getByRole('heading', { name: title })).toBeFocused();
+    await expect.poll(() => scroll.evaluate(node => node.scrollTop)).toBe(0);
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Note title' })).toHaveValue('legacy.md');
+    await expect(panel.getByRole('textbox', { name: 'Markdown body' })).toHaveValue(body);
+    await panel.screenshot({ path: testInfo.outputPath('notes-detail-editor-280.png'), scale: 'css' });
+    await panel.getByRole('button', { name: 'Back to Notes' }).click();
+    await expect(row).toBeFocused();
+    await panel.getByRole('button', { name: 'malformed.md', exact: true }).click();
+    await expect(panel.locator('.notes-preview')).toContainText('title: [unclosed');
   });
 
   test('root Notes groups compact rows and exposes full metadata at narrow widths', async ({}, testInfo) => {
@@ -450,9 +491,7 @@ test.describe('Notes panel', () => {
     await page.locator('.notes-textarea').fill('# Task\n\nthings to do');
     await page.waitForTimeout(900);
 
-    // Marking done saves and unmounts NoteEditor. Use click: check() reads
-    // the checkbox again afterward and can retry an already removed input.
-    // Assert the saved state and list outcome instead of the removed DOM.
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
     await page.getByRole('button', { name: 'Mark done', exact: true }).click();
 
     // Active tab is empty.
@@ -573,12 +612,14 @@ test.describe('Notes panel', () => {
 
     const remove = page.getByRole('button', { name: 'Move to Trash', exact: true });
     const confirmation = await stubNativeConfirmation(app, false);
+    await page.getByRole('button', { name: 'More actions', exact: true }).click();
     await remove.click();
     await expect.poll(confirmation).toMatchObject({ title: 'Move note to Trash' });
     await expect(page.locator('.notes-textarea')).toHaveValue(/body/);
     await expect.poll(() => persistedNotes(page)).toHaveLength(1);
 
     await stubNativeConfirmation(app, true);
+    await page.getByRole('button', { name: 'More actions', exact: true }).click();
     await remove.click();
 
     // Back in list, no notes.
@@ -814,6 +855,7 @@ test.describe('Notes panel', () => {
     await stubNativeConfirmation(app, true);
     try {
       await expect(page.getByRole('status').filter({ hasText: 'Adding images…' })).toBeVisible();
+      await page.getByRole('button', { name: 'More actions', exact: true }).click();
       await page.getByRole('button', { name: 'Move to Trash', exact: true }).click();
     } finally {
       await app.evaluate(() => (globalThis as any).__releaseNoteImage());
@@ -891,7 +933,7 @@ test.describe('Notes panel', () => {
     await openNotesPanel(page);
     await page.locator('.notes-list-title').first().click();
     const panel = page.getByRole('complementary', { name: 'Notes' });
-    await panel.getByRole('button', { name: 'Preview', exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
     const preview = panel.locator('.notes-preview');
     await expectSafeMarkdown(preview);
     await expect(preview.locator('br')).toHaveCount(1);

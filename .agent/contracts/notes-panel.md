@@ -24,6 +24,10 @@ The project list keeps the service's newest-first order and groups visible summa
 
 Each row shows the stored title and local update time, or the Worker label for an assigned Note. The project rows use a 20px content line with `--space-3` block padding. A fixed status column, single-line truncation and soft group dividers keep narrow lists aligned. Hover and keyboard focus reveal the full title, status, Worker and update time. Returning from a Note restores focus to its row when visible.
 
+## 內頁預覽
+
+既有 Notes 先開啟預覽。完整標題與指派狀態隨正文捲動。來源與更新資訊在標頭 Details。編輯或預覽只影響當前模式。預覽解析文件起首有效的 YAML mapping，對以 Markdown 檔名作為儲存標題的 Note 優先顯示 metadata title 或起首 H1。與預覽標題相同的起首 H1 只顯示一次。標題欄、原始 Markdown 和檔名留在編輯資料及既有儲存契約。
+
 ## Attachments
 
 The editor loads images through the note-scoped reader and displays their Blob URLs. The shared Markdown renderer leaves image URLs inert. Versioned edits use `./images/<filename>` references. Removing the final reference updates the attachment list. File retention belongs to the note service. Quick Note previews use staged Blobs before submitting attachment bytes with the new note.

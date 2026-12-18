@@ -1,3 +1,4 @@
+import { captureRightPanelDetail } from './fixtures/right-panel-detail';
 import { connectToProject, test, expect, openAgentTab, selectTheme, sendAgentPrompt, stubNativeConfirmation } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
@@ -36,6 +37,38 @@ async function addMcpServerViaView(page: Page, name: string) {
 // Server names are kept distinct from the args summary (and from each other) so
 // `.mcp-list-item` hasText filters match on the NAME, not the command string.
 
+test('MCP detail keeps the form and its actions accessible in a short window', async ({ shelfApp: { page, app } }, testInfo) => {
+  await selectTheme(page, 'tokyo-night');
+  await page.getByRole('button', { name: 'MCP', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'MCP' });
+  const add = panel.getByRole('button', { name: '+ Add server' });
+  await add.click();
+  await expect(add).toBeHidden();
+  await expect(panel.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await panel.getByLabel('Name').fill('docs-search');
+  await panel.getByLabel('Transport').selectOption('http');
+  await panel.getByLabel('URL').fill('https://docs.example.org/mcp');
+  await panel.getByLabel('Headers').fill('Authorization=Bearer ${DOCS_TOKEN}');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  const edit = panel.getByRole('button', { name: 'Edit', exact: true });
+  await edit.click();
+  await captureRightPanelDetail(panel, 'mcp-detail', testInfo);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 400));
+  const scroll = panel.locator('.right-detail-scroll');
+  await scroll.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  await expect(panel.getByRole('button', { name: 'Back to top: docs-search' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Save', exact: true })).toBeInViewport({ ratio: 1 });
+  await panel.screenshot({ path: testInfo.outputPath('mcp-detail-compact-280.png'), scale: 'css' });
+  const info = panel.getByRole('button', { name: 'Details', exact: true });
+  await info.press('Enter');
+  const details = panel.getByRole('dialog', { name: 'Details' });
+  await expect(details).toContainText('Transport: http');
+  await expect(details).not.toContainText(/docs.example.org|DOCS_TOKEN/);
+  await page.keyboard.press('Escape');
+  await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(edit).toBeFocused();
+});
+
 test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ shelfApp }, testInfo) => {
   const { page, app } = shelfApp;
 
@@ -56,8 +89,8 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
     .fill('-y\n@modelcontextprotocol/server-everything');
   const form = panel.locator('.mcp-form');
   const nameInput = form.locator('.mcp-form-row', { hasText: 'Name' }).locator('input');
-  const cancel = form.getByRole('button', { name: 'Cancel' });
-  const save = form.getByRole('button', { name: 'Save' });
+  const cancel = panel.getByRole('button', { name: 'Cancel' });
+  const save = panel.getByRole('button', { name: 'Save' });
   const env = form.getByPlaceholder('GITHUB_TOKEN=${GITHUB_TOKEN}');
   await env.press('Enter');
   await expect(env).toHaveValue('\n');

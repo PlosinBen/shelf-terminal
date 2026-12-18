@@ -1,3 +1,5 @@
+import { captureRightPanelDetail } from './fixtures/right-panel-detail';
+import type { Locator } from '@playwright/test';
 import { test, expect, selectTheme } from './helpers';
 import { contrastThemes, expectContrast } from './theme-contrast';
 import fs from 'fs';
@@ -8,6 +10,13 @@ import { expectMarkdownTableStyle, expectSafeMarkdown, expectTableScroll, markdo
 
 // Skills tests own app-scoped data and never select the shared home projects.
 test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
+
+async function openFilePicker(panel: Locator) {
+  await panel.getByRole('button', { name: 'Select file' }).click();
+  const picker = panel.getByRole('dialog', { name: 'Select file' });
+  await expect(picker).toBeVisible();
+  return picker;
+}
 
 test('Skills Preview styles Markdown tables and contains wide tables', async ({ shelfApp: { page } }, testInfo) => {
   await selectTheme(page, 'tokyo-night');
@@ -21,7 +30,7 @@ test('Skills Preview styles Markdown tables and contains wide tables', async ({ 
   await panel.getByRole('button', { name: 'Preview', exact: true }).click();
   const tables = panel.locator('.notes-preview table');
   await expectMarkdownTableStyle(tables.first());
-  await panel.screenshot({ path: testInfo.outputPath('skills-table.png') });
+  await captureRightPanelDetail(panel, 'skills-detail', testInfo);
 
   await panel.getByRole('separator', { name: 'Resize Skills' }).press('Home');
   await expect(panel).toHaveCSS('width', '280px');
@@ -182,6 +191,7 @@ test('skills: previews and imports a GitHub directory into the editable local st
   await url.fill(skillUrl);
   await preview.click();
   await confirm.click();
+  await panel.getByRole('button', { name: 'Edit', exact: true }).click();
   const editor = panel.locator('.notes-textarea');
   await expect(editor).toHaveValue(/name: frontend-design/);
   const original = await editor.inputValue();
@@ -193,19 +203,18 @@ test('skills: previews and imports a GitHub directory into the editable local st
   await panel.getByRole('button', { name: 'Edit', exact: true }).click();
   await editor.fill(original);
   expect(fs.readFileSync(path.join(source, 'assets', 'sample.bin'))).toEqual(Buffer.from(asset));
-  await panel.getByRole('button', { name: 'LICENSE.txt', exact: true }).click();
+  await (await openFilePicker(panel)).getByRole('button', { name: 'LICENSE.txt', exact: true }).click();
   await expect(editor).toHaveValue(license);
   await editor.fill('Locally edited license');
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => fs.readFileSync(path.join(source, 'LICENSE.txt'), 'utf8')).toBe('Locally edited license');
-  const mount = panel.locator('.skills-enable-btn');
+  await (await openFilePicker(panel)).getByRole('button', { name: 'SKILL.md', exact: true }).click();
   const appId = fs.readFileSync(path.join(userDataDir, 'app-instance-id'), 'utf8').trim();
   const projected = path.join(userDataDir, 'home', '.shelf', 'apps', appId, 'skills', 'skills', 'frontend-design');
-  await mount.click();
-  await expect(mount).toHaveText('Disabled');
+  await panel.getByRole('button', { name: 'Disable skill' }).click();
+  await expect(panel.getByRole('button', { name: 'Enable skill' })).toBeVisible();
   await expect.poll(() => fs.existsSync(projected)).toBe(false);
-  await mount.click();
-  await expect(mount).toHaveText('Enabled');
+  await panel.getByRole('button', { name: 'Enable skill' }).click();
   await expect.poll(() => fs.existsSync(projected)).toBe(true);
 
   await panel.getByRole('button', { name: 'Back to Skills' }).click();
@@ -230,6 +239,8 @@ test('skills: opens a skill from the list by keyboard', async ({ shelfApp: { pag
   await page.keyboard.press('ArrowDown');
   await expect(panel.getByRole('button', { name: /^my-skill/ })).toBeFocused();
   await page.keyboard.press('Space');
+  await expect(panel.getByRole('heading', { name: 'my-skill' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor).toHaveValue(/name: my-skill/);
 });
 
@@ -254,25 +265,23 @@ test('skills: create, rename via save, list reflects the new name', async ({ she
 
   const panel = page.getByRole('complementary', { name: 'Skills' });
   await expect(panel).toHaveCSS('width', '400px');
-  const toolbar = panel.locator('.notes-mode-row');
+  const toolbar = panel.locator('.right-detail-actions');
   const fits = () => toolbar.evaluate(row => row.scrollWidth <= row.clientWidth);
-  await expect.poll(fits).toBe(true);
-  await toolbar.locator('.skills-enable-btn').click();
-  await expect(toolbar.locator('.skills-enable-btn')).toHaveText('Disabled');
-  await toolbar.locator('.skills-lock-btn').click();
-  await expect(toolbar.locator('.skills-lock-btn')).toHaveText('Locked');
   await expect.poll(fits).toBe(true);
   await toolbar.getByRole('button', { name: 'Preview' }).click();
   await expect(panel.locator('.notes-preview')).toBeVisible();
+  await toolbar.getByRole('button', { name: 'Disable skill' }).click();
+  await expect(toolbar.getByRole('button', { name: 'Enable skill' })).toBeVisible();
+  await toolbar.getByRole('button', { name: 'Lock against agent edits' }).click();
+  await expect(toolbar.getByRole('button', { name: 'Unlock agent edits' })).toBeVisible();
+  await expect.poll(fits).toBe(true);
+  await toolbar.getByRole('button', { name: 'Unlock agent edits' }).click();
+  await toolbar.getByRole('button', { name: 'Enable skill' }).click();
   await toolbar.getByRole('button', { name: 'Edit', exact: true }).click();
-  await toolbar.locator('.skills-lock-btn').click();
-  await expect(toolbar.locator('.skills-lock-btn')).toHaveText('Lock');
-  await toolbar.locator('.skills-enable-btn').click();
-  await expect(toolbar.locator('.skills-enable-btn')).toHaveText('Enabled');
 
   // Edit the frontmatter name + description, then Save (folder renames).
   await ta.fill('---\nname: kibana-connect\ndescription: reach kibana\n---\n\nssh to bastion');
-  await page.locator('.skills-view .notes-send-btn').click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('.skills-view .skills-error')).toHaveCount(0);
 
   // Back to the list — it shows the renamed skill + description.
@@ -294,7 +303,7 @@ test('skills: disable removes the skill from the projected tree; enable restores
   await page.locator('.skills-view .notes-new-btn').click();
   await page.locator('.skills-view .notes-textarea')
     .fill('---\nname: kibana-connect\ndescription: reach kibana\n---\n\nssh to bastion');
-  await page.locator('.skills-view .notes-send-btn').click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('.skills-view .skills-error')).toHaveCount(0);
   await page.locator('.skills-view .notes-back').click();
   await expect(page.locator('.skills-list-name')).toHaveText('kibana-connect');
@@ -329,79 +338,43 @@ test('skills: disable removes the skill from the projected tree; enable restores
   expect(fs.existsSync(sourceMarker)).toBe(false);
 });
 
-// Multi-file: a skill folder can bundle aux files (scripts/reference). The Files
-// list is hidden until one exists; + File adds one, it becomes editable, the
-// editor switches files, and × deletes it. See skills#8 + the manager-UI feature.
-test('skills: add, edit, switch and delete an aux file', async ({ shelfApp }) => {
-  const { page, app } = shelfApp;
+test('skills: add, edit, switch and delete an aux file', async ({ shelfApp: { page, app } }) => {
+  await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Skills' });
+  await panel.getByRole('button', { name: 'New skill', exact: true }).click();
+  const editor = panel.getByRole('textbox', { name: 'File contents' });
+  await expect(editor).toHaveValue(/name: my-skill/);
 
-  await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-  await page.locator('.skills-view .notes-new-btn').click();
-  const ta = page.locator('.skills-view .notes-textarea');
-  await expect(ta).toHaveValue(/name: my-skill/);
-
-  // No aux files yet → the Files list is hidden.
-  await expect(page.locator('.skills-files')).toHaveCount(0);
-
-  const addFile = page.getByRole('button', { name: '+ File', exact: true });
-  const fileForm = page.locator('.skills-file-add');
-  const input = fileForm.getByPlaceholder('scripts/build.sh');
-  const cancel = fileForm.getByRole('button', { name: 'Cancel' });
-  const add = fileForm.getByRole('button', { name: 'Add' });
-  await addFile.click();
+  await (await openFilePicker(panel)).getByRole('button', { name: '+ File' }).click();
+  const input = panel.getByRole('textbox', { name: 'New file path' });
   await expect(input).toBeFocused();
-  await expect(add).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
   await input.fill('discard.md');
-  await page.keyboard.press('Tab');
-  await expect(input).toBeFocused();
-  await expect.poll(async () => (await cancel.boundingBox())!.x < (await add.boundingBox())!.x).toBe(true);
-  await page.keyboard.press('Shift+Tab');
-  await expect(input).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(fileForm).toHaveCount(0);
-  await expect(page.locator('.skills-files')).toHaveCount(0);
+  await input.press('Escape');
+  await expect(input).toHaveCount(0);
 
-  await addFile.click();
-  await expect(input).toBeFocused();
+  await (await openFilePicker(panel)).getByRole('button', { name: '+ File' }).click();
   await expect(input).toHaveValue('');
   await input.fill('scripts/build.sh');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.skills-files')).toBeVisible();
-  await expect(page.locator('.skills-file-name')).toHaveText(['SKILL.md', 'scripts/build.sh']);
-  const shortList = page.locator('.skills-files');
-  expect(await shortList.evaluate(element => element.scrollHeight)).toBe(await shortList.evaluate(element => element.clientHeight));
-  expect((await shortList.boundingBox())!.height).toBeLessThan(100);
+  await input.press('Enter');
+  await expect(panel.getByRole('button', { name: 'Select file' })).toContainText('scripts/build.sh');
+  await expect(editor).toHaveValue('');
+  await editor.fill('#!/bin/sh\necho building');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
 
-  // The new file is selected + empty → write content, Save.
-  await expect(page.locator('.skills-file-item.active .skills-file-name')).toHaveText('scripts/build.sh');
-  await ta.fill('#!/bin/sh\necho building');
-  await page.locator('.skills-view .notes-send-btn').click();
-  await expect(page.locator('.skills-view .skills-error')).toHaveCount(0);
+  const main = (await openFilePicker(panel)).getByRole('button', { name: 'SKILL.md', exact: true });
+  await main.press('Space');
+  await expect(panel.locator('.notes-preview')).toBeVisible();
+  await (await openFilePicker(panel)).getByRole('button', { name: 'scripts/build.sh', exact: true }).click();
+  await expect(editor).toHaveValue('#!/bin/sh\necho building');
 
-  // Switch back to SKILL.md → its content shows; switch to the script → persisted.
-  await page.getByRole('button', { name: 'SKILL.md', exact: true }).focus();
-  await expect(page.getByRole('button', { name: 'SKILL.md', exact: true })).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(ta).toHaveValue(/name: my-skill/);
-  await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('button', { name: 'scripts/build.sh', exact: true })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(ta).toHaveValue('#!/bin/sh\necho building');
-
-  // Delete the aux file → it leaves the list and the editor falls back to
-  // SKILL.md. Electron's native confirm can't be driven through the page, so
-  // patch dialog.showMessageBox in main to auto-return "OK" (response: 0).
   await app.evaluate(({ dialog }) => {
     (dialog as any).showMessageBox = async () => ({ response: 0, checkboxChecked: false });
   });
-  await page.keyboard.press('ArrowDown');
-  const deleteFile = page.getByRole('button', { name: 'Delete scripts/build.sh' });
-  await expect(deleteFile).toBeFocused();
-  await expect(deleteFile).toHaveCSS('opacity', '1');
-  await page.keyboard.press('Enter');
-  // It was the only aux file → the Files list auto-hides, editor falls back to SKILL.md.
-  await expect(page.locator('.skills-files')).toHaveCount(0);
-  await expect(ta).toHaveValue(/name: my-skill/);
+  await (await openFilePicker(panel)).getByRole('button', { name: 'Delete scripts/build.sh' }).click();
+  await expect(panel.locator('.notes-preview')).toBeVisible();
+  const picker = await openFilePicker(panel);
+  await expect(picker.getByRole('button', { name: 'scripts/build.sh', exact: true })).toHaveCount(0);
 });
 
 test('Skills editor keeps the content usable with a long file list', async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
@@ -417,6 +390,7 @@ test('Skills editor keeps the content usable with a long file list', async ({ sh
     fs.writeFileSync(filename, file === files.at(-1) ? guide : '# Component reference\n');
   }
 
+  await selectTheme(page, 'tokyo-night');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 400));
   await page.getByRole('button', { name: 'Skills', exact: true }).click();
   const panel = page.getByRole('complementary', { name: 'Skills' });
@@ -429,56 +403,43 @@ test('Skills editor keeps the content usable with a long file list', async ({ sh
   await expect(panel).toHaveCSS('width', '280px');
   await panel.getByRole('button', { name: /^multi-file-skill/ }).click();
 
-  const list = panel.locator('.skills-files');
-  const body = panel.locator('.notes-body');
-  const editor = panel.locator('.notes-textarea');
-  await expect(editor).toHaveValue(/name: multi-file-skill/);
-  await expect(list.locator('.skills-file-name')).toHaveCount(41);
-  await panel.screenshot({ path: testInfo.outputPath('skills-editor-long-list.png') });
-  await expect.poll(() => body.evaluate(element => element.clientHeight)).toBeGreaterThanOrEqual(160);
-  await expect(body).toBeInViewport({ ratio: 1 });
+  const body = panel.locator('.right-detail-scroll');
+  const list = await openFilePicker(panel);
+  const editor = panel.getByRole('textbox', { name: 'File contents' });
+  await expect(list.locator('.skills-file-option')).toHaveCount(41);
+  await page.screenshot({ path: testInfo.outputPath('skills-file-picker-280.png') });
 
   const lastPath = files[files.length - 1];
   const lastFile = list.getByRole('button', { name: lastPath, exact: true });
   await list.hover();
-  await page.mouse.wheel(0, 2000);
+  await page.mouse.wheel(0, 5000);
   await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-  await expect(lastFile).toBeInViewport({ ratio: 1 });
   await lastFile.click();
-  await expect(lastFile.locator('..')).toHaveClass(/active/);
+  await expect(body.getByRole('heading', { name: 'Final reference' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor).toHaveValue(guide);
   await expect(editor).toBeInViewport();
-  await editor.hover();
-  await page.mouse.wheel(0, 2000);
-  await expect.poll(() => editor.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   const editedGuide = guide + '\nEdited from the Skills panel.\n';
   await editor.fill(editedGuide);
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => fs.readFileSync(path.join(skillDir, lastPath), 'utf8')).toBe(editedGuide);
-  await panel.screenshot({ path: testInfo.outputPath('skills-editor-last-file-edit.png') });
+  await panel.screenshot({ path: testInfo.outputPath('skills-editor-280.png') });
 
   await panel.getByRole('button', { name: 'Preview', exact: true }).click();
+  await body.getByText('Edited from the Skills panel.', { exact: true }).scrollIntoViewIfNeeded();
+  const compact = panel.getByRole('button', { name: 'Back to top: guide.md' });
+  await expect(compact).toBeVisible();
+  await compact.click();
   await expect(body.getByRole('heading', { name: 'Final reference' })).toBeInViewport();
-  await body.hover();
-  await page.mouse.wheel(0, 4000);
-  await expect(body.getByText('Edited from the Skills panel.', { exact: true })).toBeInViewport();
-  await panel.screenshot({ path: testInfo.outputPath('skills-editor-last-file-preview.png') });
 
+  const picker = await openFilePicker(panel);
+  const mainFile = picker.getByRole('button', { name: 'SKILL.md' });
   await lastFile.press('Home');
-  const mainFile = list.getByRole('button', { name: 'SKILL.md', exact: true });
   await expect(mainFile).toBeFocused();
-  await expect(mainFile).toBeInViewport({ ratio: 1 });
   await mainFile.press('End');
-  const deleteLastFile = list.getByRole('button', { name: `Delete ${lastPath}`, exact: true });
-  await expect(deleteLastFile).toBeFocused();
-  await expect(deleteLastFile).toBeInViewport({ ratio: 1 });
-  await panel.getByRole('button', { name: '+ File', exact: true }).click();
-  const addInput = list.getByPlaceholder('scripts/build.sh');
-  await expect(addInput).toBeFocused();
-  await expect(addInput).toBeInViewport({ ratio: 1 });
-  await expect(body).toBeInViewport({ ratio: 1 });
-  await addInput.press('Escape');
-  await expect(addInput).toHaveCount(0);
+  await expect(picker.getByRole('button', { name: '+ File' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
 });
 
 test('editing a skill preserves its legacy slash alias and hides command settings', async ({ shelfApp: { page, userDataDir } }) => {
@@ -588,51 +549,39 @@ test('skills: retry reads back a committed save after a lost acknowledgement', a
 });
 
 test('Skills error and disabled controls meet theme contrast thresholds', async ({ shelfApp: { page } }) => {
-  const footer = page.getByRole('button', { name: 'Skills', exact: true });
-  await footer.click();
-  await page.getByRole('button', { name: 'New skill', exact: true }).click();
-  const editor = page.locator('.skills-view .notes-textarea');
-  const disabled = page.locator('.skills-enable-btn');
-  await disabled.click();
-  await expect(disabled).toHaveText('Disabled');
-  const file = page.getByRole('button', { name: '+ File', exact: true });
-  await file.click();
-  await page.getByPlaceholder('scripts/build.sh').fill('example.md');
-  await page.getByPlaceholder('scripts/build.sh').press('Enter');
-  const remove = page.getByRole('button', { name: 'Delete example.md' });
-  await page.getByRole('button', { name: 'SKILL.md', exact: true }).click();
-  await expect(editor).toHaveValue(/name: my-skill/);
-  await editor.fill('Draft without a name');
-  const save = page.locator('.skills-view .notes-send-btn');
-  await save.click();
-  const error = page.getByRole('alert');
-  await expect(error).toContainText(/name|frontmatter/i);
+  await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Skills' });
+  await panel.getByRole('button', { name: 'New skill', exact: true }).click();
+  await panel.getByRole('button', { name: 'Preview', exact: true }).click();
+  await panel.getByRole('button', { name: 'Disable skill' }).click();
+  const disabled = panel.getByRole('button', { name: 'Enable skill' });
+  const more = panel.getByRole('button', { name: 'More actions' });
   for (const theme of contrastThemes) {
     await selectTheme(page, theme);
     await expectContrast(disabled, theme);
-    await expectContrast(error, theme);
-    const deleteSkill = page.getByRole('button', { name: 'Delete', exact: true });
-    await deleteSkill.hover();
-    await expectContrast(deleteSkill, theme);
-    await expectContrast(save, theme);
-    await save.hover();
-    await expectContrast(save, theme);
-    await expectContrast(page.locator('.skills-file-item.active .skills-file-name'), theme);
+    await more.click();
+    const remove = panel.getByRole('button', { name: 'Delete skill' });
     await remove.hover();
     await expectContrast(remove, theme);
+    await page.keyboard.press('Escape');
   }
 
-  await editor.fill('---\nname: my-skill\ndescription: Example\n---\n');
-  await page.getByRole('button', { name: 'example.md', exact: true }).click();
-  await expect(page.locator('.skills-file-item.active .skills-file-name')).toHaveText('example.md');
+  await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = panel.getByRole('textbox', { name: 'File contents' });
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
+  await editor.fill('Draft without a name');
+  await save.click();
+  const error = panel.getByRole('alert');
+  await expect(error).toContainText(/name|frontmatter/i);
   for (const theme of contrastThemes) {
     await selectTheme(page, theme);
-    await remove.hover();
-    await expectContrast(remove, theme);
+    await expectContrast(error, theme);
+    await save.hover();
+    await expectContrast(save, theme);
   }
-
-  await page.locator('.skills-view .notes-back').click();
-  const rowToggle = page.locator('.skills-enable-toggle.disabled');
+  await editor.fill('---\nname: my-skill\ndescription: Example\n---\n');
+  await panel.getByRole('button', { name: 'Back to Skills' }).click();
+  const rowToggle = panel.locator('.skills-enable-toggle.disabled');
   for (const theme of contrastThemes) {
     await selectTheme(page, theme);
     await expectContrast(rowToggle, theme);

@@ -5,11 +5,14 @@ import {
   useEffect,
   useRef,
   useState,
+  createContext,
   type ComponentPropsWithoutRef,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type Ref,
 } from 'react';
+
+export const RightPanelHeaderContext = createContext<HTMLDivElement | null>(null);
 
 const RIGHT_PANEL_WIDTH = {
   min: 280,
@@ -18,7 +21,7 @@ const RIGHT_PANEL_WIDTH = {
 } as const;
 
 type RightPanelIconButtonProps = Pick<ComponentPropsWithoutRef<'button'>,
-  'disabled' | 'onClick' | 'aria-pressed'> & {
+  'disabled' | 'onClick' | 'aria-pressed' | 'aria-describedby' | 'popoverTarget'> & {
   label: string;
   icon: typeof CloseIcon;
   className?: string;
@@ -37,6 +40,7 @@ export function RightPanelIconButton({ label, icon: Icon, className, ref, back, 
 
 type RightPanelProps = Omit<ComponentPropsWithoutRef<'aside'>, 'style' | 'children'> & {
   header: ReactNode;
+  headerTrailing?: ReactNode;
   children: ReactNode;
   'aria-label': string;
   onRequestClose: () => void;
@@ -49,13 +53,16 @@ function clampWidth(width: number): number {
 
 export function RightPanel({
   header,
+  headerTrailing,
   children,
   className,
+  onKeyDown,
   onRequestClose,
   closeButtonRef,
   ...rest
 }: RightPanelProps) {
   const [width, setWidth] = useState<number>(RIGHT_PANEL_WIDTH.initial);
+  const [headerElement, setHeaderElement] = useState<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
 
@@ -109,7 +116,12 @@ export function RightPanel({
   const closeLabel = `Close ${rest['aria-label']}`;
 
   return (
-    <aside {...rest} ref={panelRef} className={rootClassName} style={{ width }}>
+    <aside {...rest} ref={panelRef} className={rootClassName} style={{ width }} onKeyDown={event => {
+      if (event.key === 'Tab' && event.currentTarget.querySelector('.right-detail-scroll') &&
+          !(event.target instanceof Element && event.target.matches('input, select, textarea') &&
+            event.target.closest('[data-tab-fields]'))) event.stopPropagation();
+      onKeyDown?.(event);
+    }}>
       <ResizeSeparator className="right-panel-resize-handle" onMouseDown={onDragStart}
         label={`Resize ${rest['aria-label']}`} width={width} min={RIGHT_PANEL_WIDTH.min} max={RIGHT_PANEL_WIDTH.max}
         growToward="left" onResize={next => {
@@ -117,11 +129,15 @@ export function RightPanel({
           setWidth(next);
         }} />
       <div className="right-panel-header">
-        <div className="right-panel-header-content">{header}</div>
+        <div className="right-panel-header-content">
+          {header}
+          <div className="right-detail-header-slot" ref={setHeaderElement} />
+          {headerTrailing}
+        </div>
         <RightPanelIconButton ref={closeButtonRef} className="notes-close" label={closeLabel}
           icon={CloseIcon} onClick={onRequestClose} />
       </div>
-      {children}
+      <RightPanelHeaderContext value={headerElement}>{children}</RightPanelHeaderContext>
     </aside>
   );
 }

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { closeTestApp, connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
+import { closeTestApp, connectToProject, projectPage, selectedProjectPage, openAgentTab, selectTheme, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
 import { FAKE_STOP, FAKE_TEST_ENV } from '../src/agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { CONSULTATION_OP } from '../src/shared/agent-consultation';
@@ -517,6 +517,7 @@ test.describe('unified Autopilot takeover', () => {
       await expect(row.getByRole('button', { name: 'Reclaim assignment' })).toBeEnabled();
       await row.screenshot({ path: info.outputPath('worker-running.png'), scale: 'css', animations: 'disabled' });
 
+      await selectTheme(page, 'tokyo-night');
       await page.getByRole('button', { name: 'Notes', exact: true }).click();
       const notes = page.getByRole('complementary', { name: 'Notes' });
       await notes.getByRole('button', { name: /^Running Work/ }).click();
@@ -676,7 +677,9 @@ test.describe('unified Autopilot takeover', () => {
     await notesPanel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
     await notesPanel.screenshot({ path: info.outputPath('assigned-list-280.png'), scale: 'css' });
     await notesPanel.getByRole('button', { name: /^First Work/ }).click();
+    await notesPanel.getByRole('button', { name: 'More actions' }).click();
     await expect(notesPanel.getByRole('button', { name: 'Move to Trash' })).toBeDisabled();
+    await page.keyboard.press('Escape');
     await expect(notesPanel.getByRole('button', { name: 'Mark active' })).toHaveCount(0);
     const retry = notesPanel.getByRole('button', { name: 'Retry acceptance' });
     await expect(retry).toBeEnabled();

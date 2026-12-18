@@ -115,6 +115,8 @@ Renderer 樣式表的 `padding*`、`margin*` 和 `*gap` 使用這四階 token。
 
 Notes 編輯器與 Skills 的 Markdown Preview 透過 `markdown-preview-tables` 共用 [Agent Reply 的表格樣式](../../src/renderer/styles/agent.css)，包含主題邊框、表頭底色、字級與儲存格內距。面板內寬表由 [panels.css](../../src/renderer/styles/panels.css) 限制在預覽寬度內，並可在表格內橫向捲動。
 
+Notes、Skills、Git commit 與 MCP server 內頁使用 [RightPanelDetail](../../src/renderer/components/RightPanelDetail.tsx)。完整標題在可獨立捲動的內容中，完全捲出視區後才在原 43px 標頭顯示可點回頂的單行識別資訊。Git 用短 hash。次要資訊由原生 popover 延伸標頭，面板自行選擇可公開的欄位。MCP 僅顯示作用範圍與傳輸類型。內頁供應的動作固定排列於底部，唯讀 commit 無底欄。清單與其他右側面板仍使用原本的入口。
+
 ## Git diff
 
 Git diff overlay 的標頭和關閉鈕沿用 Remove Project 對話框的 `settings-header` 和 `settings-close`，關閉圖示使用共用 `CloseIcon`。Unified／Split 沿用 Git 面板 Changes／Commits 的分頁樣式。對話框外框、標頭與工具列分隔線及 Split 欄線使用 `--border`。鍵盤焦點沿用共用 `:focus-visible` 的內縮外框。Patch 保留等寬字型，metadata 行使用次要文字與次背景，未變更行的行號使用次要文字。新增與刪除行的行號使用各自的 diff 前景色，與同一行的內容一致。

@@ -217,6 +217,43 @@ export function HelpIcon({ size }: IconProps) {
   </Svg>;
 }
 
+export function InfoIcon({ size }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v6m0-10v1" />
+  </svg>;
+}
+
+export function ChevronDownIcon({ size }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+    <path d="m6 9 6 6 6-6" />
+  </svg>;
+}
+
+export function EditIcon({ size }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+    <path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5Zm10-10 4 4" />
+  </svg>;
+}
+
+export function FileIcon({ size }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+    <path d="M6 3h8l5 5v13H6zM14 3v6h5" />
+  </svg>;
+}
+
+export function MoreIcon({ size }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" />
+  </svg>;
+}
+
+export function SendIcon({ size }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" aria-hidden="true">
+    <path d="m21 3-7 18-4-7-7-4 18-7ZM10 14 21 3" />
+  </svg>;
+}
+
 export function CopyIcon({ size }: IconProps) {
   return <Svg size={size}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 4H4v12" /></Svg>;
 }

@@ -417,59 +417,6 @@
   font-size: var(--text-sm);
 }
 
-/* Multi-file skills: the Files list inside the editor (auto-hidden when empty). */
-.skills-files {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: var(--space-2) var(--space-3) 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  /* Whole CSS pixels keep the last row fully visible at the maximum scroll offset. */
-  max-height: min(192px, round(down, 25%, 1px));
-  overflow-y: auto;
-}
-.skills-file-item {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--space-2);
-  padding-right: var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-.skills-file-item:hover {
-  background: var(--surface-hover);
-}
-.skills-file-item.active {
-  background: var(--surface-active);
-  color: var(--text);
-}
-.skills-file-name {
-  flex: 1;
-  padding: var(--space-1) 0 var(--space-1) var(--space-2);
-  text-align: start;
-  font-family: var(--font-mono, monospace);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.skills-file-del {
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: var(--text-base);
-  line-height: 1;
-  padding: 0 2px;
-  opacity: 0;
-}
-.skills-file-item:is(:hover, :focus-within) .skills-file-del { opacity: 1; }
-.skills-file-del:hover {
-  background: var(--bg);
-  color: var(--agent-error);
-}
 .skills-file-add {
   display: flex;
   flex-shrink: 0;
@@ -488,19 +435,6 @@
   background: var(--bg);
   color: var(--text);
 }
-.skills-file-add-ok,
-.skills-file-add-cancel {
-  flex-shrink: 0;
-  font-size: var(--text-sm);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.skills-file-add-ok:disabled { opacity: 0.4; cursor: default; }
-
 .notes-list-time {
   white-space: nowrap;
 }
@@ -509,15 +443,6 @@
   text-decoration: line-through;
   color: var(--text-muted);
   opacity: 0.7;
-}
-
-.notes-meta-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
 }
 
 .notes-title-input {
@@ -549,25 +474,9 @@
   cursor: pointer;
 }
 
-.notes-view .notes-mode-row,
-.skills-editor-actions {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.skills-editor-actions {
-  flex-wrap: wrap;
-  padding-block: var(--space-1);
-}
-
 .skills-view .notes-textarea {
   flex: 1;
   min-height: 0;
-}
-
-.skills-editor-action-spacer {
-  flex: 1;
 }
 
 /* ── Quick Note overlay ── */
@@ -1316,27 +1225,6 @@
   pointer-events: none;
 }
 
-.git-commit-message {
-  padding: var(--space-3);
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
-}
-
-.git-commit-message h2,
-.git-commit-message p {
-  margin: 0;
-  white-space: pre-wrap;
-}
-
-.git-commit-message h2 {
-  font-size: var(--text-base);
-}
-
-.git-commit-message p {
-  margin-top: var(--space-3);
-  font-size: var(--text-base);
-}
-
 .shelf-modal-surface.git-review-surface[open] {
   display: grid;
   place-items: center;
@@ -1445,14 +1333,11 @@ button.git-line-number:hover {
 }
 
 .notes-view .notes-list-title,
-.notes-readonly,
-.notes-detail-title,
 .notes-image-filename {
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
-.notes-editor-details,
 .notes-legacy-footer,
 .notes-conflict-actions {
   padding: var(--space-2) var(--space-3);
@@ -1465,8 +1350,7 @@ button.git-line-number:hover {
 
 .notes-filters,
 .notes-status-filters,
-.notes-badges,
-.notes-view .notes-mode-row {
+.notes-badges {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
@@ -1675,26 +1559,6 @@ button.git-line-number:hover {
   margin-block: var(--space-1);
 }
 
-.notes-view .notes-mode-row {
-  justify-content: flex-start;
-}
-
-.notes-detail-title,
-.notes-readonly h2 {
-  margin: 0;
-  min-width: 0;
-  color: var(--text);
-  font-size: var(--text-lg);
-}
-
-.notes-readonly {
-  padding: var(--space-3);
-}
-
-.notes-readonly .notes-preview {
-  padding-inline: 0;
-}
-
 .notes-view .notes-preview {
   overflow-wrap: anywhere;
 }
@@ -1811,4 +1675,221 @@ button.git-line-number:hover {
 .autopilot-note-detail > .panel-action-bar {
   flex-wrap: wrap;
   max-width: 100%;
+}
+
+/* Right Sidebar detail pages */
+.right-detail-header-slot {
+  display: contents;
+}
+
+.right-panel-header-content:has(.right-detail-compact) > .right-panel-title:not(.right-detail-compact) {
+  display: none;
+}
+
+.right-detail-compact {
+  text-align: start;
+  background: transparent;
+  padding: 2px;
+  font-size: var(--text-base);
+}
+
+.right-detail-scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: var(--space-4) var(--space-4) calc(var(--space-4) + var(--space-1));
+}
+
+.right-detail-heading {
+  margin-bottom: var(--space-3);
+}
+
+.right-detail-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-panel-heading);
+  line-height: 1.4;
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+.right-detail-subtitle {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.right-detail-scroll .notes-preview {
+  padding: 0;
+  min-width: 0;
+  line-height: 1.65;
+}
+
+.right-detail-scroll .notes-preview > :first-child {
+  margin-top: 0;
+}
+
+.right-detail-scroll .notes-preview h1 {
+  font-size: var(--text-lg);
+}
+
+.right-detail-scroll .notes-preview :is(h2, h3, h4, h5, h6) {
+  font-size: var(--text-base);
+}
+
+.right-detail-scroll .notes-preview p {
+  margin-bottom: var(--space-3);
+}
+
+.right-detail-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+}
+
+.right-detail-editor-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.right-detail-editor .notes-textarea {
+  flex: 1;
+  min-height: 160px;
+}
+
+.right-detail-actions.panel-action-bar {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  min-height: 43px;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
+
+.right-detail-spacer {
+  flex: 1;
+}
+
+.right-detail-actions .right-panel-tooltip {
+  top: auto;
+  bottom: calc(100% + var(--space-1));
+}
+
+.right-detail-actions .right-panel-icon:focus-visible + .right-panel-tooltip {
+  display: block;
+}
+
+.right-detail-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 140px;
+  max-width: min(280px, calc(100vw - 16px));
+  max-height: min(52vh, 320px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: var(--space-2);
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--elevation-popup);
+  font-size: var(--text-sm);
+}
+
+.right-detail-popover > .panel-button,
+.skills-file-option > .panel-button {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.right-detail-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: start;
+  max-width: 100%;
+  padding: var(--space-1);
+  text-align: start;
+  overflow-wrap: anywhere;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.right-detail-picker:hover {
+  background: var(--surface);
+}
+
+.right-detail-picker span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.right-detail-picker svg {
+  flex: none;
+}
+
+.right-detail-assigned[data-running="true"]::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: var(--space-1);
+  border-radius: 50%;
+  background: var(--accent);
+  content: "";
+}
+
+.skills-file-option {
+  display: flex;
+  align-items: center;
+}
+
+.right-detail-scroll .mcp-form {
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
+  padding: 0;
+  gap: var(--space-4);
+}
+
+.right-detail-scroll .mcp-form input,
+.right-detail-scroll .mcp-form select,
+.right-detail-scroll .mcp-form textarea {
+  min-width: 0;
+}
+
+.git-detail-message {
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
+.right-detail-subtitle .git-commit-hash {
+  color: var(--accent);
+}
+
+.right-detail-scroll > .panel-list {
+  margin-inline: calc(-1 * var(--space-4));
+}
+
+.right-detail-scroll > .panel-list > li {
+  border-top: 1px solid var(--border);
+}
+
+.right-detail-scroll > h3 {
+  font-size: var(--text-base);
+  margin: var(--space-4) 0 var(--space-2);
 }

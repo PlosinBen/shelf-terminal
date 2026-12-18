@@ -1,3 +1,4 @@
+import { RightPanelDetail } from './RightPanelDetail';
 import { PanelButton, PanelEmptyState, PanelFilterBar, PanelList, PanelListRow, StatusBadge } from './PanelContent';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -57,15 +58,13 @@ function CommitDetail({ projectId, commit, open }: { projectId: string; commit: 
   const subject = bodyStart === -1 ? message : message.slice(0, bodyStart);
   const body = bodyStart === -1 ? '' : message.slice(bodyStart + 2);
   const files = result.files;
-  return <>
-    <div className="git-commit-message">
-      <h2>{subject || '(No subject)'}</h2>
-      <CommitMetadata commit={commit} />
-      {body && <p>{body}</p>}
-    </div>
+  return <RightPanelDetail title={subject || '(No subject)'} identity={commit.shortHash}
+    subtitle={<CommitMetadata commit={commit} />}
+    metadata={<><div>{commit.hash}</div>{commit.refs && <div>{commit.refs}</div>}<div>{files.length} changed files</div></>}>
+    {body && <p className="git-detail-message">{body}</p>}
     <h3>{files.length} changed {files.length === 1 ? 'file' : 'files'}</h3>
     <FileList files={files} commit open={file => open({ file, commit: commit.hash })} />
-  </>;
+  </RightPanelDetail>;
 }
 
 function CommitMetadata({ commit }: { commit: GitReviewCommit }) {
@@ -302,9 +301,7 @@ export function GitRightPanel({ projectId }: { projectId?: string }) {
         }} />
         : <PanelEmptyState>Select a project to view Git.</PanelEmptyState>}
     </div>
-    {projectId && commit && <div className="git-panel-body">
-      <CommitDetail key={commit.hash} projectId={projectId} commit={commit} open={setSelection} />
-    </div>}
+    {projectId && commit && <CommitDetail key={commit.hash} projectId={projectId} commit={commit} open={setSelection} />}
     {projectId && selection && <GitDiffReview projectId={projectId} selection={selection} dismiss={() => setSelection(undefined)} />}
   </RightPanel>;
 }

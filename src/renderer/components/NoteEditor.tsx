@@ -8,6 +8,10 @@ import { parseDataTransfer, type PastedItem } from '../utils/parse-data-transfer
 import { NoteImage } from './NoteImage';
 import type { Mode } from './notes-types';
 import type { MarkdownNote } from '@shared/markdown-note';
+import { DetailPopover, RightPanelDetail } from './RightPanelDetail';
+import { RightPanelIconButton } from './RightPanel';
+import { CheckIcon, EditIcon, MoreIcon, SendIcon } from './icons';
+import { notePreview } from '../utils/note-preview';
 import { NoteDetails } from './NotesList';
 import { noteImageLinks, noteImageReference, unlinkNoteImage } from './note-image-references';
 import { linkSourceAttributes } from '@shared/link-open-intent';
@@ -405,10 +409,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     }
   }, [data, sending, visibleImages, noteId, projectId, body, save]);
 
-  const html = useMemo(() => {
-    if (!projectId) return '';
-    return renderMarkdown(body, { breaks: true });
-  }, [body, projectId]);
+  const preview = useMemo(() => notePreview(title, body), [title, body]);
+  const html = useMemo(() => renderMarkdown(preview.body, { breaks: true }), [preview.body]);
 
   const readImage = useCallback((filename: string) => data.readImage(projectId, noteId, filename), [data, projectId, noteId]);
 
@@ -418,65 +420,49 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       : <PanelEmptyState className="notes-empty">Loading…</PanelEmptyState>;
   }
 
+  const send = <RightPanelIconButton icon={SendIcon} label={sending ? 'Sending…' : 'Send to Agent'}
+    disabled={!hasAgentTab || sending || stagingImages || (body.trim() === '' && images.length === 0)}
+    onClick={handleSendToChat} />;
+  const more = <DetailPopover label="More actions" icon={MoreIcon}>{close => (
+    <PanelButton variant="danger" className="notes-delete-btn" onClick={() => { close(); void handleRemove(); }}
+      disabled={!!blocked || !!assignment || statusBlocked}>Move to Trash</PanelButton>
+  )}</DetailPopover>;
+  const actions = mode === 'edit' ? <>
+    <PanelButton onClick={async () => {
+      await switchMode('preview');
+      requestAnimationFrame(() => editButtonRef.current?.focus());
+    }}>Preview</PanelButton>
+    <span className="right-detail-spacer" />
+    <PanelButton disabled={acceptancePending || stagingImages || !!blocked}
+      onClick={() => document.getElementById(imageInputId)?.click()}>Attach image</PanelButton>
+    <input hidden id={imageInputId} type="file" accept="image/*" multiple onChange={event => {
+      const transfer = new DataTransfer();
+      for (const file of Array.from(event.currentTarget.files ?? [])) transfer.items.add(file);
+      addImages(parseDataTransfer(transfer).filter(item => item.kind === 'file' && item.isImage));
+      event.currentTarget.value = '';
+    }} />
+    {send}{more}
+  </> : <>
+    <PanelButton ref={editButtonRef} onClick={() => switchMode('edit')} disabled={acceptancePending}><EditIcon size={14} />Edit</PanelButton>
+    <span className="right-detail-spacer" />
+    {assignment ? <PanelButton disabled={!!blocked || statusBlocked || !!acceptIssue}
+      aria-describedby={acceptIssue ? acceptIssueId : undefined} onClick={handleAccept}>{acceptanceLabel(assignment)}</PanelButton>
+      : <RightPanelIconButton icon={CheckIcon} label={isDone ? 'Mark active' : 'Mark done'}
+        aria-pressed={isDone} disabled={!!blocked || statusBlocked} onClick={() => handleToggleDone(!isDone)} />}
+    {send}{more}
+  </>;
+
   return (
-    <>
-      <div className="notes-meta-row" inert={closing}>
-        {mode === 'preview' ? <h2 className="notes-detail-title">{title || 'Untitled note'}</h2> : <input
-          className="notes-title-input"
-          placeholder="Title"
-          aria-label="Note title"
-          readOnly={acceptancePending}
-          maxLength={300}
-          value={title}
-          onChange={(e) => { setTitle(e.target.value); setTitleOverridden(true); }}
-        />}
-      </div>
-      <div className="notes-editor-details">
-        <NoteDetails note={{ ...note, author, sourceProject, assignment }} />
-      </div>
-      <PanelActionBar className="notes-mode-row" inert={closing}>
-        <PanelButton
-          className={`notes-mode-btn ${mode === 'preview' ? 'active' : ''}`}
-          aria-pressed={mode === 'preview'}
-          onClick={() => switchMode('preview')}
-        >
-          Preview
-        </PanelButton>
-        <PanelButton
-          ref={editButtonRef}
-          className={`notes-mode-btn ${mode === 'edit' ? 'active' : ''}`}
-          aria-pressed={mode === 'edit'}
-          onClick={() => switchMode('edit')}
-          disabled={acceptancePending}
-        >
-          Edit
-        </PanelButton>
-        {mode === 'edit' && <>
-          <PanelButton disabled={acceptancePending || stagingImages || !!blocked} onClick={() => document.getElementById(imageInputId)?.click()}>Attach image</PanelButton>
-          <input hidden id={imageInputId} type="file" accept="image/*" multiple onChange={event => {
-            const transfer = new DataTransfer();
-            for (const file of Array.from(event.currentTarget.files ?? [])) transfer.items.add(file);
-            addImages(parseDataTransfer(transfer).filter(item => item.kind === 'file' && item.isImage));
-            event.currentTarget.value = '';
-          }} />
-        </>}
-        {assignment ? <PanelButton disabled={!!blocked || statusBlocked || !!acceptIssue} aria-describedby={acceptIssue ? acceptIssueId : undefined}
-          onClick={handleAccept}>{acceptanceLabel(assignment)}</PanelButton>
-          : <PanelButton disabled={!!blocked || statusBlocked} onClick={() => handleToggleDone(!isDone)}>
-            {isDone ? 'Mark active' : 'Mark done'}
-          </PanelButton>}
-        <PanelButton variant="primary"
-          className="notes-send-btn"
-          onClick={handleSendToChat}
-          disabled={!hasAgentTab || sending || stagingImages || (body.trim() === '' && images.length === 0)}
-          title={hasAgentTab ? 'Send note to agent chat' : 'Open an agent tab in this project first'}
-        >
-          {sending ? 'Sending…' : 'Send to Agent'}
-        </PanelButton>
-        <PanelButton variant="danger" className="notes-delete-btn" onClick={handleRemove} disabled={!!blocked || !!assignment || statusBlocked}>
-          Move to Trash
-        </PanelButton>
-      </PanelActionBar>
+    <RightPanelDetail title={preview.title} editing={mode === 'edit'} inert={closing}
+      metadata={<><NoteDetails note={{ ...note, author, sourceProject, assignment }} />
+        {preview.title !== title && title && <div>{title}</div>}</>}
+      subtitle={assignment ? <span className="right-detail-assigned" data-running={assignment.roundActive}>
+        {assignment.worker.label} · {acceptancePending ? 'Acceptance pending' : assignment.roundActive ? 'Running'
+          : assignment.workId ? 'Pending review' : 'Assigned'}
+      </span> : isDone ? 'Done' : undefined} actions={actions}>
+      {mode === 'edit' && <input className="notes-title-input" placeholder="Title" aria-label="Note title"
+        readOnly={acceptancePending} maxLength={300} value={title}
+        onChange={event => { setTitle(event.target.value); setTitleOverridden(true); }} />}
       {acceptIssue && <p id={acceptIssueId} className="notes-assignment-hint" role="status">{acceptIssue}</p>}
       {assignment && <p className="notes-assignment-hint">{acceptancePending
         ? 'Acceptance is pending. Retry to finish releasing the assignment.'
@@ -490,7 +476,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         {copyStatus && <span role="status">{copyStatus}</span>}
       </PanelActionBar>}
       {stagingImages && <div className="notes-image-staging" role="status">Adding images…</div>}
-      <div className="notes-body" inert={closing}>
+      <div className={mode === 'edit' ? 'right-detail-editor-body' : undefined}>
         {mode === 'edit' ? (
           <textarea
             ref={textareaRef}
@@ -524,6 +510,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           </div>
         )}
       </div>
-    </>
+    </RightPanelDetail>
   );
 });

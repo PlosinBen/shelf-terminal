@@ -335,6 +335,8 @@ title: shelf-terminal — Intent → File Index
 | Clipboard / drop 解析 | `utils/parse-data-transfer.ts` | 純 parser，`DataTransfer → PastedItem[]`（paste/drop 共用） |
 | 右側 panel 共用內容 | `components/PanelContent.tsx`、`styles/panel-content.css` | 空狀態、動作與篩選工具列、清單列與狀態 badge。功能佈局放在各領域樣式表 |
 | 右側 panel 共用外框 / resize | `components/RightPanel.tsx`、`components/ResizeSeparator.tsx` | 各右側 panel 共用的 aside shell、width policy、header 與 drag lifecycle，分隔線與 Sidebar 共用鍵盤調寬 |
+| 右側面板內頁 | `components/RightPanelDetail.tsx` | 共用捲動內容、收合標題、資訊選單與底部動作列 |
+| Notes 預覽文字 | `utils/note-preview.ts` | 解析預覽標題並收起有效的 Markdown frontmatter |
 | 右側 sidebar toggle | `store.toggleRightSidebar(feature)` | Autopilot/Notes/Skills/MCP/Backup/DevTools 各 panel 共用的 toggle action |
 | Overlay 關閉手勢與 Escape 優先序 | `utils/renderer-overlay.ts` | 判斷可見的全域選單、預覽和對話框，處理 backdrop 與對話框鍵盤事件 |
 | 工作區 Tab 焦點規則 | `utils/workspace-tab.ts` | 攔住瀏覽器循序巡覽，提供表單欄位循環 |

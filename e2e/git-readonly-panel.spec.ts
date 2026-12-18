@@ -1,8 +1,9 @@
+import { captureRightPanelDetail } from './fixtures/right-panel-detail';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { connectToProject, expect, test } from './helpers';
+import { connectToProject, expect, selectTheme, test } from './helpers';
 import { IPC } from '../src/shared/ipc-channels';
 import { GIT_COMMIT_DETAIL, type GitReviewRequest } from '../src/shared/git-review';
 import type { Connection } from '../src/shared/types';
@@ -466,7 +467,7 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
   await panel.getByRole('button', { name: /Back/ }).click();
   await panel.getByRole('button', { name: /Initial checkout/ }).click();
   await expect(panel.getByRole('heading', { name: 'Initial checkout' })).toBeVisible();
-  await expect(panel.locator('.git-commit-message p')).toHaveCount(0);
+  await expect(panel.locator('.git-detail-message')).toHaveCount(0);
   const initialTracked = panel.getByRole('button', { name: 'tracked.txt A' });
   const initialSecond = panel.getByRole('button', { name: 'second.txt A' });
   await initialTracked.click();
@@ -583,6 +584,7 @@ test('Commits reveals clipped subjects and opens on-demand details with keyboard
   }, { channel: IPC.GIT_REVIEW, detailKind: GIT_COMMIT_DETAIL, slowHash });
   await page.reload();
   await select(page, 'Commit detail repository');
+  await selectTheme(page, 'tokyo-night');
   await page.getByRole('button', { name: 'Git', exact: true }).click();
   const panel = panelOf(page);
   const list = panel.locator('.git-panel-body').first();
@@ -621,11 +623,23 @@ test('Commits reveals clipped subjects and opens on-demand details with keyboard
   expect(scroll).toBeGreaterThan(0);
 
   await detail.press('Enter');
-  const back = panel.getByRole('button', { name: /Back/ });
+  const back = panel.getByRole('button', { name: 'Back to commits' });
   await expect(back).toBeFocused();
   await expect(list).toBeHidden();
   await expect(panel.getByRole('heading', { name: subject })).toBeVisible();
-  const message = panel.locator('.git-commit-message p');
+  await page.setViewportSize({ width: 1100, height: 600 });
+  await captureRightPanelDetail(panel, 'git-detail', testInfo);
+  await page.setViewportSize({ width: 1100, height: 270 });
+  const detailScroll = panel.locator('.right-detail-scroll');
+  await detailScroll.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const compact = panel.getByRole('button', { name: /^Back to top: [a-f0-9]+$/ });
+  await expect(compact).toBeVisible();
+  await panel.screenshot({ path: testInfo.outputPath('git-detail-compact-280.png'), scale: 'css' });
+  await compact.press('Enter');
+  await expect(panel.getByRole('heading', { name: subject })).toBeInViewport();
+  await page.setViewportSize({ width: 600, height: 460 });
+  await expect(panel.locator('.right-detail-actions')).toHaveCount(0);
+  const message = panel.locator('.git-detail-message');
   expect(await message.textContent()).toBe(body);
   await expect(message).toHaveCSS('white-space', 'pre-wrap');
   await expect(panel.getByRole('heading', { name: '2 changed files' })).toBeVisible();

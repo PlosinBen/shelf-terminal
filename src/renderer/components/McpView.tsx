@@ -1,10 +1,11 @@
-import { PanelActionBar, PanelButton, PanelEmptyState, PanelList, PanelListRow, StatusBadge } from './PanelContent';
-import { useEffect, useState, useCallback, useId } from 'react';
+import { PanelButton, PanelEmptyState, PanelList, PanelListRow, StatusBadge } from './PanelContent';
+import { useEffect, useState, useCallback, useId, useLayoutEffect, useRef } from 'react';
 import { tabFieldScope } from '../utils/workspace-tab';
 import { closeRightSidebar } from '../store';
 import type { McpServerBlock, McpStdioBlock, McpHttpBlock } from '@shared/mcp';
 import { RightPanel, RightPanelIconButton } from './RightPanel';
-import { HelpIcon } from './icons';
+import { RightPanelDetail } from './RightPanelDetail';
+import { ArrowLeftIcon, HelpIcon } from './icons';
 
 // App-level MCP servers manager (right sidebar — sibling to the Skills panel:
 // both are App-layer, Shelf-managed, fed to the agent). Set once → every project,
@@ -106,6 +107,14 @@ export function McpView() {
     };
   };
   const [showHelp, setShowHelp] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const origin = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const inForm = form !== null;
+  useLayoutEffect(() => {
+    if (inForm) document.getElementById(`${formId}-name`)?.focus();
+    else origin.current?.focus({ preventScroll: true });
+  }, [inForm, formId]);
 
   const refresh = useCallback(() => {
     window.shelfApi.mcp.list().then(setServers).catch(() => setServers({}));
@@ -114,21 +123,29 @@ export function McpView() {
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => window.shelfApi.mcp.onChanged(refresh), [refresh]);
 
-  const startAdd = () => { setError(null); setForm({ ...EMPTY_FORM }); };
-  const startEdit = (name: string, block: McpServerBlock) => { setError(null); setForm(blockToForm(name, block)); };
+  const startAdd = (button: HTMLButtonElement) => { origin.current = button; setError(null); setForm({ ...EMPTY_FORM }); };
+  const startEdit = (button: HTMLButtonElement, name: string, block: McpServerBlock) => { origin.current = button; setError(null); setForm(blockToForm(name, block)); };
   const cancel = () => { setForm(null); setError(null); };
 
   const save = async () => {
-    if (!form) return;
+    if (!form || saving) return;
     if (!form.name.trim()) { setError({ field: 'name', message: 'Server name is required' }); return; }
     const block = formToBlock(form);
     if ('error' in block) { setError(block.error); return; }
-    const res = form.originalName == null
-      ? await window.shelfApi.mcp.add(form.name.trim(), block)
-      : await window.shelfApi.mcp.update(form.originalName, block, form.name.trim() !== form.originalName ? form.name.trim() : undefined);
-    if (!res.ok) { setError({ message: res.error ?? 'Save failed' }); return; }
-    setForm(null);
-    refresh();
+    setSaving(true);
+    try {
+      const res = form.originalName == null
+        ? await window.shelfApi.mcp.add(form.name.trim(), block)
+        : await window.shelfApi.mcp.update(form.originalName, block, form.name.trim() !== form.originalName ? form.name.trim() : undefined);
+      if (!res.ok) { setError({ message: res.error ?? 'Save failed' }); return; }
+      if (form.originalName !== form.name.trim()) origin.current = addButton.current;
+      cancel();
+      refresh();
+    } catch (cause) {
+      setError({ message: String(cause) });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const remove = async (name: string) => {
@@ -148,6 +165,15 @@ export function McpView() {
     setForm(current => current && { ...current, ...patch });
   };
 
+  const help = showHelp && (
+    <p className="web-settings-hint mcp-help">
+      These run on <strong>whichever machine the agent runs on</strong> (local, or your SSH/Docker/WSL worker) — the
+      command and any env vars must exist <strong>there</strong>. Env/header values may reference environment
+      variables as <code>{'${VAR}'}</code> (resolved on the worker — recommended over pasting literal secrets). This
+      config is <strong>additive</strong> on top of the agent's native MCP, not a replacement.
+    </p>
+  );
+
   return (
     <RightPanel
       className="mcp-view"
@@ -155,24 +181,18 @@ export function McpView() {
       onRequestClose={() => closeRightSidebar('mcp')}
       header={(
         <>
+          {form && <RightPanelIconButton back disabled={saving} label="Back to MCP" icon={ArrowLeftIcon} onClick={cancel} />}
           <span className="right-panel-title">MCP</span>
-          <RightPanelIconButton label={showHelp ? 'Hide MCP help' : 'Show MCP help'} icon={HelpIcon}
-            aria-pressed={showHelp} onClick={() => setShowHelp(v => !v)} />
         </>
       )}
+      headerTrailing={<RightPanelIconButton label={showHelp ? 'Hide MCP help' : 'Show MCP help'} icon={HelpIcon}
+        aria-pressed={showHelp} onClick={() => setShowHelp(v => !v)} />}
     >
-      <div className="mcp-view-body">
+      <div className="mcp-view-body" hidden={inForm}>
         <p className="web-settings-hint">
           External MCP servers the agent can use — set once, applies to every project and both agents (Claude &amp; Copilot).
         </p>
-        {showHelp && (
-          <p className="web-settings-hint mcp-help">
-            These run on <strong>whichever machine the agent runs on</strong> (local, or your SSH/Docker/WSL worker) — the
-            command and any env vars must exist <strong>there</strong>. Env/header values may reference environment
-            variables as <code>{'${VAR}'}</code> (resolved on the worker — recommended over pasting literal secrets). This
-            config is <strong>additive</strong> on top of the agent's native MCP, not a replacement.
-          </p>
-        )}
+        {help}
 
         {servers === null ? (
           <PanelEmptyState>Loading…</PanelEmptyState>
@@ -187,7 +207,7 @@ export function McpView() {
                   subtitle={<span className="mcp-list-summary">{summary(block)}</span>}
                   meta={<StatusBadge>{block.type}</StatusBadge>}
                   actions={<>
-                    <PanelButton onClick={() => startEdit(name, block)}>Edit</PanelButton>
+                    <PanelButton onClick={event => startEdit(event.currentTarget, name, block)}>Edit</PanelButton>
                     <PanelButton variant="danger" onClick={() => void remove(name)}>Remove</PanelButton>
                   </>}
                 />
@@ -196,10 +216,16 @@ export function McpView() {
           </PanelList>
         )}
 
-        {form === null ? (
-          <PanelButton className="mcp-add-btn" onClick={startAdd}>+ Add server</PanelButton>
-        ) : (
-          <div className="mcp-form focus-ring-fields" {...tabFieldScope}>
+        <PanelButton ref={addButton} className="mcp-add-btn" onClick={event => startAdd(event.currentTarget)}>+ Add server</PanelButton>
+      </div>
+      {form && <RightPanelDetail title={form.originalName === null ? 'Add server' : 'Edit server'}
+        identity={form.name.trim() || undefined}
+        metadata={<><div>Scope: All projects</div><div>Transport: {form.type}</div></>}
+        actions={<><PanelButton className="mcp-form-cancel" onClick={cancel} disabled={saving}>Cancel</PanelButton>
+          <span className="right-detail-spacer" />
+          <PanelButton className="mcp-form-save" variant="primary" onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save'}</PanelButton></>}>
+          {help}
+          <fieldset disabled={saving} className="mcp-form focus-ring-fields" {...tabFieldScope}>
             <div className="mcp-form-row">
               <label htmlFor={fieldId('name')}>Name</label>
               <input id={fieldId('name')} {...errorProps('name')} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="github" />
@@ -247,13 +273,8 @@ export function McpView() {
               </>
             )}
             {error && !error.field && <p className="mcp-form-error" role="alert">{error.message}</p>}
-            <PanelActionBar className="mcp-form-actions">
-              <PanelButton className="mcp-form-cancel" onClick={cancel}>Cancel</PanelButton>
-              <PanelButton variant="primary" className="mcp-form-save" onClick={() => void save()}>Save</PanelButton>
-            </PanelActionBar>
-          </div>
-        )}
-      </div>
+          </fieldset>
+      </RightPanelDetail>}
     </RightPanel>
   );
 }

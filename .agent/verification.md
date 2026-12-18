@@ -73,6 +73,8 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 [Project Edit 版面 E2E](../e2e/project-edit-layout.spec.ts) 核對共用區段標題、分隔線、水平標籤欄寬、提示透明度、次要按鈕邊框，以及環境變數和 Quick Commands 控制項的焦點邊框。案例核對垂直欄位的 12px 間距、標題到提示的 4px 間距，以及 provider 橫列與角色開關之間的分隔線。260px viewport 案例驗證 provider 換列且保留容器邊界，以及角色開關標籤使用可用寬度。Playwright test output 保存勾選 Autopilot 的上半部、填有範例欄位的下半部與 260px 版面。
 
+[Notes](../e2e/notes.spec.ts)、[Skills](../e2e/skills.spec.ts)、[Git](../e2e/git-readonly-panel.spec.ts) 和 [MCP](../e2e/mcp.spec.ts) 的內頁案例以 Electron 保存 Tokyo Night 400／340／280px 截圖。Notes 驗證匯入 Markdown 的讀取、編輯原文、矮視窗的收合標題與返回焦點。Skills 驗證多檔選單、編輯與存檔。Git 驗證唯讀提交與 diff 恢復焦點。MCP 驗證短視窗的固定動作、資訊摘要與取消後回焦。指派中的 Notes 畫面由 [Autopilot E2E](../e2e/agent-delegation.spec.ts) 保存。
+
 ## 唯讀諮詢
 
 `npm run test:e2e -- e2e/agent-consultation.spec.ts` 使用 Electron 與 fake provider，從 Project Edit 開啟授權，核對 transcript 歷史、即時事件、關閉、完成後保留、啟動失敗及行內結束確認。窄窗格案例核對 Read-only consultant 標籤可見，以及關閉按鈕置於標頭右側並與顧問標題上緣對齊。Playwright test output 保存窄版與一般寬度的並排 transcript，以及展開的 Consult 卡片。案例確認 SQLite 留存 owner 結論而未寫入顧問回覆。Renderer 單元測試涵蓋 owner tab 隔離、重播與串流重疊、teardown 與確認期限。

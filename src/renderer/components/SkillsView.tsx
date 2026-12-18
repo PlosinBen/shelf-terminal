@@ -3,7 +3,8 @@ import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, for
 import { closeRightSidebar, registerRightPanelExit } from '../store';
 import { renderMarkdown } from '../utils/markdown';
 import { dismissOnEscape, hasRendererOverlay, moveMenuFocus } from '../utils/renderer-overlay';
-import { ArrowLeftIcon, ImportIcon, LockIcon, PlusIcon, UnlockIcon, PowerIcon } from './icons';
+import { ArrowLeftIcon, ImportIcon, LockIcon, PlusIcon, UnlockIcon, PowerIcon, MoreIcon, TrashIcon, ChevronDownIcon, EditIcon, FileIcon } from './icons';
+import { DetailPopover, RightPanelDetail } from './RightPanelDetail';
 import { RightPanel, RightPanelIconButton } from './RightPanel';
 import { SKILL_MAIN_FILE as SKILL_MD } from '@shared/skill-files';
 import { LINK_OPEN } from '@shared/link-open-intent';
@@ -27,6 +28,7 @@ interface SkillMeta {
 export function SkillsView() {
   const [skills, setSkills] = useState<SkillMeta[]>([]);
   const [activeName, setActiveName] = useState<string | null>(null);
+  const [newSkill, setNewSkill] = useState(false);
   const [importing, setImporting] = useState(false);
   const importButton = useRef<HTMLButtonElement>(null);
   const restoreImportFocus = useRef(false);
@@ -53,6 +55,7 @@ export function SkillsView() {
   const handleNew = useCallback(async () => {
     const meta = await window.shelfApi.skills.create();
     await refreshList();
+    setNewSkill(true);
     setActiveName(meta.name);
   }, [refreshList]);
 
@@ -91,6 +94,7 @@ export function SkillsView() {
         <SkillEditor
           ref={editorRef}
           name={activeName!}
+          newSkill={newSkill}
           locked={skills.find((s) => s.name === activeName)?.locked ?? false}
           disabled={skills.find((s) => s.name === activeName)?.disabled ?? false}
           onRenamed={(newName) => setActiveName(newName)}
@@ -104,11 +108,12 @@ export function SkillsView() {
           }}
           onImported={(name) => {
             setImporting(false);
+            setNewSkill(false);
             setActiveName(name);
           }}
         />
       ) : (
-        <SkillsList skills={skills} onPick={setActiveName} />
+        <SkillsList skills={skills} onPick={name => { setNewSkill(false); setActiveName(name); }} />
       )}
     </RightPanel>
   );
@@ -236,18 +241,19 @@ const isMarkdownFile = (file: string) => file === SKILL_MD || file.toLowerCase()
 
 const SkillEditor = forwardRef<SkillEditorHandle, {
   name: string;
+  newSkill: boolean;
   locked: boolean;
   disabled: boolean;
   onRenamed: (newName: string) => void;
   onDeleted: () => void;
-}>(function SkillEditor({ name, locked, disabled, onRenamed, onDeleted }, ref) {
+}>(function SkillEditor({ name, newSkill, locked, disabled, onRenamed, onDeleted }, ref) {
   // Which file the editor body is currently showing. SKILL.md is the privileged
   // default (its own save path: frontmatter validation + rename); aux files
   // (scripts/reference docs) use the generic file IPC. See skills#8.
   const [activeFile, setActiveFile] = useState<string>(SKILL_MD);
   const [files, setFiles] = useState<string[]>([]);
   const [content, setContent] = useState<string | null>(null);
-  const [mode, setMode] = useState<'edit' | 'preview'>('edit');
+  const [mode, setMode] = useState<'edit' | 'preview'>(newSkill ? 'edit' : 'preview');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -282,7 +288,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
       setContent(c);
       savedRef.current = c;
       contentRef.current = c;
-      if (!isMarkdownFile(activeFile)) setMode('edit'); // no markdown preview for scripts
+      if (!isMarkdownFile(activeFile)) setMode('edit');
     });
     return () => { cancelled = true; };
   }, [activeFile]);
@@ -363,6 +369,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
     if (target === activeFileRef.current || leaving.current) return;
     if (!(await flush())) return;
     setError(null);
+    setMode(isMarkdownFile(target) ? 'preview' : 'edit');
     setActiveFile(target);
   }, [flush]);
 
@@ -376,6 +383,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
     setAdding(false);
     setNewPath('');
     await refreshFiles();
+    setMode('edit');
     setActiveFile(p);
   }, [newPath, flush, refreshFiles]);
 
@@ -385,7 +393,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
     const res = await window.shelfApi.skills.deleteFile(actualNameRef.current, file);
     if (!res.ok) { setError(res.error ?? 'Delete failed'); return; }
     await refreshFiles();
-    if (activeFileRef.current === file) setActiveFile(SKILL_MD);
+    if (activeFileRef.current === file) { setMode('preview'); setActiveFile(SKILL_MD); }
   }, [name, refreshFiles]);
 
   const previewHtml = useMemo(() => {
@@ -418,113 +426,58 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
     onDeleted();
   }, [name, onDeleted]);
 
-  const showFilesBox = files.length > 0 || adding;
+  const addFile = () => { setAdding(true); setNewPath(''); };
+  const picker = <DetailPopover label="Select file" trigger={<><FileIcon size={14} /><span>{activeFile}</span><ChevronDownIcon size={14} /></>}>
+    {close => <>
+      {[SKILL_MD, ...files].map(file => <div className="skills-file-option" key={file}>
+        <PanelButton aria-pressed={activeFile === file} onClick={() => { close(); void switchFile(file); }}>{file}</PanelButton>
+        {file !== SKILL_MD && <RightPanelIconButton label={`Delete ${file}`} icon={TrashIcon}
+          onClick={() => { close(); void deleteFile(file); }} />}
+      </div>)}
+      <PanelButton onClick={() => { close(); addFile(); }}>+ File</PanelButton>
+    </>}
+  </DetailPopover>;
+  const actions = mode === 'edit' ? <>
+    {canPreview && <PanelButton onClick={() => setMode('preview')}>Preview</PanelButton>}
+    <span className="right-detail-spacer" />
+    <PanelButton variant="primary" onClick={() => void save()} disabled={saving || (!dirty && !error)}>
+      {saving ? 'Saving…' : 'Save'}
+    </PanelButton>
+  </> : <>
+    <PanelButton onClick={() => setMode('edit')}><EditIcon size={14} />Edit</PanelButton>
+    <span className="right-detail-spacer" />
+    <RightPanelIconButton icon={PowerIcon} aria-pressed={!disabled}
+      label={disabled ? 'Enable skill' : 'Disable skill'} onClick={() => void toggleDisabled()} />
+    <RightPanelIconButton icon={locked ? LockIcon : UnlockIcon} aria-pressed={locked}
+      label={locked ? 'Unlock agent edits' : 'Lock against agent edits'} onClick={() => void toggleLock()} />
+    <DetailPopover label="More actions" icon={MoreIcon}>{close => <>
+      <PanelButton onClick={() => { close(); addFile(); }}>+ File</PanelButton>
+      <PanelButton variant="danger" onClick={() => { close(); void handleDelete(); }}>Delete skill</PanelButton>
+    </>}</DetailPopover>
+  </>;
 
-  return (
-    <>
-      <PanelActionBar className="skills-editor-actions notes-mode-row">
-        <PanelButton className="notes-mode-btn" aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}>Edit</PanelButton>
-        {canPreview && (
-          <PanelButton className="notes-mode-btn" aria-pressed={mode === 'preview'} onClick={() => setMode('preview')}>Preview</PanelButton>
-        )}
-        <PanelButton
-          className="skills-addfile-btn"
-          onClick={() => { setAdding(true); setNewPath(''); }}
-          title="Add a file (script / reference) to this skill"
-        >+ File</PanelButton>
-        <span className="skills-editor-action-spacer" />
-        <PanelButton
-          variant="primary"
-          className="notes-send-btn"
-          onClick={() => void save()}
-          disabled={saving || (!dirty && !error)}
-          title={activeFile === SKILL_MD ? 'Save (renames the folder if the frontmatter name changed)' : `Save ${activeFile}`}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </PanelButton>
-        <PanelButton
-          className={`skills-enable-btn ${disabled ? 'disabled' : ''}`}
-          onClick={() => void toggleDisabled()}
-          title={disabled ? 'Disabled — not loaded by agents. Click to enable' : 'Enabled — click to disable (removes it from agent context)'}
-        >
-          <PowerIcon size={13} />
-          {disabled ? 'Disabled' : 'Enabled'}
-        </PanelButton>
-        <PanelButton
-          className="skills-lock-btn"
-          onClick={() => void toggleLock()}
-          title={locked ? 'Locked against agent edits — click to unlock' : 'Lock against agent edits'}
-        >
-          {locked ? <LockIcon size={13} /> : <UnlockIcon size={13} />}
-          {locked ? 'Locked' : 'Lock'}
-        </PanelButton>
-        <PanelButton variant="danger" onClick={handleDelete} title="Delete this skill">Delete</PanelButton>
-      </PanelActionBar>
-
-      {showFilesBox && (
-        <div className="skills-files" onKeyDown={moveMenuFocus}>
-          <div
-            className={`skills-file-item ${activeFile === SKILL_MD ? 'active' : ''}`}
-          >
-            <button type="button" className="skills-file-name" onClick={() => void switchFile(SKILL_MD)}>
-              {SKILL_MD}
-            </button>
-          </div>
-          {files.map((f) => (
-            <div
-              key={f}
-              className={`skills-file-item ${activeFile === f ? 'active' : ''}`}
-            >
-              <button type="button" className="skills-file-name" onClick={() => void switchFile(f)}>
-                {f}
-              </button>
-              <button
-                type="button"
-                className="skills-file-del"
-                aria-label={`Delete ${f}`}
-                title={`Delete ${f}`}
-                onClick={() => void deleteFile(f)}
-              >×</button>
-            </div>
-          ))}
-          {adding && (
-            <div className="skills-file-add">
-              <input
-                className="skills-file-add-input"
-                autoFocus
-                value={newPath}
-                placeholder="scripts/build.sh"
-                spellCheck={false}
-                onChange={(e) => setNewPath(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void submitNewFile();
-                  else if (e.key === 'Escape') { setAdding(false); setNewPath(''); }
-                }}
-              />
-              <button className="skills-file-add-cancel" onClick={() => { setAdding(false); setNewPath(''); }}>Cancel</button>
-              <button className="skills-file-add-ok" onClick={() => void submitNewFile()} disabled={!newPath.trim()}>Add</button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {error && <div className="skills-error" role="alert">{error}</div>}
-      <div className="notes-body">
-        {content === null ? (
-          <PanelEmptyState>Loading…</PanelEmptyState>
-        ) : mode === 'edit' || !canPreview ? (
-          <textarea
-            className="notes-textarea"
-            value={content}
-            onChange={(e) => { setContent(e.target.value); contentRef.current = e.target.value; }}
-            placeholder={activeFile === SKILL_MD ? 'SKILL.md — paste a skill, or fill in the template.' : activeFile}
-            spellCheck={false}
-            disabled={saving}
-          />
-        ) : (
-          <div className="notes-preview markdown-preview-tables" {...{ [LINK_OPEN.skillAttribute]: actualNameRef.current, [LINK_OPEN.skillFileAttribute]: activeFile }} dangerouslySetInnerHTML={{ __html: previewHtml }} />
-        )}
-      </div>
-    </>
-  );
+  return <RightPanelDetail key={activeFile} title={name} identity={activeFile === SKILL_MD ? name : activeFile.split('/').at(-1)}
+    editing={mode === 'edit'} subtitle={picker} actions={actions}
+    metadata={<><div>{activeFile}</div><div>{disabled ? 'Disabled' : 'Enabled'}</div>
+      <div>{locked ? 'Locked against agent edits' : 'Agent edits allowed'}</div></>}>
+    {mode === 'edit' && picker}
+    {adding && <div className="skills-file-add">
+      <input className="skills-file-add-input" autoFocus value={newPath} placeholder="scripts/build.sh"
+        aria-label="New file path" spellCheck={false} onChange={event => setNewPath(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter') void submitNewFile();
+          else if (event.key === 'Escape') { setAdding(false); setNewPath(''); }
+        }} />
+      <PanelButton onClick={() => { setAdding(false); setNewPath(''); }}>Cancel</PanelButton>
+      <PanelButton onClick={() => void submitNewFile()} disabled={!newPath.trim()}>Add</PanelButton>
+    </div>}
+    {error && <div className="skills-error" role="alert">{error}</div>}
+    {content === null ? <PanelEmptyState>Loading…</PanelEmptyState>
+      : mode === 'edit' || !canPreview ? <textarea className="notes-textarea" aria-label="File contents"
+          value={content} onChange={event => { setContent(event.target.value); contentRef.current = event.target.value; }}
+          placeholder={activeFile === SKILL_MD ? 'SKILL.md — paste a skill, or fill in the template.' : activeFile}
+          spellCheck={false} disabled={saving} autoFocus />
+        : <div className="notes-preview markdown-preview-tables" {...{ [LINK_OPEN.skillAttribute]: actualNameRef.current, [LINK_OPEN.skillFileAttribute]: activeFile }}
+            dangerouslySetInnerHTML={{ __html: previewHtml }} />}
+  </RightPanelDetail>;
 });
