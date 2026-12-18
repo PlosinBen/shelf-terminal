@@ -114,7 +114,7 @@ related:
 
 ## terminal-pty#14 — BottomBar 由 app 版面保留高度  ·  [Gotcha]
 
-BottomBar 是主內容區下方的 flex 項目。Terminal 在單一或分割 pane 內保留 4px 邊距。上下邊距使用 inset，因為 FitAddon 讀取容器的 CSS 高度，垂直 padding 會被算進可顯示列數。額外扣除 footer 高度會重複佔位，減少 xterm 可用列數。
+BottomBar 是主內容區下方的 flex 項目。Terminal 在單一或分割 pane 內以 inset 保留 4px 邊距，起始側另留 12px 給指令標記。FitAddon 讀取 host 的 CSS 寬高，host padding 會被算進可用列數與欄數。水平 padding 會讓最後一欄進入 ruler 或超出 pane 邊界。額外扣除 footer 高度會重複佔位，減少 xterm 可用列數。
 
 ## terminal-pty#15 — Terminal 診斷由 main 邊界記錄  ·  [Decision]
 

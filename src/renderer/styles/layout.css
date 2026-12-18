@@ -973,10 +973,9 @@
 
 .terminal-container {
   position: absolute;
-  /* FitAddon measures this element's CSS height, including any padding. */
-  inset: 4px 0;
-  padding-inline: var(--space-1);
-  padding-inline-start: calc(var(--space-1) + var(--space-3));
+  /* FitAddon includes host padding in its measurement. Use insets for the gutter and margins. */
+  inset-block: 4px;
+  inset-inline: calc(var(--space-1) + var(--space-3)) var(--space-1);
 }
 
 .xterm-screen .terminal-command-decoration {

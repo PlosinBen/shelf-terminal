@@ -81,6 +81,8 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 [Terminal Shell E2E](../e2e/terminal-shell.spec.ts) checks shell startup, command output and startup errors. It uses the shared bounded Electron cleanup after those assertions. When diagnosing a close timeout, check the child process exit separately from the Playwright close promise. The App Exit spec explicitly requests Quit or native window close and verifies the exit and persisted history.
 
+[Terminal Right Edge E2E](../e2e/terminal-right-edge.spec.ts) uses a local zsh PTY to place the final digit of a timestamp in the final terminal column. It checks PTY and xterm dimensions, the screen edge, command marker, overview ruler and scroll thumb in wide, resized and split panes. Playwright output includes geometry and product screenshots.
+
 [Narrow tab bar E2E](../e2e/tab-bar-layout.spec.ts) waits for background terminal startup output to add the unread badges before measuring the available wheel scroll distance. The badges widen the tab strip content even after the viewport has resized. The test verifies the end of the scroll, visibility of the last tab and terminal focus. [Attention Queue E2E](../e2e/attention-queue.spec.ts) verifies the reopened queue's focus and initial selection before sending the navigation key.
 
 Consultant Notes coverage exercises Claude's SDK permission callback and PreToolUse, Copilot and Antigravity ACP permission requests, and Codex thread configuration and escalation rejection. Main tests verify consultation identity, transport liveness, same-root reads, rejected cross-root access, and rejected Notes writes. These checks use provider fixtures.
