@@ -49,7 +49,7 @@ A common setup keeps 10+ projects registered in the sidebar with only active one
 |---------|------|
 | Terminal | Core shell surface across Local, SSH, Docker, and WSL |
 | Agent View | Dedicated multi-line composer, streaming history, tool approvals, and session controls |
-| Notes | Per-project scratchpad with image support for capturing context mid-work |
+| Notes | Markdown notes and images shared by a root project and its worktrees. Track decisions, progress and handoffs. |
 | DevTools | Built-in Base64 / JSON / URL / UUID / Timestamp / Hash utilities |
 
 ## Where Shelf Shines
@@ -170,9 +170,17 @@ Closing the Agent View, disconnecting the project, or quitting Shelf preserves t
 
 ![Read-only consultation side-by-side transcript](docs/images/read-only-consultation.png)
 
+### Shelf Notes
+
+Open **Notes** from the root project or any of its worktrees to pick up where you left off. Closing a worktree keeps its notes and attachments available in the root project.
+
+To bring in an existing Markdown or text file, choose **New → Import local files**. Remote projects also offer **Import remote files**. Shelf keeps the original files in place. Check relative image links after import and attach any images you need in the note.
+
 ### Autopilot
 
-For example, while discussing a new feature in Agent View, ask the agent to delegate an unrelated bug fix to a worker. You can continue the design discussion while the worker implements and tests the fix in its own worktree. Open the Autopilot sidebar to check progress. Once the worker reports back, the assigning agent can merge the verified changes and remove the worktree if you have granted those permissions.
+While discussing a feature in Agent View, you can delegate an unrelated bug fix to a worker. Record the expected behavior in an Active Work Note and ask the agent to use it for the assignment. The worker updates the note as it implements and tests the fix in its own worktree. Follow progress in the Autopilot sidebar or reopen the same note for follow-up work.
+
+With the required permissions, the assigning agent can merge the verified changes, accept the work and remove the worktree. Acceptance marks the note Done and releases the assignment.
 
 ![Autopilot worktree delegation sidebar](docs/images/autopilot-worktree.png)
 

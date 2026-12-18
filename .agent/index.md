@@ -1,6 +1,8 @@
 # Agent Knowledge Bundle
 
-Read this first, then jump to the category you need.
+To resume development, first read the assigned Work Note in the root project's Shelf Notes. All its worktrees share that list. Use `get_note` with the Note ID, or find it with `list_notes` first. See [Work Notes and Autopilot](../AGENTS.md#work-notes-與-autopilot) for handoff and acceptance.
+
+Use the categories below for lasting project knowledge.
 
 | Category | Index | What it covers |
 |---|---|---|

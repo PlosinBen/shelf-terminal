@@ -49,7 +49,7 @@ Shelf 針對的不是特定職務（前端／後端／SRE 皆適用），而是�
 |------|------|
 | Terminal | 跨 Local、SSH、Docker、WSL 的核心終端機操作面 |
 | Agent View | 專用多行輸入框、串流歷史、工具授權與 session 控制 |
-| Notes | 專案級 Markdown 筆記與貼圖，隨時記錄排查線索與決策 |
+| Notes | 根專案與各 worktree 共用 Markdown 筆記與附圖，可記錄決策、追蹤進度與交接工作 |
 | DevTools | 內建 Base64 / JSON / URL / UUID / Timestamp / Hash 常用工具 |
 
 ## 核心優勢
@@ -170,9 +170,17 @@ Shelf 會將專案設定的 `PATH` 路徑加在原有路徑前面。`SHELF_*` �
 
 ![唯讀顧問並排對話檢視](docs/images/read-only-consultation.png)
 
+### Shelf Notes
+
+從根專案或任一 worktree 開啟 **Notes**，都能找到同一份筆記接續工作。關閉 worktree 後，筆記和附件仍保留在根專案。
+
+要匯入既有的 Markdown 或文字檔，選擇 **New → Import local files**。遠端專案也可選擇 **Import remote files**。Shelf 會保留原檔。匯入後請檢查相對路徑的圖片連結，將需要的圖片附到筆記中。
+
 ### Autopilot
 
-例如，你正在 Agent View 討論新功能，手上還有一個互不影響的 bug 要修。你可以請 agent 把修正委派給 worker，繼續原本的設計討論。Worker 會在自己的 worktree 實作與測試，你可以隨時從 Autopilot 側欄查看進度。收到回報後，負責派工的 agent 可依你授予的權限合併已驗證的變更並回收 worktree。
+在 Agent View 討論新功能時，如果有另一個互不影響的 bug 要修，可以把預期行為寫進一份 Active 工作 Note，請 agent 用這份 Note 派工。Worker 會在自己的 worktree 實作與測試，並更新筆記。你可以從 Autopilot 側欄查看進度，後續修正也能沿用同一份 Note。
+
+負責派工的 agent 可依你授予的權限合併已驗證的變更、驗收工作並回收 worktree。驗收後，工作 Note 會標記為 Done 並解除指派。
 
 ![Autopilot worktree 委派側欄](docs/images/autopilot-worktree.png)
 
