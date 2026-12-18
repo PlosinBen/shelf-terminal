@@ -95,6 +95,20 @@ export function DetailPopover({ label, icon, children, trigger, focusFirst }: {
         const bounds = button.current.getBoundingClientRect();
         const style = event.currentTarget.style;
         const panel = button.current.closest('.right-panel')?.getBoundingClientRect();
+        if (trigger && !panel) {
+          const margin = 8;
+          const gap = 4;
+          const below = innerHeight - bounds.bottom;
+          const above = below < 140 && bounds.top > below;
+          const width = Math.max(0, Math.min(240, innerWidth - 2 * margin));
+          style.width = `${width}px`;
+          style.minWidth = '0';
+          style.left = `${Math.max(margin, Math.min(bounds.left, innerWidth - width - margin))}px`;
+          style.top = above ? 'auto' : `${bounds.bottom + gap}px`;
+          style.bottom = above ? `${innerHeight - bounds.top + gap}px` : 'auto';
+          style.maxHeight = `min(52vh, 320px, ${Math.max(0, (above ? bounds.top : below) - margin - gap)}px)`;
+          return;
+        }
         style.maxWidth = `${Math.min(280, (panel?.width ?? innerWidth) - 16)}px`;
         style.left = trigger ? `${Math.max(8, Math.min(bounds.left, (panel?.left ?? 0) + 16))}px` : 'auto';
         style.right = trigger ? 'auto' : `${Math.max(8, innerWidth - bounds.right)}px`;

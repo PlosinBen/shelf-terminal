@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { closeTestApp, connectToProject, projectPage, selectedProjectPage, openAgentTab, selectTheme, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
+import { closeTestApp, connectToProject, projectContents, projectPage, selectedProjectPage, openAgentTab, selectTheme, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
 import { FAKE_STOP, FAKE_TEST_ENV } from '../src/agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { CONSULTATION_OP } from '../src/shared/agent-consultation';
@@ -151,6 +151,8 @@ test.describe('unified Autopilot takeover', () => {
     const before = await snapshot();
     const single = incoming.getByRole('button', { name: 'Backup comparison' });
     await expect(single).toBeVisible();
+    await expect(incoming.locator('.delegation-card > :visible')).toHaveCount(2);
+    await expect(single.locator('svg')).toBeVisible();
     await screenshot('tokyo-night-single');
     await single.press('Enter');
     await expect(heading).toBeFocused();
@@ -175,7 +177,41 @@ test.describe('unified Autopilot takeover', () => {
     await multi.press('Enter');
     const picker = incoming.getByRole('dialog', { name: '2 Work Notes' });
     await expect(picker.getByRole('button', { name: 'Backup comparison' })).toBeFocused();
+    const checkPickerPosition = async () => {
+      const { width, height } = page.viewportSize()!;
+      const trigger = (await multi.boundingBox())!;
+      const menu = (await picker.boundingBox())!;
+      expect(menu.x + menu.width).toBeGreaterThan(trigger.x);
+      expect(menu.x).toBeLessThan(trigger.x + trigger.width);
+      expect(menu.x).toBeGreaterThanOrEqual(0);
+      expect(menu.x + menu.width).toBeLessThanOrEqual(width);
+      expect(menu.y).toBeGreaterThanOrEqual(0);
+      expect(menu.y + menu.height).toBeLessThanOrEqual(height);
+      const gap = Math.max(menu.y - trigger.y - trigger.height, trigger.y - menu.y - menu.height);
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(8);
+    };
+    await checkPickerPosition();
+    await expect(incoming.locator('.delegation-card > :visible')).toHaveCount(2);
+    await expect(multi.locator('svg')).toBeVisible();
     await screenshot('tokyo-night-multiple');
+    await page.keyboard.press('Escape');
+    await expect(multi).toBeFocused();
+    await notesPanel.getByRole('button', { name: 'Close Notes' }).click();
+    await expect(notesPanel).toBeHidden();
+    await sidebar().getByRole('button', { name: 'Close Autopilot' }).click();
+    await page.setViewportSize({ width: 640, height: 540 });
+    await multi.press('Enter');
+    await expect(picker.getByRole('button', { name: 'Backup comparison' })).toBeFocused();
+    await checkPickerPosition();
+    const narrowMenu = (await picker.boundingBox())!;
+    expect(narrowMenu.x + narrowMenu.width).toBeCloseTo(632);
+    await screenshot('tokyo-night-multiple-narrow');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1600, height: 840 });
+    await openSidebar();
+    await multi.press('Enter');
+    await expect(picker.getByRole('button', { name: 'Backup comparison' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(notesPanel.getByRole('heading', { name: 'Sidebar spacing' })).toBeFocused();
@@ -184,6 +220,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(row.locator('.autopilot-worker-status')).toBeVisible();
     await screenshot('tokyo-night-autopilot-collapsed');
     await toggle.click();
+    await expect(row.locator('.delegation-progress')).toContainText('Checking structured-second');
     await row.getByRole('button', { name: /Worker information/ }).click();
     await expect(row.getByRole('button', { name: /Sidebar design/ })).toBeVisible();
     await screenshot('tokyo-night-worker-info');
@@ -204,6 +241,8 @@ test.describe('unified Autopilot takeover', () => {
       await expect.poll(() => pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
     };
     await row.getByRole('button', { name: 'Backup comparison' }).click();
+    await expect(heading).toBeFocused();
+    await screenshot('tokyo-night-autopilot-expanded');
     for (const width of [400, 340, 280]) {
       await resize(sidebar(), width);
       await resize(notesPanel, width);
@@ -490,6 +529,9 @@ test.describe('unified Autopilot takeover', () => {
     await summary.screenshot({ path: testInfo.outputPath('worker-intervention-narrow.png') });
     await page.keyboard.press('Space');
     await spike(); await expect((await activeProject()).locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
+    const workerControls = page.locator('.agent-view:visible').getByTestId('delegation-panel');
+    await expect(workerControls.locator('.delegation-card > :visible')).toHaveCount(2);
+    await expect(workerControls.locator('.delegation-note-links')).toHaveCount(0);
     await main();
     await expect(intervene).toBeVisible();
     const closedStopBox = await workerLayout(intervene);
@@ -511,6 +553,14 @@ test.describe('unified Autopilot takeover', () => {
     await expect(confirmation).toBeHidden();
     await panel().getByRole('button', { name: 'Resume reports' }).click();
     await expect(panel().getByRole('button', { name: 'Resume reports' })).toHaveCount(0);
+    await spike();
+    const contents = await projectContents(app, page);
+    await contents.evaluate((wc, { channel, entry, progress }) => {
+      wc.send(channel, [{ ...entry, autopilot: undefined, progress }]);
+    }, { channel: DELEGATION.IPC.UPDATE, entry, progress: progressText });
+    await expect(workerControls.getByText('Incoming delegation')).toBeVisible();
+    await expect(workerControls.locator('.delegation-progress')).toHaveText(progressText);
+    await expect(workerControls.getByRole('button', { name: 'Stop delegation' })).toBeVisible();
   });
   test('local document Web tab preserves the owner conversation and Autopilot panel', async () => {
     await selectAndStart();

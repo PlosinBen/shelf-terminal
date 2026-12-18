@@ -4,6 +4,7 @@ import type { NoteAssignmentView } from '@shared/note-assignment';
 import { openWorkNote } from '../work-note-navigation';
 import { DetailPopover } from './RightPanelDetail';
 import { useNoteAssignments } from './note-assignments';
+import { FileIcon } from './icons';
 
 export function useWorkNoteSummaries(projectId?: string) {
   const [state, setState] = useState<{ projectId: string; notes: RootMarkdownNoteSummary[]; error?: string }>();
@@ -38,10 +39,11 @@ export function useWorkerWorkNotes(projectId: string | undefined, delegationIds:
   return { notes, error };
 }
 
-export function WorkNoteLink({ projectId, assignment, title }: {
-  projectId: string; assignment: NoteAssignmentView; title: string;
+export function WorkNoteLink({ projectId, assignment, title, showIcon }: {
+  projectId: string; assignment: NoteAssignmentView; title: string; showIcon?: boolean;
 }) {
   return <button type="button" className="work-note-link" title={title} onClick={() => void openWorkNote(projectId, assignment)}>
+    {showIcon && <FileIcon size={13} />}
     <span className="work-note-title">{title}</span><span aria-hidden="true">↗</span>
   </button>;
 }
@@ -49,10 +51,14 @@ export function WorkNoteLink({ projectId, assignment, title }: {
 export function DelegationNoteLinks({ projectId, delegationId }: { projectId: string; delegationId: string }) {
   const { notes } = useWorkerWorkNotes(projectId, [delegationId]);
   if (!notes.length) return null;
-  if (notes.length === 1) return <WorkNoteLink projectId={projectId} {...notes[0]} />;
   const label = notes.length + ' Work Notes';
-  return <DetailPopover label={label} focusFirst trigger={<span className="work-note-link">{label} <span aria-hidden="true">⌄</span></span>}>
-    {close => notes.map(({ title, assignment }) => <button type="button" key={assignment.assignmentId} className="work-note-choice"
-      onClick={() => { close(); void openWorkNote(projectId, assignment); }}>{title}</button>)}
-  </DetailPopover>;
+  return <div className="delegation-note-links">
+    {notes.length === 1 ? <WorkNoteLink projectId={projectId} {...notes[0]} showIcon />
+      : <DetailPopover label={label} focusFirst trigger={<span className="work-note-link">
+        <FileIcon size={13} /><span>{label}</span><span aria-hidden="true">⌄</span>
+      </span>}>
+        {close => notes.map(({ title, assignment }) => <button type="button" key={assignment.assignmentId} className="work-note-choice"
+          onClick={() => { close(); void openWorkNote(projectId, assignment); }}>{title}</button>)}
+      </DetailPopover>}
+  </div>;
 }

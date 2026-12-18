@@ -295,8 +295,10 @@
 }
 .delegation-compact-header .delegation-actions { flex: none; flex-wrap: nowrap; margin-top: 0; }
 .delegation-compact-header .delegation-button { min-height: 24px; padding-block: 0; }
-.delegation-compact-header + .delegation-peer > .work-note-link { max-width: 65%; }
-.delegation-peer > .right-detail-picker { flex: none; padding-block: 0; }
+.delegation-note-links { display: flex; align-items: center; gap: var(--space-2); min-width: 0; max-width: 65%; }
+.delegation-note-links::before { content: ''; height: 11px; flex: none; border-inline-start: 1px solid var(--border); }
+.delegation-note-links .right-detail-picker { min-width: 0; padding: 0; }
+.delegation-note-links svg { flex: none; }
 .work-note-link { display: inline-flex; align-items: baseline; gap: var(--space-1); min-width: 0; color: var(--accent); text-align: start; }
 .work-note-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-note-link:hover, .work-note-choice:hover { text-decoration: underline; }

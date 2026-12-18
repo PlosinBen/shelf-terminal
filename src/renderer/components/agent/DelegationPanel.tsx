@@ -43,7 +43,7 @@ export function DelegationPanel({ tabId }: { tabId: string }) {
           {entry.delivery?.state === D.DELIVERY.UNKNOWN && <span> · Work delivery unconfirmed</span>}
           {entry.delivery?.state === D.DELIVERY.FAILED && <span> · Work delivery failed{entry.delivery.error && `: ${entry.delivery.error}`}</span>}
         </div>}
-        {entry.progress && <div className="delegation-progress">{entry.progress}</div>}
+        {!compact && entry.progress && <div className="delegation-progress">{entry.progress}</div>}
         {workerErrors[entry.id] && <div className="delegation-error" role="alert">{workerErrors[entry.id]}</div>}
         {!compact && actions}
       </section>;
