@@ -1472,10 +1472,19 @@ test.describe('user-initiated worktree create', () => {
     await expect(panel.locator('.autopilot-worker:visible')).toHaveCount(2);
     await selectTheme(page, 'tokyo-night');
     await panel.getByRole('button', { name: 'feature/second', exact: true }).click();
-    await expect(page.locator('.sidebar-item.active')).toContainText('feature/second');
+    const previousWorker = page.getByRole('group', { name: 'feature/second', exact: true });
+    await expect(previousWorker).toHaveClass(/active/);
+    const activeHighlights = await previousWorker.evaluate(row => {
+      const animations = row.getAnimations().filter(animation => animation.constructor === Animation);
+      for (const animation of animations) animation.pause();
+      return animations.length;
+    });
+    expect(activeHighlights).toBe(1);
     await expect(page.locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
     await panel.getByRole('button', { name: 'feature/pilot', exact: true }).click();
     await expect(page.locator('.sidebar-item.active')).toContainText('feature/pilot');
+    expect(await previousWorker.evaluate(row => row.getAnimations()
+      .filter(animation => animation.constructor === Animation).length)).toBe(0);
     await expect(page.locator('.tab.active .tab-activate')).toBeFocused();
     await expect(page.locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
     await page.screenshot({ path: info.outputPath('tokyo-night-switch-worker.png'), scale: 'css' });

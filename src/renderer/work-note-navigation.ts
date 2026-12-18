@@ -10,6 +10,8 @@ import { getActiveProjectId, getProjectById, getProjectIndexById, setActiveProje
 export type NoteDestination = { projectId: string; rootId: string; noteId: string };
 
 let revealNote: ((destination: NoteDestination, verify?: () => Promise<unknown>) => Promise<void>) | undefined;
+let workerRowArrival: Animation | undefined;
+const arrivals = new WeakMap<Element, Animation>();
 export function registerNoteNavigation(reveal: NonNullable<typeof revealNote>) {
   revealNote = reveal;
   return () => { if (revealNote === reveal) revealNote = undefined; };
@@ -89,10 +91,11 @@ export function openWorker(worker: AgentViewRef, delegationId: string) {
   else focusDestination();
   showNavigationArrival(pane?.closest('.terminal-view'), pane, changed, -6);
   row?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  workerRowArrival?.cancel();
   showNavigationArrival(row);
+  workerRowArrival = row ? arrivals.get(row) : undefined;
 }
 
-const arrivals = new WeakMap<Element, Animation>();
 export function showNavigationArrival(frame?: Element | null, content?: Element | null, changed = false, offset = 6) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (frame) {
