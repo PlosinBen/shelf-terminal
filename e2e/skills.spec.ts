@@ -1,14 +1,13 @@
 import { test, expect, selectTheme } from './helpers';
 import { contrastThemes, expectContrast } from './theme-contrast';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import { IPC } from '../src/shared/ipc-channels';
 import { asset, license, rawSkillUrl, skillBlob, skillResponses, skillTreeUrl, skillUrl } from './fixtures/github-skill';
 import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
 
 // Skills tests own app-scoped data and never select the shared home projects.
-test.use({ homeProjectDirectories: false });
+test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 
 for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
   test(`Skills import keeps long previews readable at minimum width in ${theme}`, async ({ shelfApp: { app, page } }, testInfo) => {
@@ -180,7 +179,7 @@ test('skills: previews and imports a GitHub directory into the editable local st
   await expect.poll(() => fs.readFileSync(path.join(source, 'LICENSE.txt'), 'utf8')).toBe('Locally edited license');
   const mount = panel.locator('.skills-enable-btn');
   const appId = fs.readFileSync(path.join(userDataDir, 'app-instance-id'), 'utf8').trim();
-  const projected = path.join(os.homedir(), '.shelf', 'apps', appId, 'skills', 'skills', 'frontend-design');
+  const projected = path.join(userDataDir, 'home', '.shelf', 'apps', appId, 'skills', 'skills', 'frontend-design');
   await mount.click();
   await expect(mount).toHaveText('Disabled');
   await expect.poll(() => fs.existsSync(projected)).toBe(false);
@@ -282,13 +281,16 @@ test('skills: disable removes the skill from the projected tree; enable restores
   // The projected consumption path for THIS app instance (creating the skill ran
   // the pipeline, which stamps app-instance-id + projects locally).
   const appId = fs.readFileSync(path.join(userDataDir, 'app-instance-id'), 'utf-8').trim();
-  const projected = path.join(os.homedir(), '.shelf', 'apps', appId, 'skills', 'skills', 'kibana-connect');
+  const projected = path.join(userDataDir, 'home', '.shelf', 'apps', appId, 'skills', 'skills', 'kibana-connect');
   // The `.disabled` marker in the SOURCE tree is what survives an app restart
   // (ensureScaffold never re-seeds skill folders) — assert it as the persistence substrate.
   const sourceMarker = path.join(userDataDir, 'skills', 'skills', 'kibana-connect', '.disabled');
 
-  // Enabled by default → projected, no source marker.
-  await expect.poll(() => fs.existsSync(projected)).toBe(true);
+  // Enabled by default → readable, read-only projection in the fixture HOME.
+  const projectedFile = path.join(projected, 'SKILL.md');
+  await expect.poll(() => fs.existsSync(projectedFile)).toBe(true);
+  expect(fs.readFileSync(projectedFile, 'utf8')).toContain('ssh to bastion');
+  expect(fs.statSync(projectedFile).mode & 0o222).toBe(0);
   expect(fs.existsSync(sourceMarker)).toBe(false);
 
   // Disable via the list-row power toggle → folder drops from the projected tree,

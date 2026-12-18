@@ -398,7 +398,7 @@ isolatedHomeTest('Antigravity reads the uploaded file from the composer through 
 });
 
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
-test('Antigravity manual View streams, shows the plan, restores Shelf MCP, discovers native skills and clears context', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+isolatedHomeTest('Antigravity manual View streams, shows the plan, restores Shelf MCP, discovers native skills and clears context', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'workspace');
   const otherCwd = path.join(userDataDir, 'other-workspace');

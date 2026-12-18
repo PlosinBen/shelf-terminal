@@ -4405,7 +4405,7 @@ test('exact native slash completion waits for a fresh Enter to send', async ({ s
 });
 
 test.describe('skill-name slash commands', () => {
-  test.use({ homeProjectDirectories: false });
+  test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 
   test('slash menu keeps full prefix matches and adopts the keyboard selection', async ({ shelfApp: { page: shell } }) => {
     // Use App skills here to verify selection survives a catalog refresh.

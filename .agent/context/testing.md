@@ -145,3 +145,17 @@ fileChange fixture 送進正式 translator，再走 wire／renderer／SQLite。�
 Markdown Expanded 與 File Diff Collapsed 的獨立設定、每檔收合、多 hunk 行號、
 重複通知、混合 fallback、failed／declined、重連歷史還原與 legacy body。
 這些測試不呼叫 live Codex，不證明真實模型或 app-server transport 的操作結果。
+
+## testing#4 — E2E fixtures own local Skills projections · [Gotcha]
+
+Local E2E cases that create, edit or import Skills through the app use
+`test.use({ isolatedLocalHome: true })` or the equivalent extended fixture.
+The source lives under `userDataDir`, while the app publishes its read-only
+projection under its HOME at `.shelf/apps/<appId>/skills`. When asserting the
+projected tree, use the app's fixture HOME at `userDataDir/home`.
+
+The shared fixture closes Electron, removes the owned projections with
+`removeAppSkillProjections`, then removes the temporary profile, including
+when a case fails. With the inherited HOME, projected directories fall outside
+that teardown and can prevent recursive deletion of the test environment.
+Keep cleanup scoped to the fixture-owned tree.

@@ -607,6 +607,8 @@ test('a host document tab in a remote project shows the Local marker', async ({ 
   await expect(web.locator('.web-tab-identity')).toHaveAttribute('title', /stored on your machine/);
 });
 
+const isolatedHomeTest = test.extend({ homeProjectDirectories: false, isolatedLocalHome: true });
+
 async function openSkillsPreview(page: import('@playwright/test').Page) {
   await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
   await page.locator('.skills-view .notes-new-btn').click();
@@ -616,7 +618,7 @@ async function openSkillsPreview(page: import('@playwright/test').Page) {
   await page.locator('.skills-view .notes-mode-btn', { hasText: 'Preview' }).click();
 }
 
-test('Skills Preview without an active project shows a copyable missing-destination error', async ({ shelfApp: { app, page } }) => {
+isolatedHomeTest('Skills Preview without an active project shows a copyable missing-destination error', async ({ shelfApp: { app, page } }) => {
   await openSkillsPreview(page);
   await page.locator('.skills-view .notes-preview a').click();
   const preview = page.getByRole('dialog', { name: 'Link preview' });
@@ -628,7 +630,7 @@ test('Skills Preview without an active project shows a copyable missing-destinat
   await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
 });
 
-test('Skills Preview keeps Skills source and fixes destination at click time across a project switch', async ({ shelfApp: { app, page, userDataDir } }) => {
+isolatedHomeTest('Skills Preview keeps Skills source and fixes destination at click time across a project switch', async ({ shelfApp: { app, page, userDataDir } }) => {
   const ids: string[] = [];
   for (const name of ['Skills Target A', 'Skills Target B']) {
     const cwd = path.join(userDataDir, name);

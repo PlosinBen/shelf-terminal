@@ -326,9 +326,11 @@ test.describe('Skill MCP writes with an isolated local HOME', () => {
  * Skill reload feedback — end-to-end over the fake provider. A skill change on a
  * LIVE agent session re-scans the provider (`reload_skills`), which emits a
  * executionId-less `skills_reloaded` session event; main surfaces it as a system line
- * in that tab's agent view. See .agent/features/skill-reload-feedback.md (Phase 1).
+ * in that tab's agent view.
  */
 test.describe('skill reload feedback via fake provider', () => {
+  test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+
   test('a skill change surfaces a "Skills reloaded" line in the live agent view', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page);
