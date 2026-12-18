@@ -87,7 +87,7 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
 
     const notes = await capture('Notes', async panel => {
       await expect(panel.locator('.notes-list-title').first()).toHaveCSS('font-size', '14px');
-      await expect(panel.locator('.notes-list-time').first()).toHaveCSS('font-size', '12px');
+      await expect(panel.locator('.notes-project-row time').first()).toHaveCSS('font-size', '12px');
       await expect(panel.getByRole('button', { name: /^Active\b/ })).toHaveCSS('font-size', '12px');
       await expect(panel.getByRole('button', { name: 'New note', exact: true })).toHaveCSS('width', '26px');
     });
@@ -310,7 +310,7 @@ test('Right Sidebar headers in Tokyo Night', async ({ shelfApp: { page, userData
   }
 });
 
-test('Git uses the same compact header, filters and empty state as Notes', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+test('Git shares the compact header, filter typography and empty state with Notes', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   const cwd = join(userDataDir, 'clean-repo');
   fixture(cwd)('reset', '--hard', 'HEAD');
   execFileSync('git', ['clean', '-fd'], { cwd });
@@ -330,8 +330,8 @@ test('Git uses the same compact header, filters and empty state as Notes', async
   });
   const headerHeight = (await notes.locator('.right-panel-header').boundingBox())!.height;
   const filterStyle = await notesFilter.evaluate(el => {
-    const { backgroundColor, borderColor, color, fontSize, padding } = getComputedStyle(el);
-    return { backgroundColor, borderColor, color, fontSize, padding };
+    const { color, fontSize, padding } = getComputedStyle(el);
+    return { color, fontSize, padding };
   });
   const emptyStyle = await notesEmpty.evaluate(el => {
     const { color, fontSize, padding, textAlign } = getComputedStyle(el);
@@ -350,8 +350,6 @@ test('Git uses the same compact header, filters and empty state as Notes', async
   await expect(changes).toHaveAttribute('aria-pressed', 'true');
   await expect(changes).toHaveCSS('font-size', filterStyle.fontSize);
   await expect(changes).toHaveCSS('padding', filterStyle.padding);
-  await expect(changes).toHaveCSS('background-color', filterStyle.backgroundColor);
-  await expect(changes).toHaveCSS('border-color', filterStyle.borderColor);
   await expect(changes).toHaveCSS('color', filterStyle.color);
   await expect(empty).toHaveCSS('color', emptyStyle.color);
   await expect(empty).toHaveCSS('font-size', emptyStyle.fontSize);

@@ -40,7 +40,9 @@ export function useKeyboardMenuFocus(ref: RefObject<HTMLDivElement | null>, trig
 export function moveMenuFocus(event: KeyboardEvent<HTMLElement>): void {
   if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.target !== event.currentTarget && !(event.target as Element | null)?.matches?.('button')) return;
-  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
+    'button:not(:disabled, [popover]:not(:popover-open) *)',
+  ));
   if (buttons.length === 0) return;
   const index = buttons.findIndex(button => button === event.currentTarget.ownerDocument.activeElement);
   let next: number;
@@ -58,7 +60,7 @@ export function moveMenuFocus(event: KeyboardEvent<HTMLElement>): void {
 // These overlays can keep focus in the underlying pane while they own Escape.
 export function hasRendererOverlay(): boolean {
   return Array.from(document.querySelectorAll(
-    ':modal, [aria-modal="true"], .context-menu, .settings-overlay, .folder-picker-overlay, .quick-note-overlay, .command-picker-overlay, .web-perm-overlay, .worktree-scan-popover',
+    ':modal, :popover-open, [aria-modal="true"], .context-menu, .settings-overlay, .folder-picker-overlay, .quick-note-overlay, .command-picker-overlay, .web-perm-overlay, .worktree-scan-popover',
   )).some(overlay => overlay.getClientRects().length > 0);
 }
 

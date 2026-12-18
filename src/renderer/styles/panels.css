@@ -1452,14 +1452,12 @@ button.git-line-number:hover {
   white-space: normal;
 }
 
-.notes-project-name,
 .notes-editor-details,
 .notes-legacy-footer,
 .notes-conflict-actions {
   padding: var(--space-2) var(--space-3);
 }
 
-.notes-project-name,
 .notes-image-filename {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -1474,14 +1472,196 @@ button.git-line-number:hover {
   gap: var(--space-1);
 }
 
-.notes-filters select {
-  max-width: 100%;
+.notes-project-row.panel-row {
+  padding-block: var(--space-3);
+  padding-inline: var(--space-3);
+  line-height: 20px;
+}
+
+.notes-project-entry {
+  anchor-scope: --notes-row;
+}
+
+.notes-project-row {
+  anchor-name: --notes-row;
+}
+
+.notes-row-focus-tooltip {
+  display: none;
+  position: fixed;
+  position-anchor: --notes-row;
+  position-area: bottom;
+  position-try-fallbacks: flip-block;
+  position-visibility: anchors-visible;
+  justify-self: stretch;
+  z-index: var(--z-raised);
+  margin-inline: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: var(--elevation-dialog);
+  font-size: var(--text-sm);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.notes-project-row:focus-visible + .notes-row-focus-tooltip {
+  display: block;
+}
+
+.notes-project-row .panel-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  line-height: inherit;
+}
+
+.notes-project-row .notes-list-title,
+.notes-row-worker,
+.notes-applied-filters button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-project-row .panel-row-meta {
+  display: flex;
+  flex: none;
+  max-width: 35%;
+  font-variant-numeric: tabular-nums;
+}
+
+.notes-row-worker {
   min-width: 0;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.notes-row-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 14px;
+  color: var(--text-muted);
+}
+
+.notes-row-mark[data-status="done"] + .notes-list-title {
+  color: var(--text-muted);
+}
+
+.notes-row-mark:is([data-status="running"], [data-status="review"])::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--agent-info);
+}
+
+.notes-row-mark[data-status="review"]::before {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--agent-success);
+  background: transparent;
+}
+
+.notes-date-group h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.notes-date-group h3::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.notes-filters {
+  anchor-scope: --notes-filter;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  padding-inline: var(--space-3);
+}
+
+.notes-filter-trigger {
+  anchor-name: --notes-filter;
+}
+
+.notes-filters .notes-filter-tab[aria-pressed="true"] {
+  background: transparent;
+  border-radius: 0;
+  border-bottom-color: var(--accent);
+}
+
+.notes-filter-trigger[data-applied="true"],
+.notes-applied-filters .panel-button {
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.notes-filter-popover {
+  inset: auto;
+  position-anchor: --notes-filter;
+  position-area: block-end span-inline-start;
+  justify-self: end;
+  position-try-fallbacks: flip-block, flip-inline;
+  margin: var(--space-1) 0 0;
+  width: min(220px, calc(100vw - 2 * var(--space-3)));
+  max-height: min(360px, 60vh);
+  padding: var(--space-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--text);
   background: var(--bg);
   font-size: var(--text-sm);
+  box-shadow: var(--elevation-dialog);
+}
+
+.notes-filter-options {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+
+.notes-filter-options + .notes-filter-options {
+  border-top: 1px solid var(--border);
+}
+
+.notes-filter-options > span {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-muted);
+}
+
+.notes-filter-options .panel-button {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: start;
+}
+
+.notes-applied-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+}
+
+.notes-applied-filters .panel-button {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.notes-applied-filters svg {
+  flex: none;
 }
 
 .notes-excerpt {

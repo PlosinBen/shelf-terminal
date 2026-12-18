@@ -25,13 +25,13 @@ export function NotesView() {
   const [editingProjectId, setEditingProjectId] = useState<string>();
   const projectId = editingProjectId ?? projects[activeProjectIndex]?.id;
   const project = projects.find(item => item.id === projectId);
-  return <ProjectNotes key={projectId} projectId={projectId} projectName={project?.name} remote={!!project && project.connection.type !== 'local'}
+  return <ProjectNotes key={projectId} projectId={projectId} remote={!!project && project.connection.type !== 'local'}
     onEditingChange={setEditingProjectId} />;
 }
 
 function ProjectNotes({
-  projectId, projectName, remote, onEditingChange,
-}: { projectId?: string; projectName?: string; remote: boolean; onEditingChange: (projectId: string | undefined) => void }) {
+  projectId, remote, onEditingChange,
+}: { projectId?: string; remote: boolean; onEditingChange: (projectId: string | undefined) => void }) {
   const { projects } = useStore();
   const assignmentState = useNoteAssignments(projectId);
   const statusBlocked = assignmentState.pending || !!assignmentState.error;
@@ -228,7 +228,6 @@ function ProjectNotes({
           </div>
         ) : (
           <>
-            <div className="notes-project-name">{projectName}</div>
             {listError && <div className="notes-save-error" role="alert">{listError} <PanelButton onClick={changed}>Retry</PanelButton></div>}
             {legacyError && <div className="notes-save-error" role="alert">{legacyError}</div>}
             {batchError && <div className="notes-save-error" role="alert">{batchError}</div>}

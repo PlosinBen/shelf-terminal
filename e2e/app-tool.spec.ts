@@ -141,7 +141,8 @@ test.describe('app-tool bridge via fake provider', () => {
     await shell.getByRole('button', { name: 'Notes', exact: true }).click();
     const notes = shell.getByRole('complementary', { name: 'Notes' });
     await notes.getByRole('button', { name: 'Done', exact: true }).click();
-    await notes.getByRole('combobox', { name: 'Source' }).selectOption('user');
+    await notes.getByRole('button', { name: 'Filter by source or type' }).click();
+    await notes.getByRole('group', { name: 'Source' }).getByRole('button', { name: 'User note' }).click();
     await expect(notes.getByRole('button', { name: /^Hidden Agent/ })).toHaveCount(0);
     const confirmed = await stubNativeConfirmation(app, true);
     await notes.getByRole('button', { name: 'Move 1 note to Trash' }).click();
@@ -189,7 +190,7 @@ test.describe('app-tool bridge via fake provider', () => {
     await expect(notes.getByRole('alert')).toContainText('Visible User: revision conflict');
     await expect(notes.getByRole('button', { name: /^New Done after confirmation/ })).toBeVisible();
     expect(await shell.evaluate(id => window.shelfApi.notesTrash.list(id), owner)).toMatchObject([{ title: 'Stable User' }]);
-    await notes.getByRole('combobox', { name: 'Source' }).selectOption('');
+    await notes.getByRole('button', { name: 'Clear source filter' }).click();
     await expect(notes.getByRole('button', { name: /^Hidden Agent/ })).toBeVisible();
   });
 

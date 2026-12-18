@@ -668,7 +668,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(pendingWorker.getByRole('button', { name: 'Retry acceptance' })).toBeEnabled();
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     const notesPanel = page.getByRole('complementary', { name: 'Notes' });
-    await expect(notesPanel.getByRole('button', { name: /^First Work/ })).toContainText('Assigned');
+    await expect(notesPanel.getByRole('button', { name: /^First Work/ })).toHaveAccessibleDescription(/^Assigned,/);
     await notesPanel.screenshot({ path: info.outputPath('assigned-list-400.png'), scale: 'css' });
     await notesPanel.getByRole('button', { name: /^First Work/ }).click();
     await notesPanel.screenshot({ path: info.outputPath('acceptance-retry-400.png'), scale: 'css' });

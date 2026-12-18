@@ -64,6 +64,8 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 ## UI 修正的截圖驗收
 
+[Notes E2E](../e2e/notes.spec.ts) 使用虛構 Notes 和指派投影核對日期分組、單行截斷、狀態圖示、完整資訊、鍵盤篩選及返回焦點。Playwright output 保存 Tokyo Night 的 280／340／400px 清單及窄欄篩選選單。靜默更新與已套用篩選使用實際 Notes IPC，[App Tool E2E](../e2e/app-tool.spec.ts) 涵蓋依來源篩選後批次移除 Done Notes。
+
 1. **對齊目標。** 當版面或互動有多種合理做法，且看畫面有助選擇時，parent 製作可直接開啟的 HTML 樣稿，以接近產品的主題、尺寸與代表性資料呈現選項。比較時只改動正在討論的項目。已有明確參考元件、截圖或可重現的顯示錯誤時，可直接指定該畫面與預期結果。
 2. **記錄定案並派工。** Parent 在派工內容記錄樣稿或參考畫面的位置、使用者選定的方案、可重現的畫面狀態，以及驗收時要看的差異。例如「400px 欄寬、開啟分隔線；線條只出現在相鄰提交之間，與標題對齊，列高維持原值」。保留定案樣稿供 worker 與 parent 查閱至驗收完成。
 3. **交付產品截圖。** Worker 從受測 commit 的實際產品擷取畫面，對齊基準的主題、欄寬、代表資料及操作狀態。交付報告附 commit、各圖狀態與 parent 可開啟的路徑。截圖數量以能判斷約定的差異為準；hover、鍵盤焦點還原、返回後的捲動位置等互動另附產品 E2E 結果。

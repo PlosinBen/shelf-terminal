@@ -5,6 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { IPC } from '../src/shared/ipc-channels';
+import { AUTOPILOT_IPC } from '../src/shared/agent-delegation';
 import { stubNativeConfirmation } from './helpers';
 import { expectMarkdownTableStyle, expectSafeMarkdown, expectTableScroll, markdownPreview, markdownTable, wideMarkdownTable } from './fixtures/markdown-preview';
 
@@ -171,34 +172,127 @@ test.describe('Notes panel', () => {
     await editor.fill('Keyboard note');
     await panel.locator('.notes-back').click();
 
-    await panel.getByRole('button', { name: /^All/ }).focus();
+    const row = panel.getByRole('button', { name: 'Keyboard note', exact: true });
+    await expect(row).toBeFocused();
+    await panel.getByRole('button', { name: 'Filter by source or type' }).focus();
     await page.keyboard.press('ArrowDown');
     await expect(panel.getByRole('button', { name: /^Keyboard note/ })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(panel.locator('.notes-preview')).toContainText('Keyboard note');
   });
 
-  test('root Notes shows summaries and wraps at 280 and 400 pixels', async ({}, testInfo) => {
-    const long = 'Long title ' + 'Unbroken'.repeat(12);
-    await page.evaluate(async ({ id, long }) => {
+  test('root Notes groups compact rows and exposes full metadata at narrow widths', async ({}, testInfo) => {
+    const long = 'Review the museum exhibition accessibility and visitor signage before opening';
+    const worker = 'museum-exhibition-review-worker-with-a-long-name';
+    const samples = [
+      { title: long, daysAgo: 0, hour: 14, round: 'running' },
+      { title: 'Opening day staffing', daysAgo: 0, hour: 10 },
+      { title: 'Gallery audio guide translation', daysAgo: 1, hour: 16, round: 'review', category: 'feedback' },
+      { title: 'Check the south entrance display', daysAgo: 1, hour: 11, round: 'unknown' },
+      { title: 'Confirm exhibition lighting', daysAgo: 5, hour: 9, done: true },
+    ];
+    const rows = await page.evaluate(async ({ id, samples }) => Promise.all(samples.map(async sample => {
       const note = await window.shelfApi.notes.create(id);
       await window.shelfApi.notes.update(id, note.id, {
-        expectedRevision: note.revision, title: long, body: 'A readable excerpt for the list.',
+        expectedRevision: note.revision, title: sample.title, body: 'A hidden excerpt for the list.', isDone: !!sample.done,
       });
-    }, { id: PROJECT_ID, long });
+      const updated = new Date();
+      updated.setDate(updated.getDate() - sample.daysAgo);
+      updated.setHours(sample.hour, 16, 0, 0);
+      return { ...sample, id: note.id, updatedAt: updated.toISOString() };
+    })), { id: PROJECT_ID, samples });
+    await selectTheme(page, 'tokyo-night');
+    await app.evaluate(({ ipcMain }, { list, assignments, rows, worker, project }) => {
+      const handlers = Reflect.get(ipcMain, '_invokeHandlers') as Map<string, Parameters<typeof ipcMain.handle>[1]>;
+      const original = handlers.get(list)!;
+      ipcMain.removeHandler(list);
+      ipcMain.handle(list, async (event, id) => {
+        const notes = await original(event, id) as { id: string; updatedAt: string }[];
+        return notes.map(note => {
+          const sample = rows.find(row => row.id === note.id);
+          return sample ? { ...note, updatedAt: sample.updatedAt, category: sample.category ?? 'note' } : note;
+        }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      });
+      ipcMain.removeHandler(assignments);
+      ipcMain.handle(assignments, () => rows.filter(row => row.round).map(row => ({
+        rootId: project, noteId: row.id, taskId: 'task', assignmentId: row.id, delegationId: row.id,
+        parent: { projectId: project, agentViewId: 'parent' },
+        worker: { projectId: 'worker', agentViewId: 'worker', label: row.round === 'running' ? worker : 'gallery-worker' },
+        workId: row.round === 'unknown' ? undefined : row.id,
+        roundActive: row.round === 'running',
+      })));
+    }, { list: IPC.ROOT_NOTES_LIST, assignments: AUTOPILOT_IPC.NOTE_ASSIGNMENTS, rows, worker, project: PROJECT_ID });
     await openNotesPanel(page);
     const panel = page.getByRole('complementary', { name: 'Notes' });
-    await expect(panel.getByText('A readable excerpt for the list.')).toBeVisible();
-    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-list-400.png') });
-    await panel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
-    await expect(panel).toHaveCSS('width', '280px');
-    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-list-280.png') });
+    await panel.getByRole('button', { name: 'All', exact: true }).click();
+    const row = panel.getByRole('button', { name: long, exact: true });
+    await expect(panel.locator('.notes-project-row .notes-list-title')).toHaveText(samples.map(sample => sample.title));
+    await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Today', 'Yesterday', /.+/]);
+    await expect(panel.locator('.notes-row-mark')).toHaveCount(5);
+    for (const mark of ['active', 'running', 'review', 'unknown', 'done']) {
+      await expect(panel.locator(`.notes-row-mark[data-status="${mark}"]`)).toHaveCount(1);
+    }
+    await expect(row).toHaveAccessibleDescription(new RegExp(`in progress, ${worker}, Updated`));
+    await expect(row).toHaveAttribute('title', new RegExp(long));
+    await expect(panel.getByText('A hidden excerpt for the list.')).toHaveCount(0);
+    await expect(panel.getByText('Notes Test', { exact: true })).toHaveCount(0);
+    await expect(row).toHaveCSS('height', '44px');
+    await expect(row).toHaveCSS('border-bottom-width', '0px');
+
+    const resize = panel.getByRole('separator', { name: 'Resize Notes' });
+    const handle = (await resize.boundingBox())!;
+    for (const [width, delta] of [[400, 0], [340, 60], [280, 120]]) {
+      if (delta === 60) {
+        await page.mouse.move(handle.x + handle.width / 2, handle.y + 35);
+        await page.mouse.down();
+        await page.mouse.move(handle.x + handle.width / 2 + delta, handle.y + 35);
+        await page.mouse.up();
+      } else if (delta === 120) await resize.press('Home');
+      await expect(panel).toHaveCSS('width', `${width}px`);
+      await page.mouse.move(1, 1);
+      await panel.screenshot({ scale: 'css', path: testInfo.outputPath(`notes-c2-${width}.png`) });
+    }
+    for (const selector of ['.notes-list-title', '.notes-row-worker']) {
+      expect(await row.locator(selector).evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
+    }
     expect(await panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    const trigger = panel.getByRole('button', { name: 'Filter by source or type' });
     await panel.getByRole('button', { name: 'All', exact: true }).focus();
     await page.keyboard.press('Tab');
-    await expect(panel.getByRole('combobox', { name: 'Source' })).toBeFocused();
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    const filters = panel.getByRole('dialog', { name: 'Note filters' });
+    await expect(filters).toBeVisible();
+    const popoverBounds = (await filters.boundingBox())!;
+    const panelBounds = (await panel.boundingBox())!;
+    expect(popoverBounds.x).toBeGreaterThanOrEqual(panelBounds.x);
+    expect(popoverBounds.x + popoverBounds.width).toBeLessThanOrEqual(panelBounds.x + panelBounds.width);
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-c2-280-filters.png') });
     await page.keyboard.press('Tab');
-    await expect(panel.getByRole('combobox', { name: 'Type' })).toBeFocused();
+    await expect(filters.getByRole('group', { name: 'Source' }).getByRole('button', { name: 'All' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(filters).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(row).toBeFocused();
+    await expect(panel.locator('.notes-row-focus-tooltip').first()).toBeVisible();
+    await expect(panel.locator('.notes-row-focus-tooltip').first()).toContainText(worker);
+    await page.keyboard.press('Enter');
+    await expect(panel.getByRole('heading', { name: long, exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'Back to Notes' }).click();
+    await expect(row).toBeFocused();
+    await trigger.click();
+    await filters.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Feedback' }).click();
+    const clearType = panel.getByRole('button', { name: 'Clear type filter' });
+    await expect(clearType).toHaveText('Feedback');
+    await expect(panel.locator('.notes-project-row .notes-list-title')).toHaveText(['Gallery audio guide translation']);
+    await page.mouse.move(1, 1);
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-c2-280-filtered.png') });
+    await clearType.click();
+    await panel.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(panel.locator('.notes-project-row')).toHaveCount(1);
+    await panel.getByRole('button', { name: 'Active', exact: true }).click();
+    await expect(panel.locator('.notes-project-row')).toHaveCount(4);
   });
 
   test('coexisting panels isolate editor closes and preserve failed drafts', async () => {
@@ -433,22 +527,26 @@ test.describe('Notes panel', () => {
     await expect(panel.getByText('New notes are available.')).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Dismiss', exact: true })).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Active', pressed: true })).toBeVisible();
-    await expect(panel.getByRole('combobox', { name: 'Source' })).toHaveValue('');
-    await expect(panel.getByRole('combobox', { name: 'Type' })).toHaveValue('');
+    await expect(panel.getByRole('button', { name: /^Clear .* filter$/ })).toHaveCount(0);
     await expect(panel).toHaveCSS('width', '400px');
     await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-silent-refresh-400.png') });
 
     const all = panel.getByRole('button', { name: 'All', exact: true });
-    const source = panel.getByRole('combobox', { name: 'Source' });
-    const type = panel.getByRole('combobox', { name: 'Type' });
+    const trigger = panel.getByRole('button', { name: 'Filter by source or type' });
+    const source = panel.getByRole('group', { name: 'Source' }).getByRole('button', { name: 'User note' });
+    const type = panel.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'General' });
     await all.click();
-    await source.selectOption({ label: 'User note' });
-    await type.selectOption({ label: 'General' });
+    await trigger.click();
+    await source.click();
+    await trigger.click();
+    await type.click();
     await page.evaluate(id => window.shelfApi.notes.quickCreate(id, 'Another external note'), PROJECT_ID);
     await expect(panel.getByRole('button', { name: /^Another external note/ })).toBeVisible();
     await expect(all).toHaveAttribute('aria-pressed', 'true');
-    await expect(source.locator('option:checked')).toHaveText('User note');
-    await expect(type.locator('option:checked')).toHaveText('General');
+    await expect(trigger).toHaveAccessibleDescription('2 applied');
+    await expect(panel.getByRole('button', { name: 'Clear source filter' })).toHaveText('User note');
+    await panel.getByRole('button', { name: 'Clear type filter' }).click();
+    await expect(trigger).toHaveAccessibleDescription('1 applied');
   });
 
   test('previewing an untitled note does not modify its title or revision', async () => {

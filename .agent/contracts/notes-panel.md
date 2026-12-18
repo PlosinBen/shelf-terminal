@@ -13,10 +13,16 @@ related:
 
 ## Data and entry points
 
-- The [Notes IPC](ipc-channels.md#notes-shelfapinotes) takes the selected project ID and note ID. The service resolves root ownership and authorizes the request. A list supplies summary data without the full body. The root service supplies a bounded excerpt from the same list request. The renderer shows the stored Agent View name when it can resolve the original View. Its fallback is User or Agent with a separate source project label. The editor loads the selected record separately.
+- The [Notes IPC](ipc-channels.md#notes-shelfapinotes) takes the selected project ID and note ID. The service resolves root ownership and authorizes the request. A list supplies summary data and a bounded excerpt. The editor loads the selected record separately and shows the stored Agent View name when it can resolve the original View. Its fallback is User or Agent with a separate source project label.
 - Root change notifications refresh the Notes list immediately and silently, keeping the current filters. An open editor retains its draft and base revision. Save, Done, Preview, Trash and panel exit share one write slot. Opening and leaving an existing note keeps its title and revision when the draft has no edits. Newly created notes derive a title from their draft. A revision conflict preserves the draft for copying or explicit reload. If the note disappears while saving, the editor allows copying the draft and leaving after explicit discard confirmation. The editor stays bound to its project during workspace navigation.
 - The editor flushes the latest draft and pending image writes before individual Trash and passes the resulting revision. A blank new draft goes to Trash at its saved revision. The Done filter confirms the count and the visible selection before sending the snapshot of IDs and expected revisions. After a partial move, the panel shows failures and refreshes the root list.
 - Trash and import subviews own their own reads and writes. Notes passes `projectId`, `onClose` and `onChanged` to both, plus `mode` for import. The Trash subview owns its Trash heading and Back control within the Notes shell. A detached Project Window exposes Notes in its toolbar. New offers Import local files on every project and Import remote files on remote project connections.
+
+## Project list
+
+The project list keeps the service's newest-first order and groups visible summaries by local update date. It uses Today and Yesterday for the two most recent dates. Active, Done and All stay in the toolbar. The anchored filter popover contains Source and Type, with an applied count and removable filter chips outside the popover.
+
+Each row shows the stored title and local update time, or the Worker label for an assigned Note. The project rows use a 20px content line with `--space-3` block padding. A fixed status column, single-line truncation and soft group dividers keep narrow lists aligned. Hover and keyboard focus reveal the full title, status, Worker and update time. Returning from a Note restores focus to its row when visible.
 
 ## Attachments
 
@@ -25,6 +31,8 @@ The editor loads images through the note-scoped reader and displays their Blob U
 ## Work Note assignments
 
 The Notes list and editor read the active assignment projection by project. An Assigned work Note stays in Active and shows the Worker label. The editor keeps its ordinary content and image save path. Assigned rows exclude ordinary Done and Trash actions, including Done batch selection. Explicit acceptance waits for the latest draft and image saves before opening the confirmation. It sends the resulting note revision, assignment ID, delegation ID and the work ID captured for confirmation. A reservation for this Note disables acceptance in Notes and Autopilot until settlement. Editing, attachment handling and reclaim remain available during the round. Main checks the current revision, assignment and authorization and applies the transition. A rejected acceptance leaves the editor and its draft available. An acceptance intent offers Retry acceptance in Notes and Worker details. A Done write with a pending intent stays visible under Active until the release succeeds. The retry completes release at the existing revision.
+
+The list uses a solid blue dot during an active round and an outlined green dot for an assigned Note with a known, ended round pending review. The latter describes round activity only. An assignment with unavailable round information keeps its Worker label and an empty status mark. Unassigned Active rows also leave the mark empty, and unassigned Done rows show a muted check.
 
 The Worktree dialog uses root Notes and the current assignment projection for its development handoff. The selected Work Note and references carry their IDs and revisions. The dialog rechecks the selected revisions and availability before starting checkout. A late handoff failure keeps the existing worktree and surfaces the failure in the dialog without retrying creation.
 ## Assignment access in Main
