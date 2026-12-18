@@ -382,6 +382,8 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
         ...(noteId ? { workId, workNoteRevision } : {}),
       });
       send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: `worker submitted ${JSON.stringify({ progress, result })}` });
+      const hold = phase.match(/^hold-after-report:(.+)$/)?.[1];
+      if (hold) while (!existsSync(hold)) await sleep(50, signal);
       return;
     }
 

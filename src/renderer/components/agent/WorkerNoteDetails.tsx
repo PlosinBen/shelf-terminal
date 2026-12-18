@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RootMarkdownNoteSummary } from '@shared/markdown-note';
 import { PanelActionBar, PanelButton, StatusBadge } from '../PanelContent';
-import { acceptanceLabel, assignedLabel, confirmNoteAction } from '../note-assignments';
-import { NOTE_ASSIGNMENT, type NoteAssignment, type NoteAssignmentAction, type WorkNoteRound } from '@shared/note-assignment';
+import { acceptanceIssue, acceptanceLabel, assignedLabel, confirmNoteAction } from '../note-assignments';
+import { NOTE_ASSIGNMENT, type NoteAssignmentView, type NoteAssignmentAction, type WorkNoteRound } from '@shared/note-assignment';
 
-export function WorkerNoteDetails({ projectId, assignments, rounds, running, refresh }: {
+export function WorkerNoteDetails({ projectId, assignments, rounds, refresh }: {
   projectId: string;
-  assignments: NoteAssignment[];
+  assignments: NoteAssignmentView[];
   rounds: WorkNoteRound[];
-  running: boolean;
   refresh: () => void;
 }) {
   const [notes, setNotes] = useState<RootMarkdownNoteSummary[]>([]);
@@ -34,7 +33,7 @@ export function WorkerNoteDetails({ projectId, assignments, rounds, running, ref
   }, [projectId]);
 
   const titleFor = (id: string) => notes.find(note => note.id === id)?.title || id;
-  async function change(assignment: NoteAssignment, action: NoteAssignmentAction['action']) {
+  async function change(assignment: NoteAssignmentView, action: NoteAssignmentAction['action']) {
     if (changeInFlight.current) return;
     changeInFlight.current = true;
     setPending(true);
@@ -62,17 +61,19 @@ export function WorkerNoteDetails({ projectId, assignments, rounds, running, ref
     assignment,
     latest: rounds.find(round => round.assignmentId === assignment.assignmentId),
     note: notes.find(note => note.id === assignment.noteId),
+    issue: acceptanceIssue(assignment),
   }));
   return <>
     <h4 ref={heading} tabIndex={-1} className="autopilot-note-heading">Work Notes</h4>
     {error && <div role="alert">{error}</div>}
-    {currentRounds.map(({ assignment, latest, note }) => <div className="autopilot-note-detail" key={assignment.assignmentId}>
+    {currentRounds.map(({ assignment, latest, note, issue }) => <div className="autopilot-note-detail" key={assignment.assignmentId}>
       <strong>{titleFor(assignment.noteId)}</strong>
       <StatusBadge className="notes-assigned-badge">{assignedLabel(assignment)}</StatusBadge>
       {!!latest?.referenceNotes?.length && <div>References · {latest.referenceNotes.map(note => titleFor(note.id)).join(' · ')}</div>}
       {assignment.acceptingRevision !== undefined && <small>Acceptance is pending.</small>}
+      {issue && <small id={'work-note-issue-' + assignment.assignmentId} role="status">{issue}</small>}
       <PanelActionBar>
-        <PanelButton disabled={pending || !note || (running && assignment.acceptingRevision === undefined)}
+        <PanelButton disabled={pending || !note || !!issue} aria-describedby={issue ? 'work-note-issue-' + assignment.assignmentId : undefined}
           onClick={() => change(assignment, NOTE_ASSIGNMENT.ACTION.ACCEPT)}>{acceptanceLabel(assignment)}</PanelButton>
         <PanelButton variant="danger" disabled={pending || !note || note.isDone}
           onClick={() => change(assignment, NOTE_ASSIGNMENT.ACTION.RECLAIM)}>Reclaim assignment</PanelButton>

@@ -590,8 +590,11 @@ test.describe('user-initiated worktree create', () => {
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Select Work Note' }).click();
     await expect(dialog.getByRole('radio', { name: /Implement Notes UI/ })).toBeDisabled();
-    await expect(dialog.getByText('Already assigned to another worker')).toBeVisible();
-    await dialog.screenshot({ path: info.outputPath('assigned-note-unavailable.png'), scale: 'css' });
+    const unavailable = dialog.getByText('Already assigned to another worker');
+    const unavailableRow = unavailable.locator('xpath=ancestor::label');
+    await unavailableRow.scrollIntoViewIfNeeded();
+    await expect(unavailableRow).toBeInViewport({ ratio: 1 });
+    await dialog.screenshot({ path: info.outputPath('assigned-note-unavailable.png'), scale: 'css', animations: 'disabled' });
     const [original] = await page.evaluate(id => window.shelfApi.autopilot.noteAssignments(id), PROJECT_ID);
     const reclaim = { ...notes.work, assignmentId: original.assignmentId, delegationId: original.delegationId,
       action: NOTE_ASSIGNMENT.ACTION.RECLAIM };

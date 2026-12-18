@@ -642,3 +642,5 @@ The recents store unit tests cover atomic file round-trips, independent project 
 ### 工作 Note 整合驗證
 
 `npm run test:e2e -- e2e/worktree-manual-create.spec.ts e2e/agent-delegation.spec.ts e2e/notes.spec.ts e2e/notes-trash.spec.ts` 驗證實際 Electron renderer、Main IPC 與 app-tool。使用隔離 Git 工作樹、Notes root 與 fake provider。Worktree spec 驗證舊檔的明確選擇、搬移與還原，以及新版選擇、未選舊檔仍可派工、指派互斥、收回再派與過期指派拒絕。Autopilot spec 覆蓋追加、退回續派、過期提交、同 Worker 多份工作及參考、重新啟動、指派驗收和離線收回。驗收復原 E2E 以測試資料重建 Done 已寫入且解除仍未完成的持久狀態，再走實際 IPC 重試。Main unit 則各自在寫入意圖、Markdown 與解除的失敗點注入錯誤。受測版本的 UI 截圖由 Playwright 保存。
+
+The Work Note round acceptance regression in `e2e/agent-delegation.spec.ts` holds the fake provider after report submission. It checks real IPC and app-tool rejection during that round, compares both acceptance controls at 280px, and waits for automatic re-enablement. A second Note on the same Worker can run independently. The test holds a native confirmation across a newer round of the same Note, then checks that the old work ID is rejected after the newer round settles.

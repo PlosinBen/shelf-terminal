@@ -15,6 +15,23 @@ import { NOTE_ASSIGNMENT, type WorkNoteSelection } from '../src/shared/note-assi
 import { AutopilotTasks } from '../src/main/agent/autopilot-tasks';
 import { NOTES_OP } from '../src/shared/markdown-note';
 
+async function holdNativeConfirmation(app: ElectronApplication) {
+  return app.evaluateHandle(({ dialog }) => {
+    const show = dialog.showMessageBox;
+    const state = { pending: false, accept: () => {} };
+    dialog.showMessageBox = async (windowOrOptions, options?: Electron.MessageBoxOptions) => {
+      if (options?.type !== 'question') return options
+        ? show(windowOrOptions as Electron.BrowserWindow, options)
+        : show(windowOrOptions as Electron.MessageBoxOptions);
+      dialog.showMessageBox = show;
+      state.pending = true;
+      await new Promise<void>(resolve => { state.accept = resolve; });
+      return { response: 0, checkboxChecked: false };
+    };
+    return state;
+  });
+}
+
 // Real main, IPC and queue; only the model is fake. Legacy result-slot and
 // late-receipt compatibility remain covered by delegation.test.ts.
 test.describe('unified Autopilot takeover', () => {
@@ -465,6 +482,101 @@ test.describe('unified Autopilot takeover', () => {
     await expect(panel.getByText('Worker verification')).toBeVisible();
     await panel.screenshot({ path: info.outputPath('notes-handoff-after-restart.png') });
   });
+  test('protects acceptance by Note and work round', async ({}, info) => {
+    const { first, second } = await page.evaluate(async () => {
+      const create = async (title: string) => {
+        const note = (await window.shelfApi.notes.quickCreate('base', '# ' + title))!;
+        return { id: note.id, revision: note.revision };
+      };
+      return { first: await create('Running Work'), second: await create('Other Work') };
+    });
+    const gate = path.join(root, 'finish-acceptance-round');
+    const entry = await selectAndStart('hold-after-report:' + gate, { workNote: first });
+    const parent = await activeProject();
+    const reports = panel().locator('.autopilot-report-count');
+    await expect(reports).toHaveText('1 report');
+    const read = () => page.evaluate(() => window.shelfApi.autopilot.noteAssignments('base'));
+    const firstState = async () => (await read()).find(item => item.noteId === first.id)!;
+    const acceptance = (state: Awaited<ReturnType<typeof firstState>>) => ({
+      ...first, expectedWorkId: state.workId, assignmentId: state.assignmentId, delegationId: state.delegationId,
+      action: NOTE_ASSIGNMENT.ACTION.ACCEPT,
+    });
+    const initial = acceptance(await firstState());
+    const ipcAccept = (action: typeof initial) => page.evaluate(value => window.shelfApi.autopilot.changeNoteAssignment('base', value), action);
+    const startRound = (workNote: typeof first, hold: string) => sendAgentPrompt(parent,
+      `apptool:${DELEGATION.OP.SEND}:${JSON.stringify({ delegationId: entry.id, content: 'delegation_auto:hold-after-report:' + hold, workNote })}`);
+
+    try {
+      await expect(ipcAccept(initial)).rejects.toThrow(NOTE_ASSIGNMENT.ERROR.ROUND_ACTIVE);
+      await sendAgentPrompt(parent, `apptool:${NOTE_ASSIGNMENT.OP.CHANGE}:${JSON.stringify(initial)}`);
+      await expect(parent.locator('.agent-msg-reply:visible').last()).toContainText(NOTE_ASSIGNMENT.ERROR.ROUND_ACTIVE);
+      expect(await page.evaluate(id => window.shelfApi.notes.getRoot('base', id), first.id)).toMatchObject({ isDone: false, revision: 1 });
+      const row = panel().locator('.autopilot-worker');
+      await row.locator('.autopilot-worker-toggle').click();
+      await expect(row.getByRole('button', { name: 'Accept & mark done' })).toBeDisabled();
+      await expect(row.getByRole('button', { name: 'Reclaim assignment' })).toBeEnabled();
+      await row.screenshot({ path: info.outputPath('worker-running.png'), scale: 'css', animations: 'disabled' });
+
+      await page.getByRole('button', { name: 'Notes', exact: true }).click();
+      const notes = page.getByRole('complementary', { name: 'Notes' });
+      await notes.getByRole('button', { name: /^Running Work/ }).click();
+      await notes.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+      await expect(notes.getByRole('button', { name: 'Accept & mark done' })).toBeDisabled();
+      await expect(notes.getByText(NOTE_ASSIGNMENT.ERROR.ROUND_ACTIVE, { exact: true })).toBeVisible();
+      await notes.screenshot({ path: info.outputPath('assigned-running-280.png'), scale: 'css', animations: 'disabled' });
+      fs.writeFileSync(gate, '');
+      await expect(notes.getByRole('button', { name: 'Accept & mark done' })).toBeEnabled();
+      await notes.screenshot({ path: info.outputPath('assigned-ready-280.png'), scale: 'css', animations: 'disabled' });
+      await expect(row.getByRole('button', { name: 'Accept & mark done' })).toBeEnabled();
+      await row.screenshot({ path: info.outputPath('worker-ready.png'), scale: 'css', animations: 'disabled' });
+
+      const otherGate = path.join(root, 'finish-other-round');
+      await startRound(second, otherGate);
+      try {
+        await expect(reports).toHaveText('2 reports');
+        const details = row.locator('.autopilot-note-detail');
+        await expect(details.filter({ hasText: 'Running Work' }).getByRole('button', { name: 'Accept & mark done' })).toBeEnabled();
+        await expect(details.filter({ hasText: 'Other Work' }).getByRole('button', { name: 'Accept & mark done' })).toBeDisabled();
+        await expect(notes.getByRole('button', { name: 'Accept & mark done' })).toBeEnabled();
+        await row.screenshot({ path: info.outputPath('worker-independent-round.png'), scale: 'css', animations: 'disabled' });
+        const other = (await read()).find(item => item.noteId === second.id)!;
+        await expect(page.evaluate(({ note, assignment }) => window.shelfApi.autopilot.changeNoteAssignment('base', {
+          ...note, assignmentId: assignment.assignmentId, delegationId: assignment.delegationId, action: 'reclaim',
+        }), { note: second, assignment: other })).resolves.toEqual({ ok: true });
+      } finally { fs.writeFileSync(otherGate, ''); }
+      await expect(row.locator('.autopilot-worker-status')).toHaveText(/Idle/);
+
+      const confirmation = await holdNativeConfirmation(app);
+      try {
+        await notes.getByRole('button', { name: 'Accept & mark done' }).click();
+        await expect.poll(() => confirmation.evaluate(state => state.pending)).toBe(true);
+        const newGate = path.join(root, 'finish-new-round');
+        try {
+          await startRound(first, newGate);
+          await expect(reports).toHaveText('3 reports');
+        } finally { fs.writeFileSync(newGate, ''); }
+        await expect.poll(async () => (await firstState()).roundActive).toBe(false);
+      } finally {
+        await confirmation.evaluate(state => state.accept());
+        await confirmation.dispose();
+      }
+      await expect(notes.getByRole('alert')).toContainText(NOTE_ASSIGNMENT.ERROR.ROUND_CHANGED);
+      const latest = await firstState();
+      expect(latest.assignmentId).toBe(initial.assignmentId);
+      expect(latest.workId).not.toBe(initial.expectedWorkId);
+    } finally { fs.writeFileSync(gate, ''); }
+
+    await spike();
+    const worker = await activeProject();
+    await worker.getByTestId('delegation-panel').getByRole('button', { name: 'Intervene', exact: true }).click();
+    await sendAgentPrompt(worker, 'text:Unrelated worker chat|delay:10000');
+    await expect(worker.locator('.agent-msg-reply:visible').last()).toContainText('Unrelated worker chat');
+    await expect.poll(() => page.evaluate(id => window.shelfApi.delegation.current().then(
+      entries => entries.find(entry => entry.id === id)?.spike.running), entry.id)).toBe(true);
+    await expect(ipcAccept(acceptance(await firstState()))).resolves.toEqual({ ok: true });
+    expect(await page.evaluate(id => window.shelfApi.notes.getRoot('base', id), first.id)).toMatchObject({ isDone: true, revision: 2 });
+  });
+
   test('persists structured Work Note rounds and lets the desktop accept or reclaim while the worker is offline', async ({}, info) => {
     test.setTimeout(150_000);
     const notes = await page.evaluate(async () => {
@@ -531,7 +643,7 @@ test.describe('unified Autopilot takeover', () => {
     const beforeAccept = fs.readFileSync(tasksPath);
     const [assigned] = await assignments();
     await expect(page.evaluate(({ note, assignment }) => window.shelfApi.autopilot.changeNoteAssignment('base', {
-      id: note.id, revision: 2, assignmentId: assignment.assignmentId, delegationId: assignment.delegationId, action: 'accept',
+      id: note.id, revision: 2, expectedWorkId: assignment.workId, assignmentId: assignment.assignmentId, delegationId: assignment.delegationId, action: 'accept',
     }), { note: notes.first, assignment: assigned })).resolves.toEqual({ ok: true });
     expect(await page.evaluate(id => window.shelfApi.notes.getRoot('base', id), notes.first.id)).toMatchObject({ isDone: true, revision: 3 });
     await closeTestApp(app);
@@ -580,20 +692,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(offline.getByText('Second Work', { exact: true })).toBeVisible();
     await expect(offline.getByText('First Work', { exact: true })).toHaveCount(0);
     await offline.screenshot({ path: info.outputPath('offline-reclaim.png'), scale: 'css' });
-    const staleConfirm = await app.evaluateHandle(({ dialog }) => {
-      const show = dialog.showMessageBox;
-      const state = { pending: false, accept: () => {} };
-      dialog.showMessageBox = async (windowOrOptions, options?: Electron.MessageBoxOptions) => {
-        if (options?.type !== 'question') return options
-          ? show(windowOrOptions as Electron.BrowserWindow, options)
-          : show(windowOrOptions as Electron.MessageBoxOptions);
-        dialog.showMessageBox = show;
-        state.pending = true;
-        await new Promise<void>(resolve => { state.accept = resolve; });
-        return { response: 0, checkboxChecked: false };
-      };
-      return state;
-    });
+    const staleConfirm = await holdNativeConfirmation(app);
     await offline.getByRole('button', { name: 'Reclaim assignment' }).click();
     await expect.poll(() => staleConfirm.evaluate(state => state.pending)).toBe(true);
     try {

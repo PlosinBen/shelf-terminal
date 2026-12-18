@@ -163,7 +163,7 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
   { name: D.TOOL.SEND, description: 'Send the next text task within your existing delegation. Autopilot returns busy while the child has outstanding work. Nothing is queued on busy. Review reports or check status before deciding the next step. Intervention rejects sends. Never automatically retry uncertain delivery.', operation: D.OP.SEND,
     inputSchema: { delegationId: z.string(), content: z.string(), ...workNoteFields } },
   { name: NOTE_ASSIGNMENT.TOOL.CHANGE, operation: NOTE_ASSIGNMENT.OP.CHANGE, inputSchema: noteAssignmentActionSchema.shape,
-    description: 'As the assigning parent, reclaim a Work Note or accept it as Done. Supply its current revision and delegation ID.' },
+    description: 'As the assigning parent, reclaim a Work Note or accept it as Done. Supply its current revision, assignment ID and delegation ID. To start acceptance, supply expectedWorkId from the current assignment and wait for that round to finish.' },
   { name: D.TOOL.STATUS, description: 'Read intervention, availability, delivery and pending-result status. Autopilot also returns child execution state and activeWorkId while an assignment is outstanding, including the first assignment. Omit delegationId to list your delegations.', operation: D.OP.STATUS,
     inputSchema: { delegationId: z.string().optional() } },
   { name: D.TOOL.PROGRESS, description: 'As the delegated worker, update the latest short progress text for this delegation. UI only: does not notify the main conversation or mark a result complete.', operation: D.OP.PROGRESS,

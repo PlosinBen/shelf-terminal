@@ -108,6 +108,15 @@ export class AutopilotTasks {
     return this.noteRounds.find(round => round.delegationId === delegationId && round.workId === workId);
   }
   hasNoteRound(delegationId: string) { return this.noteRounds.some(round => round.delegationId === delegationId); }
+  latestNoteRound(assignment: NoteAssignment) {
+    const matches = (round: WorkNoteRound) => round.assignmentId === assignment.assignmentId
+      && round.delegationId === assignment.delegationId && round.rootId === assignment.rootId
+      && round.workNote.id === assignment.noteId;
+    for (let index = this.noteRounds.length - 1; index >= 0; index--) {
+      const round = this.noteRounds[index];
+      if (matches(round)) return round;
+    }
+  }
   currentNoteRounds(rootId: string) {
     const latest = new Map(this.noteRounds.map(round => [round.assignmentId, round]));
     return this.noteAssignments(rootId).flatMap(assignment => {

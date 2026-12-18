@@ -737,7 +737,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_send_delegation",
   },
   {
-    "description": "As the assigning parent, reclaim a Work Note or accept it as Done. Supply its current revision and delegation ID.",
+    "description": "As the assigning parent, reclaim a Work Note or accept it as Done. Supply its current revision, assignment ID and delegation ID. To start acceptance, supply expectedWorkId from the current assignment and wait for that round to finish.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -753,6 +753,10 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "delegationId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "expectedWorkId": {
           "minLength": 1,
           "type": "string",
         },
@@ -1985,7 +1989,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_send_delegation",
   },
   {
-    "description": "As the assigning parent, reclaim a Work Note or accept it as Done. Supply its current revision and delegation ID.",
+    "description": "As the assigning parent, reclaim a Work Note or accept it as Done. Supply its current revision, assignment ID and delegation ID. To start acceptance, supply expectedWorkId from the current assignment and wait for that round to finish.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -2004,6 +2008,10 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "delegationId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "expectedWorkId": {
           "minLength": 1,
           "type": "string",
         },

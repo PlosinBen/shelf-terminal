@@ -29,7 +29,7 @@ import { staleNoteSubmission, type NoteSubmission } from '../records/note-assign
 import { getRootNotes } from '../records/root-notes';
 import { createProjectRootResolver } from '../records/project-root';
 import { requireNotesProjectFrame } from '../ipc/notes-frame';
-import { NOTE_ASSIGNMENT, noteAssignmentActionSchema, workNoteSelectionSchema, type NoteAssignmentAction, type WorkNoteSelection } from '@shared/note-assignment';
+import { NOTE_ASSIGNMENT, noteAssignmentActionSchema, workNoteSelectionSchema, type NoteAssignment, type NoteAssignmentAction, type NoteAssignmentView, type WorkNoteSelection } from '@shared/note-assignment';
 
 interface Dependencies {
   views(): DelegationView[];
@@ -98,6 +98,20 @@ export function createAutopilot(deps: Dependencies) {
     if (!round) return;
     await getRootNotes().assignmentChange(round.rootId, () => tasks().rollbackUndeliveredNote(delegationId, workId));
   }
+  function noteAssignmentView(assignment: NoteAssignment): NoteAssignmentView {
+    const active = deps.service.activeNoteWork(assignment.delegationId, assignment.noteId);
+    const activeRound = active && tasks().noteRound(assignment.delegationId, active);
+    return {
+      ...assignment,
+      workId: tasks().latestNoteRound(assignment)?.workId,
+      // Before persistence, a reserved send already names the Note under this delegation.
+      roundActive: !!active && (!activeRound || activeRound.assignmentId === assignment.assignmentId),
+    };
+  }
+  function workNoteActivityChanged(parent: AgentViewRef) {
+    if (!repo().get(parent.projectId)) return;
+    getRootNotes().notifyChanged(resolveRoot(parent.projectId));
+  }
   async function changeNoteAssignment(projectId: string, action: NoteAssignmentAction, caller?: AgentViewRef, active = () => true) {
     const input = noteAssignmentActionSchema.parse(action);
     const notes = getRootNotes();
@@ -107,6 +121,11 @@ export function createAutopilot(deps: Dependencies) {
         || (caller && !sameAgentView(caller, current.parent))) throw new Error('Work Note assignment or caller changed');
       if (resolveRoot(projectId) !== rootId) throw new Error('Work Note root changed');
       if (closing.has(current.worker.projectId)) throw new Error('Worktree is closing');
+      if (input.action === NOTE_ASSIGNMENT.ACTION.ACCEPT && current.acceptingRevision === undefined) {
+        const state = noteAssignmentView(current);
+        if (state.roundActive) throw new Error(NOTE_ASSIGNMENT.ERROR.ROUND_ACTIVE);
+        if (!state.workId || input.expectedWorkId !== state.workId) throw new Error(NOTE_ASSIGNMENT.ERROR.ROUND_CHANGED);
+      }
       return current;
     };
     if (input.action === NOTE_ASSIGNMENT.ACTION.ACCEPT) {
@@ -312,7 +331,7 @@ export function createAutopilot(deps: Dependencies) {
     const project = repo().get(caller.projectId);
     const allowed = project ? projectAgentProviderEntries(project, import.meta.env.DEV).map(([provider]) => provider) : [];
     const enabled = !!project && !project.parentProjectId && project.autopilotCreateWorktrees === true;
-    const noteAssignments = tasks().noteAssignments(caller.projectId).filter(assignment => sameAgentView(assignment.parent, caller));
+    const noteAssignments = tasks().noteAssignments(caller.projectId).filter(assignment => sameAgentView(assignment.parent, caller)).map(noteAssignmentView);
     return {
       grants: tasks().permissions(caller),
       projectAutoCreate: enabled,
@@ -616,7 +635,7 @@ export function createAutopilot(deps: Dependencies) {
     ipcMain.handle(A.IPC.NOTE_ASSIGNMENTS, (event, projectId: unknown) =>
       getRootNotes().assignmentView(requireNotesProjectFrame(event, projectId), rootId => {
         requireNotesProjectFrame(event, projectId);
-        return tasks().noteAssignments(rootId);
+        return tasks().noteAssignments(rootId).map(noteAssignmentView);
       }));
     ipcMain.handle(A.IPC.NOTE_ROUNDS, (event, projectId: unknown) =>
       getRootNotes().assignmentView(requireNotesProjectFrame(event, projectId), rootId => {
@@ -664,7 +683,7 @@ export function createAutopilot(deps: Dependencies) {
       if (!sameAgentView(w, worker)) throw new Error('Worker assignment has changed');
     },
     closing: (ref: AgentViewRef) => closing.has(ref.projectId),
-    recordWork, checkWorkNote, rollbackUndeliveredNote, changeNoteAssignment,
+    recordWork, checkWorkNote, rollbackUndeliveredNote, changeNoteAssignment, workNoteActivityChanged,
     noteAssignment: (rootId: string, noteId: string) => tasks().noteAssignment(rootId, noteId),
     assignmentQueries: {
       current: (rootId: string, id: string) => tasks().noteAssignment(rootId, id),

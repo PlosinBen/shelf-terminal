@@ -276,13 +276,16 @@ describe('Autopilot worktree handoff', () => {
       finish = settled!;
       return { state: D.DELIVERY.UNKNOWN };
     });
-    const first = service.send(main, 'a', 'Check A');
+    const first = service.send(main, 'a', 'Check A', { workNote: { id: 'note-a', revision: 1 } });
+    expect(service.activeNoteWork('a', 'note-a')).toBeDefined();
+    expect(service.activeNoteWork('a', 'unrelated-note')).toBeUndefined();
     await expect(service.send(main, 'a', 'Duplicate A')).rejects.toThrow('busy');
     const { workId } = await first;
     expect(service.status(main, 'a')[0].activeWorkId).toBe(workId);
     await service.send(main, 'b', 'Independent B');
     service.pauseReports(main.tabId);
     service.submit(spike, 'a', 'Question', workId);
+    expect(service.activeNoteWork('a', 'note-a')).toBe(workId);
     await expect(service.send(main, 'a', 'Still busy')).rejects.toThrow('busy');
     await expect(service.cancelWork(other, 'a', workId!)).rejects.toThrow(D.ERROR.FORBIDDEN);
     service.intervene('a', true);
@@ -296,6 +299,7 @@ describe('Autopilot worktree handoff', () => {
     deliver.mockResolvedValueOnce({ state: D.DELIVERY.RECEIVED });
     const next = await service.send(main, 'a', 'Continue without consuming the report');
     expect(next.workId).not.toBe(workId);
+    expect(service.activeNoteWork('a', 'note-a')).toBeUndefined();
     await expect(service.cancelWork(main, 'a', workId!)).resolves.toEqual({ status: 'not_running' });
     expect(interrupt).toHaveBeenCalledTimes(1);
     expect(deliver.mock.calls.map(call => call[0])).toEqual([spike, other, spike]);

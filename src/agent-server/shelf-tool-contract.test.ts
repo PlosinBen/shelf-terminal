@@ -44,7 +44,7 @@ const cases = [
   { name: 'shelf_start_delegation', op: 'agent_delegation.start', args: { projectId: 'p', agentViewId: 'view', content: 'verify A' } },
   { name: 'shelf_cancel_delegation_work', op: 'agent_delegation.cancel_work', args: { delegationId: 'delegation', workId: 'work' } },
   { name: 'shelf_send_delegation', op: 'agent_delegation.send', args: { delegationId: 'delegation', content: 'verify B', workNote: { id: '0123abcd', revision: 2 }, referenceNotes: [{ id: '4567abcd', revision: 1 }] } },
-  { name: 'shelf_change_note_assignment', op: 'autopilot.change_note_assignment', args: { id: '0123abcd', revision: 3, delegationId: 'delegation', assignmentId: 'assignment', action: 'accept' } },
+  { name: 'shelf_change_note_assignment', op: 'autopilot.change_note_assignment', args: { id: '0123abcd', revision: 3, delegationId: 'delegation', assignmentId: 'assignment', action: 'accept', expectedWorkId: 'work' } },
   { name: 'shelf_delegation_status', op: 'agent_delegation.status', args: { delegationId: 'delegation' } },
   { name: 'shelf_report_progress', op: 'agent_delegation.progress', args: { delegationId: 'delegation', content: 'checking A' } },
   { name: 'shelf_submit_result', op: 'agent_delegation.result', args: { delegationId: 'delegation', content: 'A holds', workId: 'work', workNoteRevision: 2 } },

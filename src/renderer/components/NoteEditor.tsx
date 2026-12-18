@@ -1,5 +1,5 @@
-import { acceptanceLabel, confirmNoteAction } from './note-assignments';
-import { NOTE_ASSIGNMENT, type NoteAssignment } from '@shared/note-assignment';
+import { acceptanceIssue, acceptanceLabel, confirmNoteAction } from './note-assignments';
+import { NOTE_ASSIGNMENT, type NoteAssignmentView } from '@shared/note-assignment';
 import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useId, forwardRef, useImperativeHandle } from 'react';
 import { useStore, closeRightSidebar, setChatStage, setActiveTab, getProjectById, getProjectIndexById } from '../store';
@@ -26,7 +26,7 @@ interface NoteEditorProps {
   isNew?: boolean;
   author?: string;
   sourceProject?: string;
-  assignment?: NoteAssignment;
+  assignment?: NoteAssignmentView;
   statusBlocked?: boolean;
   onAssignmentChanged?: () => void;
   /** Called when the editor wants to navigate back to the list
@@ -38,6 +38,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   projectId, noteId, onAfterSave, onRemoved, onRequestBack, isNew, author, sourceProject, assignment, statusBlocked, onAssignmentChanged,
 }, ref) {
   const data = window.shelfApi.notes;
+  const acceptIssue = assignment && acceptanceIssue(assignment);
+  const acceptIssueId = useId();
   const acceptancePending = assignment?.acceptingRevision !== undefined;
   const { projects } = useStore();
   const project = projects.find(project => project.id === projectId);
@@ -301,7 +303,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   };
 
   const handleAccept = async () => {
-    if (!assignment || statusBlocked || closingRef.current || blockedRef.current) return;
+    if (!assignment || acceptIssue || statusBlocked || closingRef.current || blockedRef.current) return;
     closingRef.current = true;
     setClosing(true);
     const matchesSavedRevision = async () => {
@@ -458,7 +460,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
             event.currentTarget.value = '';
           }} />
         </>}
-        {assignment ? <PanelButton disabled={!!blocked || statusBlocked}
+        {assignment ? <PanelButton disabled={!!blocked || statusBlocked || !!acceptIssue} aria-describedby={acceptIssue ? acceptIssueId : undefined}
           onClick={handleAccept}>{acceptanceLabel(assignment)}</PanelButton>
           : <PanelButton disabled={!!blocked || statusBlocked} onClick={() => handleToggleDone(!isDone)}>
             {isDone ? 'Mark active' : 'Mark done'}
@@ -475,6 +477,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           Move to Trash
         </PanelButton>
       </PanelActionBar>
+      {acceptIssue && <p id={acceptIssueId} className="notes-assignment-hint" role="status">{acceptIssue}</p>}
       {assignment && <p className="notes-assignment-hint">{acceptancePending
         ? 'Acceptance is pending. Retry to finish releasing the assignment.'
         : 'Move to Trash becomes available after the assignment ends.'}</p>}

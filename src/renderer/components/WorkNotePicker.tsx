@@ -5,12 +5,12 @@ import type { RootMarkdownNoteSummary } from '@shared/markdown-note';
 import { PanelActionBar, PanelButton } from './PanelContent';
 import { NoteDetails } from './NotesList';
 import { assignedLabel } from './note-assignments';
-import type { NoteAssignment, WorkNoteSelection } from '@shared/note-assignment';
+import type { NoteAssignmentView, WorkNoteSelection } from '@shared/note-assignment';
 
 export function WorkNotePicker({ projectId, notes, assignments, selection, onChange, onAdded, onSavingChange, disabled }: {
   projectId: string;
   notes: RootMarkdownNoteSummary[];
-  assignments: NoteAssignment[];
+  assignments: NoteAssignmentView[];
   selection: WorkNoteSelection;
   onChange: (selection: WorkNoteSelection) => void;
   onAdded: (note: RootMarkdownNoteSummary) => void;

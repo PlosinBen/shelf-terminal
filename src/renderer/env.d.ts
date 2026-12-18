@@ -267,7 +267,7 @@ interface ShelfApi {
     onClose: (callback: (requestId: string) => void) => () => void;
   };
   autopilot: {
-    noteAssignments(projectId: string): Promise<import('@shared/note-assignment').NoteAssignment[]>;
+    noteAssignments(projectId: string): Promise<import('@shared/note-assignment').NoteAssignmentView[]>;
     noteRounds(projectId: string): Promise<import('@shared/note-assignment').WorkNoteRound[]>;
     changeNoteAssignment(projectId: string, action: import('@shared/note-assignment').NoteAssignmentAction): Promise<{ ok: true }>;
     current(): Promise<import('../shared/autopilot').AutopilotSnapshot>;

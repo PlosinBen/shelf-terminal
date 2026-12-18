@@ -22,12 +22,15 @@ export const noteAssignmentSchema = z.object({
 });
 export type NoteAssignment = z.infer<typeof noteAssignmentSchema>;
 
+export type NoteAssignmentView = NoteAssignment & { workId?: string; roundActive: boolean };
+
 export const workNoteRoundSchema = noteAssignmentSchema.omit({ noteId: true, acceptingRevision: true }).extend({
   workId: z.string().min(1), workNote: noteRevisionSchema, referenceNotes: z.array(noteRevisionSchema),
 });
 export type WorkNoteRound = z.infer<typeof workNoteRoundSchema>;
 
 export const NOTE_ASSIGNMENT = {
+  ERROR: { ROUND_ACTIVE: 'Work Note round is still running.', ROUND_CHANGED: 'Work Note round changed. Review the latest work before accepting.' },
   STATUS: { ASSIGNED: 'assigned' },
   ACTION: { RECLAIM: 'reclaim', ACCEPT: 'accept' },
   OP: { CHANGE: 'autopilot.change_note_assignment' },
@@ -37,5 +40,6 @@ export const noteAssignmentActionSchema = noteRevisionSchema.extend({
   delegationId: z.string().min(1),
   assignmentId: noteAssignmentSchema.shape.assignmentId,
   action: z.enum(NOTE_ASSIGNMENT.ACTION),
+  expectedWorkId: z.string().min(1).optional(),
 });
 export type NoteAssignmentAction = z.infer<typeof noteAssignmentActionSchema>;

@@ -120,6 +120,7 @@ export function createRootNotesService(
     },
     withRoot,
     assignmentChange,
+    notifyChanged,
     assignmentView<T>(projectId: string, read: (rootId: string) => T) {
       return withProject(projectId, async rootId => read(rootId));
     },

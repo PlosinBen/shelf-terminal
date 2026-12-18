@@ -416,6 +416,7 @@ const delegations = createDelegationService({
   requireActiveTask: (caller, worker) => autopilot.requireActiveTask(caller, worker),
   closing: ref => autopilot.closing(ref),
   recordWork: (ref, id, work, notes, check) => autopilot.recordWork(ref, id, work, notes, check),
+  workNoteActivityChanged: parent => autopilot.workNoteActivityChanged(parent),
   checkWorkNote: (id, work) => autopilot.checkWorkNote(id, work),
   rollbackUndeliveredNote: (id, work) => autopilot.rollbackUndeliveredNote(id, work),
   catalog: () => autopilot.catalog(), connect: ref => autopilot.connect(ref), occupied: ref => autopilot.occupied(ref),

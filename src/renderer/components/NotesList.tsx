@@ -1,5 +1,5 @@
 import { assignedLabel } from './note-assignments';
-import type { NoteAssignment } from '@shared/note-assignment';
+import type { NoteAssignmentView } from '@shared/note-assignment';
 import { useLayoutEffect, useRef } from 'react';
 import { PanelActionBar, PanelButton, PanelEmptyState, PanelFilterBar, PanelList, PanelListRow, StatusBadge } from './PanelContent';
 import { RECORD_ORIGIN } from '@shared/agent-message-board';
@@ -17,7 +17,7 @@ export interface NotesRow {
   revision?: number;
   isDone?: boolean;
   excerpt?: string;
-  assignment?: NoteAssignment;
+  assignment?: NoteAssignmentView;
 }
 
 const sources = {
