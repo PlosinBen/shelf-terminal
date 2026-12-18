@@ -5,8 +5,13 @@ import type { Connection } from '@shared/types';
 // Capture the handlers registered via ipcMain.handle so we can invoke them.
 const handlers = new Map<string, (...a: any[]) => any>();
 vi.mock('../projects/repository-provider', () => ({
-  getProjectsRepository: () => ({ getAll: () => [], get: () => ({ id: 'p', cwd: '/repo', connection, allowedAgentProviders }) }),
+  getProjectsRepository: () => ({ getAll: () => [], get: (id: string) => id === 'child' ? child : ({ id: 'p', cwd: '/repo', connection, allowedAgentProviders }) }),
 }));
+vi.mock('../worktree/reconcile', () => ({ inspectWorktreeTarget: () => ({
+  source: { identity: { checkoutPath: '/repo-feature' } },
+  probe: { git: (cwd: string, ...args: string[]) => args[0] === 'rev-parse' ? '' :
+    createConnector(connection).exec(cwd, args.map(arg => "'" + arg + "'").join(' ')) },
+}) }));
 vi.mock('./main-frame', () => ({ canAccessProjectFrame: () => true }));
 vi.mock('electron', () => ({
   ipcMain: { handle: (ch: string, fn: (...a: any[]) => any) => handlers.set(ch, fn) },
@@ -31,10 +36,9 @@ const { IPC } = await import('@shared/ipc-channels');
 let allowedAgentProviders: readonly import('@shared/agent-providers').AgentProvider[] | undefined;
 const connection = { type: 'local' } as unknown as Connection;
 
+const child = { id: 'child', cwd: '/repo-feature', connection, parentProjectId: 'p' };
 beforeEach(() => {
   delete process.env.SHELF_TEST_MODE;
-  delete process.env.SHELF_TEST_GIT_MIGRATE_NOTE_ERROR;
-  delete process.env.SHELF_TEST_GIT_WORKTREE_REMOVE_ERROR;
   allowedAgentProviders = undefined;
   handlers.clear();
   execCalls.length = 0;
@@ -160,126 +164,19 @@ describe('GIT_WORKTREE_ADD startup selection', () => {
 
 describe('GIT_WORKTREE_REMOVE', () => {
   it('removes the worktree without --force so git can refuse dirty leftovers', async () => {
-    const res = await handlers.get(IPC.GIT_WORKTREE_REMOVE)!({}, {
-      connection,
-      cwd: '/repo',
-      worktreePath: '/repo-feature',
-    });
+    const res = await handlers.get(IPC.GIT_WORKTREE_REMOVE)!({}, 'child');
 
     expect(res).toEqual({ ok: true });
     expect(execCalls).toEqual([
-      { cwd: '/repo', cmd: 'git worktree remove "/repo-feature"' },
+      { cwd: '/repo', cmd: "'worktree' 'remove' '--' '/repo-feature'" },
     ]);
   });
 
-  it('can inject a test-mode failure for create rollback E2E coverage', async () => {
-    process.env.SHELF_TEST_MODE = '1';
-    process.env.SHELF_TEST_GIT_WORKTREE_REMOVE_ERROR = 'forced remove failure';
-
-    const res = await handlers.get(IPC.GIT_WORKTREE_REMOVE)!({}, {
-      connection,
-      cwd: '/repo',
-      worktreePath: '/repo-feature',
-    });
-
-    expect(res).toEqual({ ok: false, error: 'forced remove failure' });
-    expect(execCalls).toHaveLength(0);
-  });
-});
-
-describe('GIT_MIGRATE_NOTE', () => {
-  it('passes multiple note paths to the batch migrator', async () => {
-    execImpl = async (_cwd, cmd) => {
-      if (cmd.startsWith('test -f')) return { stdout: '__SHELF_NOTE_OK__\n', stderr: '' };
-      return { stdout: '', stderr: '' };
-    };
-
-    const res = await handlers.get(IPC.GIT_MIGRATE_NOTE)!({}, {
-      connection,
-      baseCwd: '/repo',
-      worktreeCwd: '/repo-feature',
-      notePaths: ['.agent/features/a.md', '.agent/features/b.md'],
-    });
-
-    expect(res).toEqual({ ok: true, migrated: true });
-    expect(execCalls.some((c) => c.cmd.includes('/repo/.agent/features/a.md'))).toBe(true);
-    expect(execCalls.some((c) => c.cmd.includes('/repo/.agent/features/b.md'))).toBe(true);
-  });
-
-  it('can inject a test-mode migration failure for create recovery E2E coverage', async () => {
-    process.env.SHELF_TEST_MODE = '1';
-    process.env.SHELF_TEST_GIT_MIGRATE_NOTE_ERROR = 'forced migrate failure';
-
-    const res = await handlers.get(IPC.GIT_MIGRATE_NOTE)!({}, {
-      connection,
-      baseCwd: '/repo',
-      worktreeCwd: '/repo-feature',
-      notePaths: ['.agent/features/a.md'],
-    });
-
-    expect(res).toEqual({ ok: false, error: 'forced migrate failure' });
-    expect(execCalls).toHaveLength(0);
-  });
-});
-
-describe('GIT_RESTORE_NOTES', () => {
-  it('returns migrated=false when the worktree has no feature notes', async () => {
-    execImpl = async (_cwd, cmd) => {
-      if (cmd.includes('for f in "$dir"/*.md')) return { stdout: '', stderr: '' };
-      return { stdout: '', stderr: '' };
-    };
-
-    const res = await handlers.get(IPC.GIT_RESTORE_NOTES)!({}, {
-      connection,
-      baseCwd: '/repo',
-      worktreeCwd: '/repo-feature',
-      featureNoteDir: '.agent/features',
-    });
-
-    expect(res).toEqual({ ok: true, migrated: false });
-  });
-
-  it('fails loud when restore would overwrite a base note', async () => {
-    execImpl = async (_cwd, cmd) => {
-      if (cmd.includes('for f in "$dir"/*.md')) {
-        return { stdout: '===SHELF_NOTE:.agent/features/x.md===\n---\ntitle: X\n---\n', stderr: '' };
-      }
-      if (cmd.startsWith('test ! -e')) return { stdout: '__SHELF_NOTE_MISSING__\n', stderr: '' };
-      return { stdout: '', stderr: '' };
-    };
-
-    const res = await handlers.get(IPC.GIT_RESTORE_NOTES)!({}, {
-      connection,
-      baseCwd: '/repo',
-      worktreeCwd: '/repo-feature',
-      featureNoteDir: '.agent/features',
-    });
-
-    expect(res.ok).toBe(false);
-    expect(res.error).toContain('already exists');
-  });
-});
-
-describe('GIT_LIST_FEATURE_NOTES', () => {
-  it('returns an explicit successful empty result for a missing directory', async () => {
-    const res = await handlers.get(IPC.GIT_LIST_FEATURE_NOTES)!({}, {
-      connection,
-      cwd: '/repo',
-      featureNoteDir: 'notes/features',
-    });
-
-    expect(res).toEqual({ ok: true, notes: [] });
-    expect(execCalls[0]?.cmd).toContain("rel_dir='notes/features'");
-  });
-
-  it('preserves connector failures as explicit listing errors', async () => {
-    execImpl = async () => { throw new Error('remote permission denied'); };
-    const res = await handlers.get(IPC.GIT_LIST_FEATURE_NOTES)!({}, {
-      connection,
-      cwd: '/repo',
-      featureNoteDir: 'notes/features',
-    });
-
-    expect(res).toEqual({ ok: false, error: 'remote permission denied' });
+  it('returns a real Git refusal without forcing removal', async () => {
+    execImpl = async () => { throw new Error('contains untracked files'); };
+    const result = await handlers.get(IPC.GIT_WORKTREE_REMOVE)!({}, 'child');
+    expect(result).toEqual({ ok: false, error: 'contains untracked files' });
+    expect(execCalls).toHaveLength(1);
+    expect(execCalls[0].cmd).not.toContain('--force');
   });
 });

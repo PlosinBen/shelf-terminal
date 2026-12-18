@@ -147,8 +147,7 @@ title: shelf-terminal — Intent → File Index
 | Worktree preference preview | `../shared/worktree-agent-prefs.ts`, `agent/remote.ts`, provider `queryPreferenceOptions` | Model/effort options and bounded provider preparation |
 | Direct merge / UI merge coordination | `worktree/merge-service.ts`, `../shared/worktree-merge.ts` | Trusted project merge, lifecycle guard, shared repo lock, target validation and typed MCP receipt |
 | Finish merge-back | `worktree/merge-back.ts` | ff-only target advancement, feature/base dirty guards, non-ff rebase guidance |
-| Feature note migration utilities | `worktree/note-migration.ts` | create-time base→child batch note move and explicit child→base restore utility |
-| Feature note listing | `worktree/feature-notes.ts` | 依 project-configured directory 列 direct markdown notes、驗證 repo boundary 並解析 picker frontmatter |
+| Legacy checkout protection | `worktree/legacy-checkout-files.ts` | 依既有 child 保存的目錄核對 checkout 身分、遞迴檔案與 Git index |
 | Branch merged check | `worktree/branch-merged.ts` | Computes merged/ahead state for Abandon branch-delete warning |
 | Per-repo finish lock | `worktree/repo-lock.ts` | In-process lock around the atomic “check target → fast-forward” merge-back step |
 
@@ -317,9 +316,7 @@ title: shelf-terminal — Intent → File Index
 | Agent Profiles | `components/settings/AgentSettingsTab.tsx`、`src/shared/agent-profiles.ts` | 共用 Worker 與 Consultant 的設定、名稱驗證、遷移及角色解析 |
 | Settings 表單驗證 | `components/settings/validation.ts`、`components/settings/SettingsNumberField.tsx` | 跨分頁欄位驗證與數值輸入 |
 | Settings 草稿合併 | `src/shared/settings-draft.ts` | 將草稿欄位變更套到最新設定，Agent Profiles 依穩定 ID 合併 |
-| Worktree 建立 | `components/WorktreeDialog.tsx` + `../shared/worktree-child-config.ts` | 顯示 target 與 configured note 狀態、接收 branch/note/agent prefill；共用 startup options、provider/非空驗證，依獨立 Agent/Terminal 選擇建立 fresh sub-project |
-| Worktree proposal prefill helper | `worktree-prefill.ts` | 純函式正規化 New Worktree proposal 帶入的多 note path prefill |
-| Feature-note config edit rule | `feature-note-config-edit.ts` | main config canonicalization 與 child snapshot read-only save rule |
+| Worktree 建立 | `components/WorktreeDialog.tsx` + `../shared/worktree-child-config.ts` | 顯示 target 與 root Notes、接收 branch/note/agent prefill；共用 startup options、provider/非空驗證，依獨立 Agent/Terminal 選擇建立 fresh sub-project |
 | Worktree 關閉 gate | `components/WorktreeCloseGate.tsx` | Finish/Abandon gate：note preflight、Only merge、Abandon note discard confirmation、teardown 與 completion event |
 | Project-level notice banner | `components/ProjectNoticeBanner.tsx` + `project-notice.ts` | Project success and warning notices with latest-wins, dismiss, and pauseable expiry |
 | Search Everywhere overlay | `components/SearchEverywhere.tsx`、`search-everywhere/` | Provider 註冊、模糊比對、查詢取消、作用中視窗摘要發布與跳轉 |
@@ -339,7 +336,7 @@ title: shelf-terminal — Intent → File Index
 | Overlay 關閉手勢與 Escape 優先序 | `utils/renderer-overlay.ts` | 判斷可見的全域選單、預覽和對話框，處理 backdrop 與對話框鍵盤事件 |
 | 工作區 Tab 焦點規則 | `utils/workspace-tab.ts` | 攔住瀏覽器循序巡覽，提供表單欄位循環 |
 | Tooltip 快捷鍵 helper | `utils/format-keybinding.ts` | 純函式 `formatCombo` / `tooltipWithShortcut` |
-| Project 編輯面板 | `components/ProjectEditPanel.tsx` + `tab-default-template.ts` | 改名、init script、feature-note directory、typed startup tabs、Terminal-only quick commands、runtime tab → default template、Clear uploaded files |
+| Project 編輯面板 | `components/ProjectEditPanel.tsx` + `tab-default-template.ts` | 改名、init script、typed startup tabs、Terminal-only quick commands、runtime tab → default template、Clear uploaded files |
 | Agent UI 訊息持久化 | `storage/agent-history.ts`、`storage/agent-history-migration.ts` | SQLite IPC、hydration 與一次性 IndexedDB 遷移 |
 | 未引用 Agent View 回收 | `agent-view-cleanup.ts` | Default／runtime 引用保護、等待 teardown 與 history-before-metadata 清理 |
 | Canonical Agent message type | `src/shared/types.ts` (`AgentMessage`) | 9-variant 渲染原語 discriminated union（inline + fold_* 卡片類） |
@@ -370,7 +367,6 @@ title: shelf-terminal — Intent → File Index
 | Project mutation contracts and draft comparison | `project-mutations.ts` | Named mutation tags、editable fields、result 與 changed-field structural comparison |
 | Agent preference report comparison | `agent-pref-report.ts` | Shelf capability report 與 saved prefs 的純比較，保留 native confirmed-patch 邊界 |
 | Project effective target identity | `project-target.ts` | Connection identity + lexical cwd normalization 的純比較 helper |
-| Feature-note directory validator | `feature-note-dir.ts` | optional repo-relative POSIX directory 的 canonicalization 與 lexical safety validation |
 | IPC channel 常數 | `ipc-channels.ts` | 所有 IPC channel name 常數 |
 | Process memory contracts | `process-memory.ts` | wire type、role、timing、source/summary shape 與 connection scope identity |
 | Cross-platform process memory adapter | `process-memory-sampler.ts` | host snapshot normalization與 dispatcher/exec process-tree classification |

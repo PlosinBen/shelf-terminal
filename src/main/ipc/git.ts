@@ -1,19 +1,17 @@
 import { requireProjectAgentProvider } from '@shared/agent-providers';
 import { canAccessProjectFrame } from './main-frame';
 import { ipcMain } from 'electron';
-import { sameProjectTarget } from '@shared/project-target';
+import { inspectRegisteredCheckout, legacyCheckoutFiles, registeredCheckout, requireLegacyCheckoutFilesHandled } from '../worktree/legacy-checkout-files';
 import { getProjectsRepository } from '../projects/repository-provider';
 import { addGitWorktree } from '../worktree/add';
 import { IPC } from '@shared/ipc-channels';
 import { createConnector } from '../connector';
-import { migrateFeatureNotes, restoreFeatureNotes } from '../worktree/note-migration';
-import { listFeatureNotes } from '../worktree/feature-notes';
 import { checkBranchMerged } from '../worktree/branch-merged';
 import { mergeBackWithLock } from '../worktree/merge-service';
 import { shellSingleQuote } from '../connector/file-utils';
 import type {
-  Connection, GitBranchInfo, MigrateNoteResult, WorktreeRemoveResult,
-  DeleteBranchResult, FinishMergeBackResult, FeatureNoteListResult, BranchMergedInfo,
+  Connection, GitBranchInfo, WorktreeRemoveResult,
+  DeleteBranchResult, FinishMergeBackResult, BranchMergedInfo,
 } from '@shared/types';
 
 export function registerGitHandlers(): void {
@@ -91,78 +89,35 @@ export function registerGitHandlers(): void {
     return addGitWorktree({ ...payload, cwd: project.cwd, connection: project.connection }, check);
   });
 
+  ipcMain.handle(IPC.WORKTREE_LEGACY_CHECKOUT_FILES, (event, projectId: string) => {
+    const { project, parent } = registeredCheckout(projectId);
+    if (!canAccessProjectFrame(event, parent.id) && !canAccessProjectFrame(event, project.id)) {
+      throw new Error('Worktree inspection requires its Shelf project window');
+    }
+    return legacyCheckoutFiles(project);
+  });
+
   ipcMain.handle(
     IPC.GIT_WORKTREE_REMOVE,
-    async (_event, payload: { connection: Connection; cwd: string; worktreePath: string }): Promise<WorktreeRemoveResult> => {
+    async (event, projectId: string, discardedPaths?: string[]): Promise<WorktreeRemoveResult> => {
       try {
-        if (process.env.SHELF_TEST_MODE === '1' && process.env.SHELF_TEST_GIT_WORKTREE_REMOVE_ERROR) {
-          return { ok: false, error: process.env.SHELF_TEST_GIT_WORKTREE_REMOVE_ERROR };
+        const { project, parent } = registeredCheckout(projectId);
+        const authorized = () => canAccessProjectFrame(event, parent.id) || canAccessProjectFrame(event, project.id);
+        if (!authorized()) throw new Error('Worktree deletion requires its Shelf project window');
+        if (project.longTermWorktree) throw new Error('Turn off Long-term worktree before removing this checkout.');
+        const initial = await inspectRegisteredCheckout(projectId);
+        await requireLegacyCheckoutFilesHandled(project, discardedPaths);
+        const latest = await inspectRegisteredCheckout(projectId);
+        if (!authorized() || latest.project.longTermWorktree
+          || latest.project.featureNoteDir !== project.featureNoteDir || latest.project.parentProjectId !== parent.id
+          || JSON.stringify(latest.source) !== JSON.stringify(initial.source)) {
+          throw new Error('Worktree settings or checkout changed before deletion');
         }
-        const connector = createConnector(payload.connection);
-        const target = { connection: payload.connection, cwd: payload.worktreePath };
-        if (getProjectsRepository().getAll().some(project => project.longTermWorktree && sameProjectTarget(project, target))) {
-          return { ok: false, error: 'Turn off Long-term worktree before removing this checkout.' };
-        }
-        await connector.exec(payload.cwd, `git worktree remove ${JSON.stringify(payload.worktreePath)}`);
+        await latest.probe.git(latest.parent.cwd, 'worktree', 'remove', '--', latest.source.identity.checkoutPath);
         return { ok: true };
       } catch (err: any) {
         return { ok: false, error: err?.message ?? String(err) };
       }
-    },
-  );
-
-  ipcMain.handle(
-    IPC.GIT_MIGRATE_NOTE,
-    async (
-      _event,
-      payload: { connection: Connection; baseCwd: string; worktreeCwd: string; notePaths: string[] },
-    ): Promise<MigrateNoteResult> => {
-      try {
-        if (process.env.SHELF_TEST_MODE === '1' && process.env.SHELF_TEST_GIT_MIGRATE_NOTE_ERROR) {
-          return { ok: false, error: process.env.SHELF_TEST_GIT_MIGRATE_NOTE_ERROR };
-        }
-        const connector = createConnector(payload.connection);
-        const res = await migrateFeatureNotes(connector, payload.baseCwd, payload.worktreeCwd, payload.notePaths);
-        return { ok: true, migrated: res.migrated };
-      } catch (err: any) {
-        // Fail-loud: given-but-missing / copy-failed surface to the caller, which
-        // rolls back the just-created worktree rather than booting a broken one.
-        return { ok: false, error: err?.message ?? String(err) };
-      }
-    },
-  );
-
-  ipcMain.handle(
-    IPC.GIT_RESTORE_NOTES,
-    async (
-      _event,
-      payload: { connection: Connection; baseCwd: string; worktreeCwd: string; featureNoteDir: string },
-    ): Promise<MigrateNoteResult> => {
-      try {
-        const connector = createConnector(payload.connection);
-        const res = await restoreFeatureNotes(
-          connector,
-          payload.baseCwd,
-          payload.worktreeCwd,
-          payload.featureNoteDir,
-        );
-        return { ok: true, migrated: res.migrated };
-      } catch (err: any) {
-        // Fail-loud: close must not remove the worktree if any carried transient
-        // note cannot be restored to the base checkout first.
-        return { ok: false, error: err?.message ?? String(err) };
-      }
-    },
-  );
-
-  ipcMain.handle(
-    IPC.GIT_LIST_FEATURE_NOTES,
-    async (
-      _event,
-      payload: { connection: Connection; cwd: string; featureNoteDir: string },
-    ): Promise<FeatureNoteListResult> => {
-      const connector = createConnector(payload.connection);
-      return listFeatureNotes(connector, payload.cwd, payload.featureNoteDir);
     },
   );
 

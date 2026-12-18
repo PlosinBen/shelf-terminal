@@ -14,8 +14,7 @@ import { setDelegationError, useDelegations } from '../delegationStore';
 import { debugLog } from '../debugLog';
 import { buildWorktreeChildConfig } from '../worktree-child-config';
 import { normalizeWorktreeStartup, resolveWorktreeAgentSource, WORKTREE_AGENT_SOURCE_REQUIRED, WORKTREE_STARTUP_REQUIRED, type WorktreeCreatePrefill } from '@shared/worktree-child-config';
-import { normalizeWorktreePrefillNotePaths } from '../worktree-prefill';
-import type { AgentProvider, FeatureNoteInfo } from '@shared/types';
+import type { AgentProvider } from '@shared/types';
 import type { Project } from '@shared/projects';
 import { ANTIGRAVITY_PROVIDER, projectAgentProviderEntries } from '@shared/agent-providers';
 import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefKey, type WorktreePrefsDraft, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
@@ -38,9 +37,6 @@ function validateWorkNoteSelection(selection: WorkNoteSelection, notes: RootMark
   return null;
 }
 
-function featureNoteFilename(path: string): string {
-  return path.split('/').pop() ?? path;
-}
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -72,8 +68,6 @@ function buildCreateFailurePrompt(input: {
   branch: string;
   baseCwd: string;
   worktreePath?: string;
-  migrationError?: string;
-  rollbackError?: string;
   setupError?: string;
   createError?: string;
 }) {
@@ -85,8 +79,6 @@ function buildCreateFailurePrompt(input: {
     `Attempted worktree path: ${input.worktreePath ?? '(not returned)'}`,
   ];
   if (input.createError) lines.push('', `Create error:\n${input.createError}`);
-  if (input.migrationError) lines.push('', `Migration error:\n${input.migrationError}`);
-  if (input.rollbackError) lines.push('', `Rollback error:\n${input.rollbackError}`);
   if (input.setupError) lines.push('', `Setup error:\n${input.setupError}`);
   return lines.join('\n');
 }
@@ -95,7 +87,7 @@ export function WorktreeDialog() {
   const { projects, settings } = useStore();
   const defaultMessage = settings.worktreeStartupText ?? WORKTREE_STARTUP_MESSAGE;
   const [startupText, setStartupText] = useState(defaultMessage);
-  const [sendStartup, setSendStartup] = useState(true);
+  const [sendStartup, setSendStartup] = useState(false);
   const [taskGoal, setTaskGoal] = useState('');
   const [grants, setGrants] = useState(() => developmentGrants());
   const newNoteInFlight = useRef(false);
@@ -108,12 +100,7 @@ export function WorktreeDialog() {
   const [failurePrompt, setFailurePrompt] = useState<string | null>(null);
   // In-progress feature notes in the base repo, offered as the handoff seed. The
   // checked notes are migrated into the worktree before its agent boots.
-  const [notes, setNotes] = useState<FeatureNoteInfo[]>([]);
-  const [featureNoteDir, setFeatureNoteDir] = useState<string | null>(null);
-  const [noteListError, setNoteListError] = useState<string | null>(null);
-  const [selectedNotes, setSelectedNotes] = useState<Set<string>>(() => new Set());
   const [workNotes, setWorkNotes] = useState<WorkNoteSelection>({});
-  const [legacyHandoff, setLegacyHandoff] = useState(false);
   const [rootNotes, setRootNotes] = useState<RootMarkdownNoteSummary[]>([]);
   const [addingWorkNote, setAddingWorkNote] = useState(false);
   const [rootNotesError, setRootNotesError] = useState('');
@@ -132,16 +119,16 @@ export function WorktreeDialog() {
   const [prefsLookup, setPrefsLookup] = useState<{ scope: string; key: string; options: WorktreePrefsOptions }>();
   const project = projectId === null ? undefined : projects.find((p) => p.id === projectId);
   const providerUnavailable = !!startupAgentProvider && !projectAgentProviderEntries(project, import.meta.env.DEV).some(([id]) => id === startupAgentProvider);
-  const requestedWorkNotes = !legacyHandoff && Boolean(workNotes.workNote || workNotes.referenceNotes?.length);
-  const modernHandoff = (assignmentState.enabled || requestedWorkNotes) && !legacyHandoff;
-  const useHandoff = !!parentViewId && !!startupAgentProvider && autopilot && (modernHandoff || selectedNotes.size > 0);
-  const useWorkNote = useHandoff && modernHandoff;
-  const workNoteIssue = useWorkNote && validateWorkNoteSelection(workNotes, rootNotes, assignmentState.assignments);
-  const unavailableNotes = useWorkNote && (!assignmentState.enabled || assignmentState.pending || assignmentState.error || rootNotesError);
+  const requestedWorkNotes = Boolean(workNotes.workNote || workNotes.referenceNotes?.length);
+  const workNoteHandoffAvailable = assignmentState.enabled || requestedWorkNotes;
+  const useHandoff = !!parentViewId && !!startupAgentProvider && autopilot && workNoteHandoffAvailable;
+  const workNoteIssue = useHandoff && validateWorkNoteSelection(workNotes, rootNotes, assignmentState.assignments);
+  const unavailableNotes = useHandoff && (!assignmentState.enabled || assignmentState.pending || assignmentState.error || rootNotesError);
   const workNoteTargetMissing = autopilot && requestedWorkNotes && (!parentViewId || !startupAgentProvider);
   const owner = useDelegations().parents.find(p => p.parent.projectId === projectId && p.parent.agentViewId === parentViewId);
-  const startupApplies = !!startupAgentProvider && (selectedNotes.size > 0 || useWorkNote);
-  const invalidMessage = startupApplies && ((sendStartup && !startupText.trim()) || (useWorkNote && !sendStartup));
+  const startupApplies = !!startupAgentProvider;
+  const sendInstruction = useHandoff || sendStartup;
+  const invalidMessage = startupApplies && sendInstruction && !startupText.trim();
   const invalidGrants = useHandoff && !owner && !!autopilotTargetIssue(grants, lookup);
   const sources = Object.entries(project?.agentViews ?? {}).filter(([, view]) => view.provider === startupAgentProvider);
   const sourcePrefs = useHandoff && startupAgentProvider ? selectAgentProfile(settings.agentProfiles, 'worker', startupAgentProvider) : sourceAgentSessionId ? project?.agentViews[sourceAgentSessionId]?.prefs : undefined;
@@ -181,11 +168,9 @@ export function WorktreeDialog() {
     const off = on(Events.CREATE_WORKTREE, (targetProjectId: string, prefill?: WorktreeCreatePrefill) => {
       if (createInFlight.current || newNoteInFlight.current) return;
       const requestGeneration = ++requestGenerationRef.current;
-      const prefilledNotePaths = normalizeWorktreePrefillNotePaths(prefill?.notePaths);
       setProjectId(targetProjectId);
       const selection = { workNote: prefill?.workNote, referenceNotes: prefill?.referenceNotes };
       setWorkNotes(selection);
-      setLegacyHandoff(!selection.workNote && !selection.referenceNotes?.length && prefilledNotePaths.length > 0);
       setRootNotes([]);
       setAddingWorkNote(false);
       setRootNotesError('');
@@ -193,7 +178,7 @@ export function WorktreeDialog() {
       focusWorkNote.current = false;
       setAutopilot(!!(prefill?.sourceAgentSessionId || selection.workNote || selection.referenceNotes?.length));
       setStartupText(defaultMessage);
-      setSendStartup(selection.workNote || selection.referenceNotes?.length ? true : settings.worktreeStartupEnabled ?? true);
+      setSendStartup(settings.worktreeStartupEnabled ?? false);
       setTaskGoal('');
       setGrants(developmentGrants());
       setOpen(true);
@@ -201,50 +186,19 @@ export function WorktreeDialog() {
       setError(null);
       setFailurePrompt(null);
       setCreateRequiresRecovery(false);
-      setNotes([]);
-      setFeatureNoteDir(null);
-      setNoteListError(null);
-      setSelectedNotes(new Set());
       setLookup({ status: 'loading' });
       setStartupAgentProvider(prefill?.agent ?? '');
       setStartupTerminal(true);
       setPrefsDraft({});
       setPrefsLookup(undefined);
 
-      // Fetch the base repo's in-progress notes for the picker. Pre-select when
-      // there's exactly one (the common case: one feature under discussion);
-      // otherwise default to none so the user chooses deliberately.
       const proj = projects.find((p) => p.id === targetProjectId);
       const activeTab = proj?.tabs[proj.activeTabIndex];
       const preferred = prefill?.sourceAgentSessionId ?? (activeTab?.type === 'agent' ? activeTab.sessionId : undefined);
       setParentViewId(preferred);
       setPreferredSourceSessionId(preferred);
       setSourceAgentSessionId(proj && prefill?.agent ? resolveWorktreeAgentSource(proj, prefill.agent, preferred) : undefined);
-      if (proj) {
-        const configuredDir = proj.featureNoteDir;
-        setFeatureNoteDir(configuredDir ?? null);
-        void loadBranches(proj, requestGeneration);
-        if (configuredDir) {
-          window.shelfApi.git
-            .listFeatureNotes(proj.connection, proj.cwd, configuredDir)
-            .then((result) => {
-              if (requestGenerationRef.current !== requestGeneration) return;
-              if (!result.ok) {
-                setNoteListError(result.error);
-                return;
-              }
-              setNotes(result.notes);
-              const availablePaths = new Set(result.notes.map((note) => note.path));
-              const selectedPrefills = prefilledNotePaths.filter((path) => availablePaths.has(path));
-              if (selectedPrefills.length > 0) {
-                setSelectedNotes(new Set(selectedPrefills));
-              }
-            })
-            .catch((err) => {
-              if (requestGenerationRef.current === requestGeneration) setNoteListError(errorText(err));
-            });
-        }
-      }
+      if (proj) void loadBranches(proj, requestGeneration);
     });
     return () => { off(); };
   }, [projects, defaultMessage, settings.worktreeStartupEnabled, loadBranches]);
@@ -325,7 +279,7 @@ export function WorktreeDialog() {
     let worktreePath: string | undefined;
     let created = false;
     try {
-      if (useWorkNote) {
+      if (useHandoff) {
         try {
           const [latest, assignments] = await Promise.all([
             window.shelfApi.notes.listRoot(proj.id), window.shelfApi.autopilot.noteAssignments(proj.id),
@@ -379,53 +333,7 @@ export function WorktreeDialog() {
       return;
     }
 
-    // 2. Migrate the picked note BEFORE the sub-project (and its agent) exists, so
-    //    the fresh agent boots with it in place. Fail-loud + roll back the just-
-    //    created worktree rather than booting a broken one.
-    const selectedNotePaths = Array.from(selectedNotes);
-    if (selectedNotePaths.length > 0) {
-      failedStep = 'migrateNote';
-      const mig = await window.shelfApi.git.migrateNote(connection, cwd, result.path, selectedNotePaths);
-      if (!mig.ok) {
-        const migrationError = mig.error ?? 'Failed to migrate feature notes';
-        logCreateFailure({
-          projectId: proj.id,
-          branch,
-          baseCwd: cwd,
-          worktreePath: result.path,
-          failedStep: 'migrateNote',
-          error: migrationError,
-        });
-        const rollback = await window.shelfApi.git.worktreeRemove(connection, cwd, result.path)
-          .catch(error => ({ ok: false, error: errorText(error) }));
-        checkoutMayExist = !rollback.ok;
-        const rollbackError = rollback.ok ? undefined : (rollback.error ?? 'Failed to remove worktree after note migration failure');
-        if (rollbackError) {
-          logCreateFailure({
-            projectId: proj.id,
-            branch,
-            baseCwd: cwd,
-            worktreePath: result.path,
-            failedStep: 'rollbackWorktreeRemove',
-            error: rollbackError,
-          });
-        }
-        const fullError = rollbackError
-          ? `Failed to migrate feature notes:\n\n${migrationError}\n\nRollback also failed:\n\n${rollbackError}`
-          : `Failed to migrate feature notes:\n\n${migrationError}`;
-        setError(fullError);
-        setFailurePrompt(buildCreateFailurePrompt({
-          branch,
-          baseCwd: cwd,
-          worktreePath: result.path,
-          migrationError,
-          rollbackError,
-        }));
-        return;
-      }
-    }
-
-    // 3. Persist the child project before auto-connect.
+    // Persist the child project before auto-connect.
     try {
       const childInput = buildWorktreeChildConfig(proj, {
         cwd: result.path,
@@ -448,16 +356,16 @@ export function WorktreeDialog() {
           await window.shelfApi.delegation.handoff({
             parent: { projectId: proj.id, agentViewId: parentViewId },
             childProjectId: childProject.id,
-            notePaths: selectedNotePaths, startupText: sendStartup ? startupText : null,
+            startupText,
             grants: owner ? undefined : grants, goal: taskGoal.trim() || branch,
-            ...(useWorkNote ? workNotes : {}),
+            ...workNotes,
           });
         } catch (cause) {
-          // The worktree and migrated notes already exist. Keep it usable as
+          // The worktree already exists. Keep it usable as
           // an independent project and surface the failed handoff to the parent.
           const message = `Created ${branch}, but Autopilot could not start: ${errorText(cause)}`;
           setDelegationError(message);
-          if (useWorkNote) {
+          if (useHandoff) {
             setError(message);
             emit(Events.AUTO_CONNECT_PROJECT, childProject.id);
             focusWorkNote.current = true;
@@ -466,7 +374,7 @@ export function WorktreeDialog() {
         }
       }
       if (!useHandoff && startupApplies && sendStartup) {
-        try { await window.shelfApi.autopilot.startup(childProject.id, startupText, selectedNotePaths); }
+        try { await window.shelfApi.autopilot.startup(childProject.id, startupText); }
         catch (cause) { setDelegationError('Could not register startup message: ' + errorText(cause)); }
       }
       emit(Events.AUTO_CONNECT_PROJECT, childProject.id);
@@ -511,16 +419,9 @@ export function WorktreeDialog() {
       setCreating(false);
     }
 
-  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, createRequiresRecovery, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions, cachedOnly, waitingForCachedPrefs, sourceModel, sourceEffort, providerUnavailable, useWorkNote, workNotes, workNoteIssue, unavailableNotes, refreshAssignments, addingWorkNote, workNoteTargetMissing]);
+  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, createRequiresRecovery, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions, cachedOnly, waitingForCachedPrefs, sourceModel, sourceEffort, providerUnavailable, workNotes, workNoteIssue, unavailableNotes, refreshAssignments, addingWorkNote, workNoteTargetMissing]);
 
-  const toggleSelectedNote = useCallback((path: string) => {
-    setSelectedNotes((current) => {
-      const next = new Set(current);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-  }, []);
+
 
   const dismiss = () => {
     if (createInFlight.current || addingWorkNote) return;
@@ -666,16 +567,13 @@ export function WorktreeDialog() {
             <span>Terminal view</span>
           </label>
           {parentViewId && <label className="worktree-startup-terminal-row">
-            <input type="checkbox" checked={useHandoff} disabled={creating || addingWorkNote || !startupAgentProvider || (!modernHandoff && !selectedNotes.size)}
-              onChange={event => {
-                setAutopilot(event.target.checked);
-                if (event.target.checked && modernHandoff) setSendStartup(true);
-              }} />
-            <span>{modernHandoff ? 'Autopilot · Start development work from ' : 'Autopilot · delegate selected notes from '}{project?.tabs.find(tab => tab.sessionId === parentViewId)?.label ?? 'parent Agent'}</span>
+            <input type="checkbox" checked={useHandoff} disabled={creating || addingWorkNote || !startupAgentProvider || !workNoteHandoffAvailable}
+              onChange={event => setAutopilot(event.target.checked)} />
+            <span>Autopilot · Start development work from {project?.tabs.find(tab => tab.sessionId === parentViewId)?.label ?? 'parent Agent'}</span>
           </label>}
           {workNoteTargetMissing && <div role="alert">A Parent and Worker Agent are required for Work Note dispatch. <button type="button"
             className="secondary-action" onClick={() => setAutopilot(false)}>Create without dispatch</button></div>}
-          {useWorkNote && projectId && <div ref={workNoteRef} tabIndex={-1} className="worktree-note-picker">
+          {useHandoff && projectId && <div ref={workNoteRef} tabIndex={-1} className="worktree-note-picker">
             <WorkNotePicker key={requestGenerationRef.current} projectId={projectId} notes={rootNotes} assignments={assignmentState.assignments}
               selection={workNotes} onSavingChange={saving => { newNoteInFlight.current = saving; setAddingWorkNote(saving); }} disabled={creating || createRequiresRecovery || !!unavailableNotes}
               onChange={selection => { setWorkNotes(selection); setError(null); }}
@@ -685,48 +583,6 @@ export function WorktreeDialog() {
               onClick={() => { setNotesReload(value => value + 1); refreshAssignments(); }}>Retry</button></div>}
             {workNoteIssue && <small>{workNoteIssue}</small>}
           </div>}
-          {featureNoteDir && (
-            <details key={requestGenerationRef.current} className="worktree-note-picker">
-              <summary className="worktree-note-picker-label">
-                Feature notes · Legacy files <code className="worktree-note-dir">{featureNoteDir}</code>
-                {selectedNotes.size > 0 && <> · {selectedNotes.size} selected for migration</>}
-              </summary>
-              {assignmentState.enabled && parentViewId && <label>
-                <input type="checkbox" checked={legacyHandoff} disabled={creating || addingWorkNote}
-                  onChange={event => setLegacyHandoff(event.target.checked)} />
-                Use the legacy Autopilot handoff
-              </label>}
-              {noteListError ? (
-                <pre className="worktree-error-text worktree-note-list-error">{noteListError}</pre>
-              ) : notes.length === 0 ? (
-                <span className="worktree-note-empty">No feature notes available</span>
-              ) : (
-                <div className="worktree-note-list">
-                {notes.map((n) => {
-                  const filename = featureNoteFilename(n.path);
-                  const checked = selectedNotes.has(n.path);
-                  return (
-                    <label key={n.path} className="worktree-note-row">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleSelectedNote(n.path)}
-                        disabled={creating}
-                      />
-                      <span className="worktree-note-row-main">
-                        <span className="worktree-note-heading">
-                          <span className="worktree-note-filename">{filename}</span>
-                          {n.status && <span className="worktree-note-status">{n.status}</span>}
-                        </span>
-                        {n.title && <span className="worktree-note-title">{n.title}</span>}
-                      </span>
-                    </label>
-                  );
-                })}
-                </div>
-              )}
-            </details>
-          )}
           {useHandoff && <details ref={permissionsRef}><summary>Autopilot task and permissions</summary>
             <label>Task goal<input className="settings-input settings-input-wide" value={taskGoal} placeholder={input} disabled={creating} onChange={e => setTaskGoal(e.target.value)} /></label>
             {owner ? <p>This task uses the parent’s current Autopilot permissions.</p> : <AutopilotGrants value={grants} change={setGrants} disabled={creating} lookup={lookup}
@@ -734,12 +590,12 @@ export function WorktreeDialog() {
           </details>}
           <details ref={startupMessageRef}><summary>Agent startup message</summary>
             <fieldset disabled={!startupApplies || creating}>
-              <label><input type="checkbox" checked={startupApplies && sendStartup} disabled={useWorkNote && sendStartup} onChange={e => setSendStartup(e.target.checked)} />
+              <label><input type="checkbox" checked={startupApplies && sendInstruction} disabled={useHandoff} onChange={e => setSendStartup(e.target.checked)} />
                 Send automatically when the Agent is ready</label>
               <label>Startup message<textarea className="settings-input settings-input-wide" value={startupText} onChange={e => setStartupText(e.target.value)} /></label>
               <button className="secondary-action" onClick={() => setStartupText(defaultMessage)}>Reset to default</button>
             </fieldset>
-            {startupApplies ? selectedNotes.size > 0 && <pre>{Array.from(selectedNotes).join('\n')}</pre> : <span>Select an Agent and working notes to send a startup message.</span>}
+            {!startupApplies && <span>Select an Agent to send a startup message.</span>}
           </details>
           {startupSelectionError && <pre className="worktree-error-text worktree-startup-error" role="alert">{startupSelectionError}</pre>}
           {error && (
@@ -773,7 +629,7 @@ export function WorktreeDialog() {
             )}
             {invalidMessage && (
               <div>
-                <span role="alert">{useWorkNote ? 'Enter a startup message to start development work.' : 'Enter a startup message or turn off automatic sending.'}</span>
+                <span role="alert">{useHandoff ? 'Enter a startup message to start development work.' : 'Enter a startup message or turn off automatic sending.'}</span>
                 <button className="conn-btn conn-btn-cancel" onClick={() => reviewWorktreeOptions(startupMessageRef.current)}>
                   Review Agent startup message
                 </button>
@@ -788,7 +644,7 @@ export function WorktreeDialog() {
             disabled={!input.trim() || creating || createRequiresRecovery || !!startupSelectionError || !!sourceError || invalidGrants || invalidMessage || waitingForCachedPrefs || !!workNoteIssue || !!unavailableNotes || addingWorkNote || workNoteTargetMissing}
             onClick={handleCreate}
           >
-            {creating ? 'Creating...' : useWorkNote && sendStartup ? 'Create & dispatch' : 'Create'}
+            {creating ? 'Creating...' : useHandoff ? 'Create & dispatch' : 'Create'}
           </button>
         </div>
       </div>

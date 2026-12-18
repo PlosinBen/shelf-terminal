@@ -501,13 +501,6 @@ export interface WorktreeRemoveResult {
   error?: string;
 }
 
-export interface MigrateNoteResult {
-  ok: boolean;
-  /** true = a note was actually moved; false = none was bound (degenerate). */
-  migrated?: boolean;
-  error?: string;
-}
-
 /** Which user-initiated worktree close the sidebar menu triggered (#lifecycle). */
 export type WorktreeCloseKind = 'finish' | 'abandon';
 
@@ -528,26 +521,6 @@ export interface BranchMergedInfo {
   merged: boolean;
   aheadCount: number;
 }
-
-/**
- * A feature note discovered under a project's configured feature-note directory.
- * Surfaced in the worktree create dialog's note-picker so the user picks which
- * note seeds the new worktree. `path` is relative to the base cwd
- * (connection-agnostic, feeds `migrateNote` directly).
- */
-export interface FeatureNoteInfo {
-  /** Path relative to the base repo cwd, e.g. `notes/features/foo.md`. */
-  path: string;
-  /** Frontmatter `title`, if present (else the picker falls back to the filename). */
-  title?: string;
-  /** Frontmatter `status` (e.g. in-progress / pending / cancelled), shown in the
-   *  picker as info — NOT a filter. The user picks; the app doesn't gatekeep. */
-  status?: string;
-}
-
-export type FeatureNoteListResult =
-  | { ok: true; notes: FeatureNoteInfo[] }
-  | { ok: false; error: string };
 
 /**
  * Background task render primitive. Provider-agnostic by design — claude maps

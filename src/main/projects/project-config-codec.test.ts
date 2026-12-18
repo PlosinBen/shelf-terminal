@@ -26,6 +26,16 @@ function project(id = 'project-a'): Project {
 }
 
 describe('project config loader', () => {
+  it('preserves the retired directory for an existing child across configuration export and restore', () => {
+    const oldChild = { ...project('legacy'), parentProjectId: 'project-a', featureNoteDir: '.agent/features' };
+    const newChild = { ...project('modern'), parentProjectId: 'project-a' };
+    delete newChild.featureNoteDir;
+    const saved = formatProjectsDocument([project(), oldChild, newChild]);
+    if (!saved.ok) throw new Error(saved.error.message);
+    expect(loadProjectsDocument(saved.data)).toMatchObject({ ok: true,
+      value: [{ id: 'project-a' }, { id: 'legacy', featureNoteDir: '.agent/features' }, { id: 'modern', featureNoteDir: null }] });
+  });
+
   it('preserves an optional v6 terminal executable as a single string', () => {
     const selected = { ...project('custom-shell'), terminalShell: 'C:\\Program Files\\Git\\bin\\bash.exe' };
     const saved = formatProjectsDocument([project(), selected]);

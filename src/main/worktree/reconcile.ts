@@ -88,7 +88,7 @@ async function run(id: string, stagedOrphans?: readonly StagedOrphan[]): Promise
   return { outcome: WorktreeScanOutcome.APPLIED, projects, ...(orphanCleanup.length ? { orphanCleanup } : {}) };
 }
 
-export async function inspectWorktreeSource(projectId: string): Promise<import('@shared/worktree').WorktreeSource> {
+export async function inspectWorktreeTarget(projectId: string) {
   const repo = getProjectsRepository();
   const project = repo.get(projectId);
   if (!project?.parentProjectId || isWorktreeUnavailable(project)) throw new Error('Worktree is unavailable');
@@ -97,12 +97,18 @@ export async function inspectWorktreeSource(projectId: string): Promise<import('
   const runtime = createConnector(project.connection);
   const target = await new TargetFactsResolver().resolve(runtime, undefined, parent.cwd);
   if (!target.ok) throw new Error(`Cannot inspect worktree target: ${JSON.stringify(target.attempts)}`);
-  const probe = new WorktreeProbe(runtime, parent.cwd, target.facts.targetOS === TARGET_OS.windows);
+  const windows = target.facts.targetOS === TARGET_OS.windows;
+  const probe = new WorktreeProbe(runtime, parent.cwd, windows);
   const identity = await probe.identity(project.cwd);
   const parentIdentity = await probe.identity(parent.cwd);
   if (!identity || !parentIdentity || identity.commonDir !== parentIdentity.commonDir || identity.gitDir === parentIdentity.gitDir) throw new Error('Worktree identity no longer matches its parent');
   const commit = (await probe.git(project.cwd, 'rev-parse', '--verify', 'HEAD')).trim();
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw new Error('Invalid worktree HEAD');
   const branch = (await probe.git(project.cwd, 'rev-parse', '--abbrev-ref', 'HEAD')).trim();
-  return { commit, branch: branch === 'HEAD' ? null : branch, identity };
+  const source: import('@shared/worktree').WorktreeSource = { commit, branch: branch === 'HEAD' ? null : branch, identity };
+  return { source, probe, runtime, windows };
+}
+
+export async function inspectWorktreeSource(projectId: string) {
+  return (await inspectWorktreeTarget(projectId)).source;
 }

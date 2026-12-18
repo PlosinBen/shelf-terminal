@@ -65,10 +65,6 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
         !sameProjectValue(current[edit.field], edit.before)
         && !sameProjectValue(current[edit.field], edit.value)).map(edit => edit.field);
       if (conflicts.length) return { ok: false, conflicts };
-      if (current.parentProjectId && mutation.edits.some(edit =>
-        edit.field === PROJECT_EDIT_FIELD.FEATURE_NOTE_DIR && !sameProjectValue(edit.value, current.featureNoteDir))) {
-        throw new Error('A worktree feature-note directory is read-only');
-      }
       const candidate = { ...current, ...Object.fromEntries(edits.map(edit => [edit.field, edit.value])) };
       if (candidate.terminalShell === undefined) delete candidate.terminalShell;
       const layoutChanged = mutation.edits.some(edit => edit.field === PROJECT_EDIT_FIELD.DEFAULT_TABS);

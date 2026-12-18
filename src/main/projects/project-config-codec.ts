@@ -390,7 +390,7 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     envPlain: optionalStringRecord(value, 'envPlain', context, shape),
     defaultTabs: canonicalTabs,
     quickCommands: objectArray(value, 'quickCommands', context, shape, normalizeQuickCommand),
-    featureNoteDir: nullableString(value, 'featureNoteDir', context, shape),
+    featureNoteDir: hasOwn(value, 'featureNoteDir') ? nullableString(value, 'featureNoteDir', context, shape) : null,
     parentProjectId: nullableString(value, 'parentProjectId', context, shape),
     ...(value.pinned === true ? { pinned: true } : {}),
     ...(value.longTermWorktree === true ? { longTermWorktree: true } : {}),

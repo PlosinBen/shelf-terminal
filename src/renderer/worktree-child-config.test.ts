@@ -61,7 +61,7 @@ describe('buildWorktreeChildConfig', () => {
     expect(child.envPlain).toEqual({ FOO: 'bar' });
     expect(child.defaultTabs).toEqual([{ name: 'Terminal' }]);
     expect(child.quickCommands).toEqual(parent.quickCommands);
-    expect(child.featureNoteDir).toBe('.agent/features');
+    expect(child).not.toHaveProperty('featureNoteDir');
     expect(child).not.toHaveProperty('agentPrefs');
   });
 
@@ -77,14 +77,6 @@ describe('buildWorktreeChildConfig', () => {
     expect(child).not.toHaveProperty('agentSessionIds');
   });
 
-  it('snapshots featureNoteDir without linking later parent edits', () => {
-    const editableParent = { ...parent };
-    const snapshotted = buildWorktreeChildConfig(editableParent, {
-      cwd: '/repo-snapshot', worktreeBranch: 'snapshot',
-    });
-    editableParent.featureNoteDir = 'notes/features';
-    expect(snapshotted.featureNoteDir).toBe('.agent/features');
-  });
 
   it('replaces the complete inherited list when a startup Agent override is selected', () => {
     const overridden = buildWorktreeChildConfig(parent, {

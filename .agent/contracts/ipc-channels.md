@@ -101,12 +101,9 @@ Type-specific connector helpers are surfaced as their own namespaces:
 | `checkDirty(connection, cwd)` | invoke `git:check-dirty` → `boolean` |
 | `checkout(connection, cwd, branch)` | invoke `git:checkout` → `void` |
 | `worktreeAdd(connection, cwd, branch, newBranch: boolean, startup?)` | invoke `git:worktree-add` with `{ connection, cwd, branch, newBranch, startup? }`; validates startup before Git; returns `WorktreeAddResult` |
-| `worktreeRemove(connection, cwd, worktreePath)` | invoke `git:worktree-remove`; runs non-force Git worktree removal |
-| `migrateNote(connection, baseCwd, worktreeCwd, notePaths)` | invoke `git:migrate-note` → `{ ok, migrated?, error? }`; create-time base→child feature-note move for selected feature-note paths |
-| `restoreNotes(connection, baseCwd, worktreeCwd, featureNoteDir)` | invoke `git:restore-notes` → `{ ok, migrated?, error? }`; explicit child→base restore utility; not called by Abandon or Finish |
+| `worktreeRemove(projectId, discardedPaths?)` | invoke `git:worktree-remove`; resolves the registered child and parent, rechecks caller and checkout identity and verifies the legacy file inventory before non-force removal. An explicit Abandon confirms the current path list. |
 | `deleteBranch(connection, cwd, branch, force?)` | invoke `git:delete-branch` → `{ ok, error? }` |
 | `branchMerged(connection, cwd, target, branch)` | invoke `git:branch-merged` → `{ merged, aheadCount }` |
-| `listFeatureNotes(connection, cwd, featureNoteDir)` | invoke `git:list-feature-notes` → `{ ok: true, notes: FeatureNoteInfo[] } \| { ok: false, error: string }`; missing/empty directories are successful empty lists, operational failures remain explicit |
 
 `startup` uses `WorktreeStartupOptions` from `src/shared/worktree-child-config.ts`: `{ startupAgentProvider?: AgentProvider; startupTerminal?: boolean }`. Omitted options or Terminal field default to enabled Terminal; explicit false supports Agent-only creation. Main validates runtime shape, provider registry/build visibility, and at least one initial view before creating a connector or executing Git. Invalid selection returns `{ ok: false, error }`; no notes or project creation follows. Proposal prefill types (`WorktreeCreatePrefill` / `WorktreeCreateProposal`) share that module; the final create options reflect user overrides, not the original proposal.
 
@@ -120,8 +117,9 @@ Type-specific connector helpers are surfaced as their own namespaces:
 | `queryPrefs({ requestId, projectId, provider, draft })` | invoke `worktree:prefs-query` → independent model and effort option results. Main resolves the parent cwd and connector. The draft carries the preview model. |
 | `cancelPrefs(requestId)` | invoke `worktree:prefs-cancel`; cancels the matching query owned by this window |
 | `snapshotPrefs(projectId, provider, sourceId, draft, worker = false)` | invoke `worktree:prefs-snapshot` before Git creation. Returns the opaque, single-use id consumed at project add. For ordinary children, omitted draft fields inherit, null uses the provider default, and strings require child confirmation. |
+| `legacyCheckoutFiles(projectId)` | invoke `worktree:legacy-checkout-files`; returns protected paths for the registered child or rejects if the inventory cannot be verified |
 | `source(projectId)` | invoke `worktree:source` → `{ commit, branch: string \| null, identity }`; rejects unavailable/non-child projects and checkout identity mismatches |
-| `onProposeCreate(cb(payload))` | recv `worktree:propose-create` → `{ projectId, branch?, notePaths?: string[], agent?: AgentProvider, sourceAgentSessionId?: string }`; renderer focuses `projectId`, then opens the New Worktree dialog only |
+| `onProposeCreate(cb(payload))` | recv `worktree:propose-create` → `{ projectId, branch?, workNote?, referenceNotes?, agent?: AgentProvider, sourceAgentSessionId?: string }`; renderer focuses `projectId`, then opens the New Worktree dialog only |
 | `onProposeFinish(cb(payload))` | recv `worktree:propose-finish` → `{ projectId }`; renderer focuses `projectId`, then opens the Finish gate only |
 
 Renderer-local `worktree-rescan` carries a project id to the central coordinator; it shares the Connect scan path.

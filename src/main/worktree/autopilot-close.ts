@@ -2,7 +2,7 @@ import type { Project } from '@shared/projects';
 import { createConnector } from '../connector';
 import { shellSingleQuote as quote } from '../connector/file-utils';
 import { inspectWorktreeSource, setWorktreeLifecycle } from './reconcile';
-import { listFeatureNotes } from './feature-notes';
+import { inspectRegisteredCheckout, requireLegacyCheckoutFilesHandled } from './legacy-checkout-files';
 import { getProjectsRepository } from '../projects/repository-provider';
 
 /** Close only an idle, clean checkout already integrated into the granted local target. */
@@ -14,11 +14,6 @@ export async function closeIntegratedWorker(project: Project, target: string, au
     const source = await inspectWorktreeSource(project.id);
     if (source.branch === target) throw new Error('Cannot remove the target branch');
     const git = createConnector(parent.connection);
-    if (project.featureNoteDir) {
-      const notes = await listFeatureNotes(git, project.cwd, project.featureNoteDir);
-      if (!notes.ok) throw new Error(notes.error);
-      if (notes.notes.length) throw new Error('Finish blocked by remaining feature notes: ' + notes.notes.map(n => n.path).join(', '));
-    }
     await git.exec(parent.cwd, 'git check-ref-format ' + quote('refs/heads/' + target));
     await git.exec(parent.cwd, 'git show-ref --verify ' + quote('refs/heads/' + target));
     const dirty = await git.exec(project.cwd, 'git status --porcelain');
@@ -30,8 +25,12 @@ export async function closeIntegratedWorker(project: Project, target: string, au
     }
     const fresh = getProjectsRepository().get(project.id);
     if (!fresh || fresh.longTermWorktree || fresh.featureNoteDir !== project.featureNoteDir) throw new Error('Worktree settings changed or it is long-term');
+    await requireLegacyCheckoutFilesHandled(fresh);
+    const latest = await inspectRegisteredCheckout(project.id);
+    if (JSON.stringify(latest.source) !== JSON.stringify(current) || latest.project.longTermWorktree
+      || latest.project.featureNoteDir !== fresh.featureNoteDir) throw new Error('Worktree changed during close');
     authorize();
-    await git.exec(parent.cwd, 'git worktree remove -- ' + quote(project.cwd));
+    await latest.probe.git(latest.parent.cwd, 'worktree', 'remove', '--', latest.source.identity.checkoutPath);
     // Compare-and-delete avoids discarding a new tip written after removing the checkout.
     let branchError: unknown;
     if (source.branch) {

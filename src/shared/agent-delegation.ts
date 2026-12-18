@@ -53,7 +53,7 @@ export type DeliveryReceipt = {
   state: typeof DELEGATION.DELIVERY[keyof typeof DELEGATION.DELIVERY]; error?: string;
 };
 export interface WorktreeHandoff extends WorkNoteSelection {
-  parent: AgentViewRef; childProjectId: string; notePaths: string[];
+  parent: AgentViewRef; childProjectId: string;
   goal?: string; grants?: import('./autopilot').AutopilotPermissions; startupText?: string | null;
 }
 export interface ReportSummary {

@@ -181,28 +181,29 @@ export function WorktreeCloseGate() {
       });
     };
 
-    // worktree#16: one note preflight before any merge or cleanup; Only merge
-    // retains the environment and does not inspect notes.
-    if (!isAbandon && !onlyMerge && sub.featureNoteDir) {
-      let problem: string | null = null;
+    let discard: string[] | undefined;
+    if (!onlyMerge) {
       try {
-        const listed = await window.shelfApi.git.listFeatureNotes(parentConn, featureCwd, sub.featureNoteDir);
-        if (!listed.ok) {
-          problem = `Unable to check feature notes in ${sub.featureNoteDir}: ${listed.error}`;
-        } else if (listed.notes.length > 0) {
-          problem = `Remaining feature notes in ${sub.featureNoteDir}:\n${listed.notes.map((note) => note.path).join('\n')}\nResolve these notes before finishing, or select Only merge to retain the worktree.`;
+        const paths = await window.shelfApi.worktree.legacyCheckoutFiles(sub.id);
+        if (paths.length) {
+          if (!isAbandon) {
+            throw new Error('Finish blocked. No merge or cleanup has been performed. Preserve the original files and attachments, or choose Only merge.\n' + paths.join('\n'));
+          }
+          const samePaths = paths.length === abandonNotePaths.length
+            && paths.every((path, index) => path === abandonNotePaths[index]);
+          if (!discardNotes || !samePaths) {
+            setAbandonNotePaths(paths);
+            setDiscardNotes(false);
+            return;
+          }
+          discard = paths;
         }
       } catch (error) {
-        problem = `Unable to check feature notes in ${sub.featureNoteDir}: ${String(error)}`;
-      }
-      if (problem) {
-        const message = `Finish blocked. No merge or cleanup has been performed.\n${problem}`;
-        logCloseFailure({
-          operation: state.kind, subProjectId: sub.id, parentProjectId: parent.id,
-          featureBranch, targetBranch: target, parentCwd, featureCwd,
-          failedStep: 'featureNotes', error: message,
-        });
+        setDiscardNotes(false);
+        const message = error instanceof Error ? error.message : String(error);
         setError(message);
+        logCloseFailure({ operation: state.kind, subProjectId: sub.id, parentProjectId: parent.id,
+          featureBranch, targetBranch: target, parentCwd, featureCwd, failedStep: 'legacyCheckoutFiles', error: message });
         return;
       }
     }
@@ -244,40 +245,6 @@ export function WorktreeCloseGate() {
       }
     }
 
-    // worktree#22: Abandon never writes notes into the parent. Confirm the
-    // listed paths before removal; a changed list requires fresh consent.
-    if (isAbandon && sub.featureNoteDir) {
-      try {
-        const listed = await window.shelfApi.git.listFeatureNotes(parentConn, featureCwd, sub.featureNoteDir);
-        if (!listed.ok) throw new Error(listed.error);
-        const paths = listed.notes.map(note => note.path).sort();
-        const samePaths = paths.length === abandonNotePaths.length &&
-          paths.every((path, index) => path === abandonNotePaths[index]);
-        if (paths.length > 0 && (!discardNotes || !samePaths)) {
-          setAbandonNotePaths(paths);
-          setDiscardNotes(false);
-          return;
-        }
-      } catch (error) {
-        const msg = `Unable to check feature notes in ${sub.featureNoteDir}: ${String(error)}`;
-        setDiscardNotes(false);
-        logCloseFailure({
-          operation: state.kind,
-          subProjectId: state.subProjectId,
-          parentProjectId: parent.id,
-          featureBranch,
-          targetBranch: target,
-          parentCwd,
-          featureCwd,
-          failedStep: 'featureNotes',
-          error: msg,
-        });
-        setError(msg);
-        setBusy(false);
-        return;
-      }
-    }
-
     const currentSource = await window.shelfApi.worktree.source(sub.id);
     if (currentSource.commit !== source.commit || currentSource.branch !== source.branch ||
         currentSource.identity.gitDir !== source.identity.gitDir || currentSource.identity.commonDir !== source.identity.commonDir) {
@@ -285,7 +252,7 @@ export function WorktreeCloseGate() {
     }
     // Teardown: remove the worktree dir, then delete the (now unchecked-out) branch.
     if (!await prepareDelegationClose(sub.tabs.filter(tab => tab.type === 'agent').map(tab => tab.id))) return;
-    const rm = await window.shelfApi.git.worktreeRemove(parentConn, parentCwd, featureCwd);
+    const rm = await window.shelfApi.git.worktreeRemove(sub.id, discard);
     if (!rm.ok) {
       const msg = rm.error ?? 'failed to remove worktree';
       logCloseFailure({
@@ -375,9 +342,7 @@ export function WorktreeCloseGate() {
               {deleteBranch && !mergeInfo && (
                 <> This <strong>permanently discards</strong> any unmerged commits.</>
               )}
-              {sub.featureNoteDir && (
-                <> Remaining feature notes require confirmation before they are deleted with the worktree. No notes will be moved to the parent project.</>
-              )}
+
             </p>
           ) : (
             <>
@@ -415,7 +380,7 @@ export function WorktreeCloseGate() {
           </label>
           {isAbandon && abandonNotePaths.length > 0 && (
             <div>
-              <p>These feature notes will be deleted with the worktree. Cancel to preserve them before abandoning.</p>
+              <p>The listed legacy files will be deleted with the checkout. Cancel to preserve the originals and attachments.</p>
               <ul>
                 {abandonNotePaths.map(path => <li key={path}>{path}</li>)}
               </ul>
@@ -432,14 +397,14 @@ export function WorktreeCloseGate() {
                   }}
                   disabled={busy}
                 />
-                <span>Discard the listed feature notes</span>
+                <span>Discard the listed legacy files</span>
               </label>
             </div>
           )}
           {!isAbandon && (
             <p>{onlyMerge
               ? 'Keep the branch, worktree, project, and feature notes after merging.'
-              : 'Merge and remove the worktree, project, and source branch. Remaining feature notes block Finish.'}</p>
+              : 'Merge and remove the worktree, project, and source branch. Unpreserved legacy files block checkout deletion.'}</p>
           )}
           {error && (
             <div className="worktree-error">

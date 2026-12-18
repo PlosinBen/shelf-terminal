@@ -17,16 +17,13 @@ Create:
 ```text
 Proposal or user menu
   → New Worktree gate
-  → optional project feature-note binding
-      disabled → omit note discovery
-      enabled → list direct note candidates or show a non-blocking listing error
+  → select a root Work Note and optional references for development dispatch
   → choose same-provider preference source (caller/active View, sole match, or explicit selection)
   → preview model and effort on the parent connector in a disposable provider executor
   → user confirms independent Agent / Terminal startup selection
   → main validates the selection and takes a one-use preference snapshot before Git creation
   → create child checkout
-  → optionally migrate selected feature notes into child as one all-or-nothing batch
-  → create child project with the binding captured as a transaction snapshot
+  → create child project
       main allocates a fresh Agent identity and saves explicit selections as pending preferences
   → auto-connect child and confirm the pending settings in the actual child cwd
   → persist confirmed preferences, then release any startup message or Autopilot assignment
@@ -50,7 +47,7 @@ Finish:
 ```text
 Proposal or user menu
   → Finish gate
-  → full Finish only: one configured-note preflight (remaining notes or scan errors block)
+  → full Finish only: verify legacy checkout files before advancing the target
   → verify feature worktree has default-status clean state
   → fast-forward selected target only
   → Only merge unchecked (default)
@@ -60,7 +57,7 @@ Proposal or user menu
       → focus parent project
       → show parent project completion banner
     Only merge checked
-      → retain branch, checkout, project, tabs, conversations, and feature notes
+      → retain branch, checkout, project, tabs, conversations, and working files
       → retain current focus
       → set child project merge-success banner
 ```
@@ -70,7 +67,7 @@ Abandon:
 ```text
 User menu
   → Abandon gate
-  → if the child snapshot is enabled, list remaining child feature notes (errors block)
+  → inventory the saved child scope for local files and attachments
   → non-empty notes require explicit discard confirmation; recheck paths on approval
   → never copy or move notes to the parent
   → non-force remove child checkout
@@ -85,13 +82,13 @@ The merge-back boundary is only the fast-forward advancement of the selected tar
 
 The close gate sequences the transaction and stops at the first failure. A preflight failure leaves the target and child environment unchanged. Later failures report the failed step without claiming rollback: merge may already have succeeded, or the checkout may already have been removed before branch deletion failed. Errors can be sent to the child agent.
 
-Create gates also stop on the first failed transaction step. If note migration fails, the renderer asks Git to remove the just-created child checkout; if that rollback fails too, both full errors remain visible and can be sent to the base project's agent tab. Create/finish/abandon failures log structured context through the app log for post-mortem recovery.
+Create retains the submitted draft and identifies the step that failed. If the checkout exists, the failure reports the existing checkout for recovery.
 
 Each preview uses a bounded request to the registered provider on the actual connector with the parent project's environment. The provider owns its option sources, dependencies and preparation lifecycle. The dialog cancels obsolete lookups and ignores their replies. Preview may describe a different default or policy than the eventual child checkout. Unavailable fields show why and can use provider defaults while other fields remain usable. For an eligible Autopilot worker, the first capabilities RPC deadline triggers one backend replacement within the same View. The delegation retains its pending assignment throughout initialization. Terminal initialization and sign-in failures appear in the child View and reach the Autopilot parent through its report queue. The checkout survives, and unsent work waits for successful initialization.
 
 A structured Work Note selection travels with the assignment. Once the target is ready to dispatch, Main validates the root Notes revisions and records the round and exclusive assignment together. Notes edits and assignment changes use the same root operation sequence. Reclaim can run without a live worker. Acceptance advances the Note to Done, then retires the assignment using the persisted acceptance intent to recover an interrupted write. [Worktree Agent Delegation](../contracts/agent-delegation.md#work-note-assignment)
 
-Shelf owns feature-note discovery, create-time migration, and close-time checks, but not the notes' authoring lifecycle or directory convention. The optional project binding connects this mechanism to a workflow-owned directory. Main-project edits affect future worktrees only; close uses the child's creation-time snapshot so a later edit cannot redirect an in-flight transaction.
+Existing child records can carry a retired directory binding. Main inventories local files in that scope before destructive checkout removal and compares the result against the Git index. The scan covers nested attachments and avoids traversing symlinks. Finish, Abandon, Autopilot Close and Remove Project share the deletion check. Merge-only and Shelf project removal that keeps the checkout skip it. Root Notes and attachments live independently of the checkout.
 
 The completion banner is project-level UI state. It is not an agent timeline message and does not create or mutate an agent conversation.
 

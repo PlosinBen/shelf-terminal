@@ -21,7 +21,7 @@ export const AUTOPILOT = {
   CONTROL: { PERMISSIONS: 'permissions', PAUSE_DELIVERY: 'pause-delivery', RESUME_DELIVERY: 'resume-delivery', RESUME: 'resume', END: 'end', RELEASE_WORKER: 'release-worker' },
 } as const;
 
-export const WORKTREE_STARTUP_MESSAGE = 'Read the following working notes, review their progress and pending tasks, and continue within the scope authorized in the notes.';
+export const WORKTREE_STARTUP_MESSAGE = 'Review the task and continue within the authorized scope.';
 export const grantsSchema = z.object({
   attach: z.boolean(), target: z.string(), merge: z.boolean(), close: z.boolean(),
 }).strict().refine(g => !(g.merge || g.close) || (g.target.trim() === g.target && !!g.target && !g.target.startsWith('-')), 'Select an explicit target branch');
@@ -61,7 +61,7 @@ export const taskToolArgs = {
   ATTACH: z.object({ taskId: text.optional(), projectId: text, agentViewId: text, content: z.string().trim().optional(), ...workNoteFields }),
   CREATE: z.object({ taskId: text.optional().describe('Active task owned by this parent. Omit to create a task with its first worker.'), branch: text, content: text,
     provider: z.enum(visibleAgentProviderEntries(false).map(([id]) => id)).optional().describe('Worker provider. Omit to use the parent provider.'),
-    profile: text.optional(), model: text.max(512).optional(), effort: text.max(512).optional(), notes: z.array(text).optional(), ...workNoteFields }),
+    profile: text.optional(), model: text.max(512).optional(), effort: text.max(512).optional(), ...workNoteFields }),
   MERGE: z.object({ taskId: text, delegationId: text }),
   CLOSE: z.object({ taskId: text, delegationId: text }),
 };

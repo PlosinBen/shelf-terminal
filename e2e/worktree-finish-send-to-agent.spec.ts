@@ -165,7 +165,7 @@ test.describe('finish failure → Send to agent', () => {
     const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Finish', exact: true }).click();
     await expect(popup.locator('.worktree-error')).toContainText(rel);
-    await expect.poll(() => readLogText(userDataDir)).toContain('"failedStep":"featureNotes"');
+    await expect.poll(() => readLogText(userDataDir)).toContain('"failedStep":"legacyCheckoutFiles"');
     await popup.getByRole('button', { name: 'Send to agent' }).click();
     await modalDismissed(popup);
     const message = runtime.locator('.agent-msg-user .agent-msg-content').first();

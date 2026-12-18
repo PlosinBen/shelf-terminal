@@ -488,7 +488,7 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 `e2e/agent-delegation.spec.ts` 核對有報告時的左側箭頭、右側純文字數量、焦點外框、Enter／Space 切換及 `aria-expanded`。`e2e/worktree-manual-create.spec.ts` 核對只有進度時仍有展開箭頭，並在送出最後一份報告後核對分支位置維持對齊及展開控制消失。
 
-`e2e/worktree-manual-create.spec.ts` 的 Autopilot 案例經過實際 Create、note 搬移、背景連線與 MCP 橋接。使用 fake provider 驗證 parent 留在原對話、分別收到 A 與 B 的回報、暫停時單送 B，以及恢復派送後對 A 續派第二輪。案例也量測首列前的留白，確認單一及最後一列的垂直引線止於橫線，並核對報告展開前後的引線連接。另有同一 spec 的零 worker 案例核對面板高度。 案例在一般寬度與 300px 側欄量測分支、provider／模型及引線末端的位置，並在送出最後一份報告後再次核對文字對齊和箭頭消失。
+`e2e/worktree-manual-create.spec.ts` 的 Autopilot 案例經過實際 Create、Work Note 指派、背景連線與 MCP 橋接。使用 fake provider 驗證 parent 留在原對話、分別收到 A 與 B 的回報、暫停時單送 B，以及恢復派送後對 A 續派第二輪。案例也量測首列前的留白，確認單一及最後一列的垂直引線止於橫線，並核對報告展開前後的引線連接。另有同一 spec 的零 worker 案例核對面板高度。 案例在一般寬度與 300px 側欄量測分支、provider／模型及引線末端的位置，並在送出最後一份報告後再次核對文字對齊、回報數消失，以及仍有 Work Note 時保留展開控制。300px 側欄的 Work Note 驗收與收回動作可換行，面板不出現水平捲軸。
 
 **真實模型的 A／B 流程仍待人工驗收。** 使用支援 `shelf_list_autopilots` 與 `shelf_cancel_delegation_work` 的 Shelf 版本開啟新的 parent session。核對 `shelf-worktree-handoff` 指引，確認 parent 從清單回應的最外層讀取 `grants`、`projectAutoCreate` 與 `projectAutoCreateProviders`。授權範圍見[委派契約](contracts/agent-delegation.md)。
 
@@ -501,7 +501,7 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 `src/main/agent/delegation.test.ts` 涵蓋重複 ready、送達不明、暫停、回報與派工的對應、結束後的晚到回報及舊結果槽相容收尾。`src/main/agent/app-tool.test.ts` 驗證 Shelf 在呼叫 Git 前拒絕代管中 child 的直接 merge。`autopilot.test.ts` 與 `delegation-runtime.test.ts` 驗證無 task 接管、一次性指定 worker 授權、跨專案拒絕與重新驗證。`e2e/agent-delegation.spec.ts` 涵蓋既有 worker 接管、取消、斷線接管、報告提醒與 parent pause、介入、release 後重接、重啟及關閉收尾。
 
-`src/main/agent/autopilot-tasks.test.ts` 涵蓋授權寫入、重新接管與重啟後的狀態。`src/main/agent/autopilot.test.ts` 涵蓋目前無法使用的 checkout 在候選清單中的呈現、新 checkout 的 note 搬移失敗，以及獨立啟動時多份 note 的內容與送達不明後的防重送。
+`src/main/agent/autopilot-tasks.test.ts` 涵蓋授權寫入、重新接管與重啟後的狀態。`src/main/agent/autopilot.test.ts` 涵蓋目前無法使用的 checkout 在候選清單中的呈現、新 checkout 的 Project 寫入失敗，以及獨立啟動文字與送達不明後的防重送。
 
 `e2e/agent-delegation.spec.ts` 驗證重啟後以保存的 ID 接管既有 worker，並在手動接續前拒絕派工。`e2e/antigravity-provider.spec.ts` 從隔離 Electron 的 Antigravity ACP fixture 呼叫 Shelf HTTP MCP，覆蓋空清單、已占用候選與原 task 的失敗接管。兩個案例分別使用未登入與受控 capabilities 失敗，保存 MCP 呼叫及回應、收合與展開的 Autopilot 面板，以及父層對話截圖。
 
@@ -641,6 +641,6 @@ The recents store unit tests cover atomic file round-trips, independent project 
 
 ### 工作 Note 整合驗證
 
-`npm run test:e2e -- e2e/worktree-manual-create.spec.ts e2e/agent-delegation.spec.ts e2e/notes.spec.ts e2e/notes-trash.spec.ts` 驗證實際 Electron renderer、Main IPC 與 app-tool。使用隔離 Git 工作樹、Notes root 與 fake provider。Worktree spec 驗證舊檔的明確選擇、搬移與還原，以及新版選擇、未選舊檔仍可派工、指派互斥、收回再派與過期指派拒絕。Autopilot spec 覆蓋追加、退回續派、過期提交、同 Worker 多份工作及參考、重新啟動、指派驗收和離線收回。驗收復原 E2E 以測試資料重建 Done 已寫入且解除仍未完成的持久狀態，再走實際 IPC 重試。Main unit 則各自在寫入意圖、Markdown 與解除的失敗點注入錯誤。受測版本的 UI 截圖由 Playwright 保存。
+`npm run test:e2e -- e2e/worktree-manual-create.spec.ts e2e/agent-delegation.spec.ts e2e/notes.spec.ts e2e/notes-trash.spec.ts` 驗證實際 Electron renderer、Main IPC 與 app-tool。使用隔離 Git 工作樹、Notes root 與 fake provider。Worktree spec 驗證 root Work Note 與參考 Notes 選取、指派互斥、收回再派與過期指派拒絕。Finish／Abandon specs 使用實際隔離 checkout 核對舊附檔保護、Only merge、明確放棄及 Remove Project。用合成 Note 與圖片比對 child 關閉並重啟後的 root 資料。Autopilot spec 覆蓋追加、退回續派、過期提交、同 Worker 多份工作及參考、重新啟動、指派驗收和離線收回。驗收復原 E2E 以測試資料重建 Done 已寫入且解除仍未完成的持久狀態，再走實際 IPC 重試。Main unit 則各自在寫入意圖、Markdown 與解除的失敗點注入錯誤。受測版本的 UI 截圖由 Playwright 保存。
 
 The Work Note round acceptance regression in `e2e/agent-delegation.spec.ts` holds the fake provider after report submission. It checks real IPC and app-tool rejection during that round, compares both acceptance controls at 280px, and waits for automatic re-enablement. A second Note on the same Worker can run independently. The test holds a native confirmation across a newer round of the same Note, then checks that the old work ID is rejected after the newer round settles.

@@ -239,24 +239,20 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
       ipcRenderer.invoke(IPC.GIT_CHECKOUT, { connection, cwd, branch }),
     worktreeAdd: (connection: any, cwd: string, branch: string, newBranch: boolean, startup?: WorktreeStartupOptions, projectId?: string) =>
       ipcRenderer.invoke(IPC.GIT_WORKTREE_ADD, { connection, cwd, branch, newBranch, startup, projectId }),
-    worktreeRemove: (connection: any, cwd: string, worktreePath: string) =>
-      ipcRenderer.invoke(IPC.GIT_WORKTREE_REMOVE, { connection, cwd, worktreePath }),
-    migrateNote: (connection: any, baseCwd: string, worktreeCwd: string, notePaths: string[]) =>
-      ipcRenderer.invoke(IPC.GIT_MIGRATE_NOTE, { connection, baseCwd, worktreeCwd, notePaths }),
-    restoreNotes: (connection: any, baseCwd: string, worktreeCwd: string, featureNoteDir: string) =>
-      ipcRenderer.invoke(IPC.GIT_RESTORE_NOTES, { connection, baseCwd, worktreeCwd, featureNoteDir }),
+    worktreeRemove: (projectId: string, discardedPaths?: string[]) =>
+      ipcRenderer.invoke(IPC.GIT_WORKTREE_REMOVE, projectId, discardedPaths),
     deleteBranch: (connection: any, cwd: string, branch: string, force?: boolean) =>
       ipcRenderer.invoke(IPC.GIT_DELETE_BRANCH, { connection, cwd, branch, force }),
     branchMerged: (connection: any, cwd: string, target: string, branch: string) =>
       ipcRenderer.invoke(IPC.GIT_BRANCH_MERGED, { connection, cwd, target, branch }),
-    listFeatureNotes: (connection: any, cwd: string, featureNoteDir: string) =>
-      ipcRenderer.invoke(IPC.GIT_LIST_FEATURE_NOTES, { connection, cwd, featureNoteDir }),
+
   },
   worktree: {
     queryPrefs: (request: WorktreePrefsQuery) => ipcRenderer.invoke(IPC.WORKTREE_PREFS_QUERY, request),
     cancelPrefs: (id: string) => ipcRenderer.invoke(IPC.WORKTREE_PREFS_CANCEL, id),
     snapshotPrefs: (projectId: string, provider: string, sourceId: string | undefined, draft: WorktreePrefsDraft, worker = false) =>
       ipcRenderer.invoke(IPC.WORKTREE_PREFS_SNAPSHOT, projectId, provider, sourceId, draft, worker),
+    legacyCheckoutFiles: (projectId: string) => ipcRenderer.invoke(IPC.WORKTREE_LEGACY_CHECKOUT_FILES, projectId),
     source: (projectId: string) => ipcRenderer.invoke(IPC.WORKTREE_SOURCE, projectId),
     reconcile: (projectId: string, stagedOrphans?: readonly import('../shared/projects').StagedOrphan[]) => ipcRenderer.invoke(IPC.WORKTREE_RECONCILE, projectId, stagedOrphans),
     lifecycle: (projectId: string, active: boolean) => ipcRenderer.invoke(IPC.WORKTREE_LIFECYCLE, projectId, active),
@@ -446,7 +442,7 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
     changeNoteAssignment: (projectId: string, action: NoteAssignmentAction) => ipcRenderer.invoke(AUTOPILOT_IPC.CHANGE_NOTE_ASSIGNMENT, projectId, action),
     current: () => ipcRenderer.invoke(AUTOPILOT_IPC.CURRENT),
     control: (action: TaskControl) => ipcRenderer.invoke(AUTOPILOT_IPC.CONTROL, action),
-    startup: (id: string, text: string, notes: string[]) => ipcRenderer.invoke(AUTOPILOT_IPC.STARTUP, id, text, notes),
+    startup: (id: string, text: string) => ipcRenderer.invoke(AUTOPILOT_IPC.STARTUP, id, text),
     settle: (id: string, error?: string) => ipcRenderer.invoke(AUTOPILOT_IPC.SETTLE, id, error),
     onUpdate: (cb: (snapshot: AutopilotSnapshot, firstAssignment?: import('@shared/agent-delegation').AgentViewRef) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, ...args: Parameters<typeof cb>) => cb(...args);

@@ -3,7 +3,7 @@ import { projectFieldEdits, sameProjectValue, type ProjectEditValues } from './p
 
 const original: ProjectEditValues = {
   name: 'Project', initScript: null, defaultTabs: [{ name: 'Terminal' }],
-  quickCommands: [], envPlain: { A: 'a', B: 'b' }, featureNoteDir: null,
+  quickCommands: [], envPlain: { A: 'a', B: 'b' },
 };
 
 describe('project editor changed fields', () => {

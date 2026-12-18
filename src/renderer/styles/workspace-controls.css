@@ -706,32 +706,13 @@
   white-space: pre-wrap;
 }
 
-.worktree-note-picker-label {
-  font-size: var(--text-base);
-  color: var(--text-muted);
-}
-
-.worktree-note-dir {
-  margin-left: var(--space-1);
-  font: inherit;
-  color: var(--text);
-}
-
-.worktree-note-empty,
-.worktree-note-list-error {
+.worktree-note-empty {
   padding: var(--space-2) var(--space-2);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   font-size: var(--text-sm);
-}
-
-.worktree-note-empty {
   color: var(--text-muted);
-}
-
-.worktree-note-list-error {
-  color: var(--danger);
 }
 
 .worktree-select {
@@ -791,40 +772,13 @@
   gap: var(--space-1);
 }
 
-.worktree-note-heading {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.worktree-note-filename,
 .worktree-note-title {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.worktree-note-filename {
-  min-width: 0;
-  flex: 1 1 auto;
-  color: var(--text);
-}
-
-.worktree-note-title {
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.worktree-note-status {
-  flex: 0 0 auto;
-  padding: 1px var(--space-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 14px;
 }
 
 .worktree-branch-list {

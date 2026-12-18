@@ -17,7 +17,7 @@ Exact interface specs, message/persistence formats, routing rules, and UI style 
 | Notes 文字匯入 | [notes-import](notes-import.md) | 選取 IPC、來源驗證與逐檔結果 |
 | 磁碟持久化格式 | [persistence-formats](persistence-formats.md) | projects/settings/notes/skills/投影/context layout |
 | app-tool bridge 協定 | [app-tool-bridge](app-tool-bridge.md) | `app_tool` 訊息 + `op=resource.verb` registry |
-| canonical project contract | [projects](projects.md) | canonical model、main repository/IPC operations、flat renderer views、project intents與 feature-note snapshots |
+| canonical project contract | [projects](projects.md) | canonical model、main repository/IPC operations、flat renderer views、project intents 與既有 checkout 保護 |
 | Skill commands | [skill-commands](skill-commands.md) | sidecar、editor/menu IPC、submission binding、queue revalidation 與 native dispatch 邊界 |
 | Renderer UI 樣式與 Token | [ui-styles](ui-styles.md) | 字級階層、主題語意色、間距／圓角／陰影／z-index、動態回饋、樣式表歸屬與無障礙慣例 |
 | Unified Notes renderer | [Notes panel](notes-panel.md) | 局部資料介面、revision 草稿、附圖與共用入口 |

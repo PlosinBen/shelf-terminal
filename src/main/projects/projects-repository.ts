@@ -159,7 +159,7 @@ function createProject(id: ProjectId, input: ProjectCreateInput, parent?: Projec
     envPlain: input.envPlain ?? {},
     ...agents,
     quickCommands: input.quickCommands ?? [],
-    featureNoteDir: input.featureNoteDir ?? null,
+    featureNoteDir: null,
     parentProjectId: input.parentProjectId ?? null,
     worktreeBranch: input.worktreeBranch ?? null,
     ...(input.worktreeState !== undefined ? { worktreeState: input.worktreeState } : {}),

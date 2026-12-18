@@ -172,6 +172,22 @@ describe('Shelf tool contracts across Claude SDK and HTTP MCP', () => {
     });
   }
 
+  it('retains stale file arguments for Main rejection without advertising them', async () => {
+    for (const adapter of [claudeClient, client]) {
+      const tools = (await adapter.listTools()).tools;
+      for (const name of ['propose_worktree_create', 'shelf_create_task_worktree', 'shelf_attach_worktree', 'shelf_send_delegation']) {
+        const properties = tools.find(tool => tool.name === name)!.inputSchema.properties;
+        expect(properties).toHaveProperty('workNote');
+        expect(properties).not.toHaveProperty('note');
+        expect(properties).not.toHaveProperty('notes');
+      }
+      callMainMock.mockResolvedValueOnce({ ok: false, error: 'Select a Work Note in root Notes.' });
+      const reply = await adapter.callTool({ name: 'propose_worktree_create', arguments: { notes: ['legacy.md'] } });
+      expect(reply).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('Select a Work Note') }] });
+      expect(callMainMock).toHaveBeenLastCalledWith('worktree.propose_create', expect.objectContaining({ notes: ['legacy.md'] }));
+    }
+  });
+
   it('publishes exactly the public providers as an optional automatic worker selection', async () => {
     const { tools } = await client.listTools();
     const schema = tools.find(tool => tool.name === 'shelf_create_task_worktree')!.inputSchema;

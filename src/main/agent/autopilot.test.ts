@@ -8,7 +8,7 @@ import { type DelegationView } from '@shared/agent-delegation';
 import { createDelegationService } from './delegation';
 
 const mocks = vi.hoisted(() => ({
-  getPath: vi.fn(), handle: vi.fn(), get: vi.fn(), getAll: vi.fn(), add: vi.fn(), addGit: vi.fn(), migrate: vi.fn(), lifecycle: vi.fn(), merge: vi.fn(), close: vi.fn(),
+  getPath: vi.fn(), handle: vi.fn(), get: vi.fn(), getAll: vi.fn(), add: vi.fn(), addGit: vi.fn(), lifecycle: vi.fn(), merge: vi.fn(), close: vi.fn(),
   isMainWindowFrame: vi.fn(),
 }));
 vi.mock('electron', () => ({ app: { getPath: mocks.getPath }, ipcMain: { handle: mocks.handle } }));
@@ -17,8 +17,6 @@ vi.mock('../projects/repository-provider', () => ({ getProjectsRepository: () =>
 vi.mock('../worktree/add', () => ({ addGitWorktree: mocks.addGit }));
 vi.mock('../worktree/merge-service', () => ({ mergeWorktreeProject: mocks.merge }));
 vi.mock('../worktree/autopilot-close', () => ({ closeIntegratedWorker: mocks.close }));
-vi.mock('../worktree/note-migration', () => ({ migrateFeatureNotes: mocks.migrate }));
-vi.mock('../worktree/feature-notes', () => ({ listFeatureNotes: async () => ({ ok: true, notes: [{ path: 'notes/B.md' }] }) }));
 vi.mock('../worktree/reconcile', () => ({ setWorktreeLifecycle: mocks.lifecycle, inspectWorktreeSource: vi.fn() }));
 vi.mock('../connector', () => ({ createConnector: () => ({}) }));
 import { createAutopilot } from './autopilot';
@@ -57,16 +55,16 @@ it('dispatches a manual handoff with a Work Note and no legacy files', async () 
   const note = await getRootNotes().createUser(project.id, { title: 'Work', body: 'New Notes' });
   const { runtime, deliver } = setup();
   const workNote = { id: note.id, revision: note.revision };
-  await runtime.handoff({ parent, childProjectId: child.id, notePaths: [], workNote, startupText: 'Begin' });
+  await runtime.handoff({ parent, childProjectId: child.id, workNote, startupText: 'Begin' });
   expect(deliver.mock.calls[0][1].content).toContain(`Work Note: ${note.id}`);
   expect(runtime.noteAssignment(project.id, note.id)?.worker.agentViewId).toBe(worker.agentViewId);
-  expect(mocks.migrate).not.toHaveBeenCalled();
 });
 
 it('restores the same relationship after the owning parent reconnects', async () => {
   let views = [parent, worker];
   const { runtime, service, deliver } = setup(() => views);
-  await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: 'Initial task' });
+  service.select(parent, worker);
+  await runtime.attach(parent, undefined, worker, 'Initial task', () => true);
   const id = runtime.list(parent).tasks[0].workers[0].delegationId;
   expect(service.prepareClose([parent.tabId], false, true)).toBe(true);
   runtime.closed([parent], true);
@@ -93,7 +91,7 @@ for (const action of ['release', 'end'] as const) {
   it(`respects explicit ${action} while the parent is disconnected`, async () => {
     let views = [parent, worker];
     const { runtime, service, deliver } = setup(() => views);
-    await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
+    await runtime.handoff({ parent, childProjectId: child.id, startupText: null });
     const [task] = runtime.list(parent).tasks;
     const id = task.workers[0].delegationId;
     runtime.closed([parent], true);
@@ -122,7 +120,7 @@ for (const resumeDuringConfirmation of [false, true]) {
   it(`releases the confirmed saved binding only (resumed during confirmation=${resumeDuringConfirmation})`, async () => {
     const beforeRestart = setup();
     await beforeRestart.runtime.handoff({
-      parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null,
+      parent, childProjectId: child.id, startupText: null,
       grants: { ...developmentGrants(), attach: true },
     });
     const [task] = beforeRestart.runtime.list(parent).tasks;
@@ -173,7 +171,7 @@ for (const failure of [false, true]) {
   it(`retires the final worker only after full close succeeds (failure=${failure})`, async () => {
     const { runtime, service } = setup();
     const grants = { ...developmentGrants('main'), close: true };
-    await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null, grants });
+    await runtime.handoff({ parent, childProjectId: child.id, startupText: null, grants });
     const [task] = runtime.list(parent).tasks;
     const id = task.workers[0].delegationId;
     service.submit(worker, id, 'Pending report');
@@ -206,7 +204,7 @@ for (const route of ['no task / legacy start adapter', 'task with one-off consen
       const { runtime, service, deliver } = setup(() => [caller, target, seed]);
       let taskId: string | undefined;
       if (route !== 'no task / legacy start adapter') {
-        await runtime.handoff({ parent: caller, childProjectId: seed.projectId, notePaths: ['notes/A.md'], startupText: null,
+        await runtime.handoff({ parent: caller, childProjectId: seed.projectId, startupText: null,
           grants: { ...developmentGrants(), attach: route === 'task with attach grant' } });
         taskId = runtime.list(caller).tasks[0].id;
       }
@@ -244,7 +242,8 @@ it('resumes a saved Antigravity parent and worker without replaying the assignme
   const savedChild = { ...child, agentViews: { worker: { provider: ANTIGRAVITY_PROVIDER } } };
   mocks.get.mockImplementation(id => id === project.id ? savedParent : id === child.id ? savedChild : undefined);
   const beforeRestart = setup(() => [caller, target]);
-  await beforeRestart.runtime.handoff({ parent: caller, childProjectId: child.id, notePaths: ['notes/A.md'] });
+  beforeRestart.service.select(caller, target);
+  await beforeRestart.runtime.attach(caller, undefined, target, 'Initial task', () => true);
   expect(beforeRestart.deliver).toHaveBeenCalledTimes(1);
   const [task] = beforeRestart.runtime.list(caller).tasks;
 
@@ -294,7 +293,7 @@ it('one-worker consent joins an active task without enabling global attach; reco
   const savedSecond = { ...child, id: second.projectId, defaultTabs: [{ kind: 'agent', sessionId: second.agentViewId }], agentViews: { [second.agentViewId]: { provider: CLAUDE_PROVIDER } } };
   mocks.get.mockImplementation(id => id === project.id ? project : id === child.id ? child : savedSecond);
   const { runtime, service, deliver } = setup(() => [parent, worker, second]);
-  await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
+  await runtime.handoff({ parent, childProjectId: child.id, startupText: null });
   const task = runtime.list(parent).tasks[0];
   await expect(runtime.attach(parent, task.id, second, 'Next', () => true)).rejects.toThrow('Select');
   service.select(parent, second);
@@ -329,19 +328,18 @@ it('retains a registered worktree in the catalog while its open session reports 
   expect(runtime.catalog()).toMatchObject([{ projectId: child.id, worktree: true, available: false }]);
 });
 
-it('identifies a created checkout after migration fails and keeps its worker unassigned', async () => {
+it('identifies a created checkout after project registration fails and keeps its worker unassigned', async () => {
   const { runtime, deliver } = setup();
-  await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null,
+  await runtime.handoff({ parent, childProjectId: child.id, startupText: null,
     grants: developmentGrants() });
   const [task] = runtime.list(parent).tasks;
-  await expect(runtime.create(parent, task.id, 'second', 'Read B', [], () => true)).rejects.toThrow('permission required: create');
+  await expect(runtime.create(parent, task.id, 'second', 'Read B', () => true)).rejects.toThrow('permission required: create');
   expect(mocks.addGit).not.toHaveBeenCalled();
   mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
   mocks.addGit.mockResolvedValue({ ok: true, path: '/base-second', baseBranch: 'main' });
-  mocks.add.mockResolvedValue({ ...child, id: 'second', cwd: '/base-second' });
-  mocks.migrate.mockRejectedValue(new Error('note copy failed'));
-  await expect(runtime.create(parent, task.id, 'second', 'Read B', ['notes/B.md'], () => true))
-    .rejects.toThrow(/Created second at \/base-second, but did not assign it.*note copy failed/);
+  mocks.add.mockRejectedValue(new Error('project save failed'));
+  await expect(runtime.create(parent, task.id, 'second', 'Read B', () => true))
+    .rejects.toThrow(/Created second at \/base-second, but did not assign it.*project save failed/);
   expect(runtime.list(parent).tasks[0].workers.map(w => w.projectId)).toEqual(['first']);
   expect(deliver).not.toHaveBeenCalled();
   expect(mocks.lifecycle.mock.calls).toEqual([['base', true], ['base', false]]);
@@ -353,23 +351,22 @@ it('rejects a missing or foreign explicit task without creating a checkout or fa
     ? { ...project, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER], agentViews: { ...project.agentViews, other: { provider: CLAUDE_PROVIDER } } }
     : child);
   const { runtime, deliver } = setup(() => [parent, other, worker]);
-  await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
+  await runtime.handoff({ parent, childProjectId: child.id, startupText: null });
   const [task] = runtime.list(parent).tasks;
-  await expect(runtime.create(parent, 'missing', 'next', 'Continue', [], () => true)).rejects.toThrow('no longer exists');
-  await expect(runtime.create(other, task.id, 'next', 'Continue', [], () => true)).rejects.toThrow('requires its active parent');
+  await expect(runtime.create(parent, 'missing', 'next', 'Continue', () => true)).rejects.toThrow('no longer exists');
+  await expect(runtime.create(other, task.id, 'next', 'Continue', () => true)).rejects.toThrow('requires its active parent');
   expect(runtime.list(other).tasks).toEqual([]);
   expect(mocks.addGit).not.toHaveBeenCalled();
   expect(deliver).not.toHaveBeenCalled();
 });
 
-it('does not persist an empty task when the first checkout cannot migrate its notes', async () => {
+it('does not persist an empty task when the first checkout cannot register its project', async () => {
   const { runtime, deliver } = setup();
   mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
   mocks.addGit.mockResolvedValue({ ok: true, path: '/base-new', baseBranch: 'main' });
-  mocks.add.mockResolvedValue({ ...child, id: 'new', cwd: '/base-new' });
-  mocks.migrate.mockRejectedValue(new Error('note copy failed'));
-  await expect(runtime.create(parent, undefined, 'new', 'Read B', ['notes/B.md'], () => true))
-    .rejects.toThrow(/Created new at \/base-new, but did not assign it.*note copy failed/);
+  mocks.add.mockRejectedValue(new Error('project save failed'));
+  await expect(runtime.create(parent, undefined, 'new', 'Read B', () => true))
+    .rejects.toThrow(/Created new at \/base-new, but did not assign it.*project save failed/);
   expect(runtime.list(parent).tasks).toEqual([]);
   expect(setup().runtime.list(parent).tasks).toEqual([]);
   expect(deliver).not.toHaveBeenCalled();
@@ -390,7 +387,7 @@ it.each(workerPreferenceCases)('prepares an isolated worker snapshot for provide
   mocks.addGit.mockResolvedValue({ ok: true, path: child.cwd, baseBranch: 'main' });
   mocks.add.mockResolvedValue({ ...child, agentViews: { worker: { provider: target.provider } } });
   if (provider === ANTIGRAVITY_PROVIDER && process.platform !== 'darwin') return;
-  await runtime.create(parent, undefined, 'first', 'Read B', [], () => true, { model: 'dispatch-model' }, provider);
+  await runtime.create(parent, undefined, 'first', 'Read B', () => true, { model: 'dispatch-model' }, provider);
   expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({
     defaultTabs: [expect.objectContaining({ provider: target.provider })],
   }), { provider: target.provider, role: AUTOPILOT_WORKER_ROLE, prefs: {}, pendingWorktreePrefs: { model: 'dispatch-model' } });
@@ -402,7 +399,7 @@ it('lists a connection error from automatic creation before the worker opens, wi
   mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
   mocks.addGit.mockResolvedValue({ ok: true, path: child.cwd, baseBranch: 'main' });
   mocks.add.mockResolvedValue(child);
-  await expect(runtime.create(parent, undefined, 'first', 'Read B', [], () => true)).rejects.toThrow('Shelf desktop is unavailable');
+  await expect(runtime.create(parent, undefined, 'first', 'Read B', () => true)).rejects.toThrow('Shelf desktop is unavailable');
   expect(runtime.list(parent).tasks[0].workers[0]).toMatchObject({
     available: false, hasDispatchedWork: false, deliveryState: null, initError: 'Shelf desktop is unavailable',
   });
@@ -419,7 +416,7 @@ it.each([
   mocks.get.mockReturnValue({
     ...project, connection: { type: 'ssh' }, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER],
   });
-  await expect(runtime.create(parent, undefined, 'first', 'Read B', [], () => true, {}, provider)).rejects.toThrow(reason);
+  await expect(runtime.create(parent, undefined, 'first', 'Read B', () => true, {}, provider)).rejects.toThrow(reason);
   expect(mocks.lifecycle).not.toHaveBeenCalled();
   expect(mocks.addGit).not.toHaveBeenCalled();
   expect(mocks.add).not.toHaveBeenCalled();
@@ -432,12 +429,12 @@ it('retains the new task and exposes uncertain first delivery without sending ag
   mocks.addGit.mockResolvedValue({ ok: true, path: child.cwd, baseBranch: 'main' });
   mocks.add.mockResolvedValue(child);
   deliver.mockResolvedValue({ state: 'unknown' });
-  const result = await runtime.create(parent, undefined, 'first', 'Read B', ['notes/B.md'], () => true);
+  const result = await runtime.create(parent, undefined, 'first', 'Read B', () => true);
   expect(result).toMatchObject({ taskId: expect.any(String), delivery: { state: 'unknown' } });
   expect(runtime.list(parent)).toMatchObject({ grants: developmentGrants(), tasks: [{ id: result.taskId, workers: [{ delegationId: result.delegationId }] }] });
   await service.ready(worker);
   expect(deliver).toHaveBeenCalledTimes(1);
-  expect(deliver.mock.calls[0][1].content).toContain('Read B\nnotes/B.md');
+  expect(deliver.mock.calls[0][1].content).toContain('Read B');
   expect(mocks.addGit).toHaveBeenCalledTimes(1);
 });
 
@@ -449,11 +446,11 @@ it.each([CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER])('sends %s standalone startup on
   runtime.register();
   const registerStartup = mocks.handle.mock.calls.find(([name]) => name === AUTOPILOT.IPC.STARTUP)![1];
   input.mockRejectedValue(new Error('Queue confirmation timed out; delivery is unknown.'));
-  await registerStartup(null, child.id, 'Read notes', ['notes/A.md', 'notes/B.md']);
+  await registerStartup(null, child.id, 'Read notes');
   expect(input).not.toHaveBeenCalled();
   target.available = true;
   await Promise.all([runtime.ready(target), runtime.ready(target)]);
-  expect(input).toHaveBeenCalledExactlyOnceWith(target, 'Read notes\nnotes/A.md\nnotes/B.md');
+  expect(input).toHaveBeenCalledExactlyOnceWith(target, 'Read notes');
   expect(runtime.list(parent)).toEqual({ grants: developmentGrants(), projectAutoCreate: false, projectAutoCreateProviders: [], profiles: [], tasks: [] });
 });
 
@@ -467,7 +464,7 @@ it.each([
     ...project, autopilotCreateWorktrees: true, allowedAgentProviders,
   });
   expect(runtime.list(parent)).toMatchObject({ projectAutoCreate: true, projectAutoCreateProviders: allowedAgentProviders ?? [] });
-  await expect(runtime.create(parent, undefined, 'blocked', 'Continue', [], () => true, {}, provider))
+  await expect(runtime.create(parent, undefined, 'blocked', 'Continue', () => true, {}, provider))
     .rejects.toThrow('Allowed Agent Providers');
   expect(mocks.addGit).not.toHaveBeenCalled();
   expect(mocks.add).not.toHaveBeenCalled();
@@ -481,7 +478,7 @@ it('rechecks the provider allowlist immediately before Git creation', async () =
     allowedAgentProviders = [];
     check();
   });
-  await expect(runtime.create(parent, undefined, 'blocked', 'Continue', [], () => true))
+  await expect(runtime.create(parent, undefined, 'blocked', 'Continue', () => true))
     .rejects.toThrow('Allowed Agent Providers');
   expect(mocks.add).not.toHaveBeenCalled();
 });
@@ -495,7 +492,7 @@ it('rechecks parent grants at Git mutation and checks project creation independe
   mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: enableCreate, allowedAgentProviders: [CLAUDE_PROVIDER] } : child);
   const other = { ...parent, agentViewId: 'another' };
   expect(runtime.list(other)).toEqual({ tasks: [], grants: developmentGrants(), projectAutoCreate: true, projectAutoCreateProviders: [CLAUDE_PROVIDER], profiles: [] });
-  await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null, grants });
+  await runtime.handoff({ parent, childProjectId: child.id, startupText: null, grants });
   const listed = runtime.list(parent);
   const [task] = listed.tasks;
   expect(listed.grants.merge).toBe(true);
@@ -507,7 +504,7 @@ it('rechecks parent grants at Git mutation and checks project creation independe
   });
   await expect(runtime.integrate(parent, task.id, task.workers[0].delegationId, 'merge', () => true)).rejects.toThrow('permission required: merge');
   mocks.addGit.mockImplementation(async (_request, check) => { enableCreate = false; check(); });
-  await expect(runtime.create(parent, task.id, 'next', 'Continue', [], () => true)).rejects.toThrow('permission required: create');
+  await expect(runtime.create(parent, task.id, 'next', 'Continue', () => true)).rejects.toThrow('permission required: create');
   expect(input).not.toHaveBeenCalled();
 });
 
@@ -523,7 +520,7 @@ it.each([undefined, '', '   '])('rejects new attachment with missing or blank co
 
 it('recovers coordination after restart and dispatches the first work only on explicit send', async () => {
   const original = setup();
-  await original.runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
+  await original.runtime.handoff({ parent, childProjectId: child.id, startupText: null });
   const [task] = original.runtime.list(parent).tasks;
   const id = task.workers[0].delegationId;
   const target = { ...worker, running: true };
@@ -588,7 +585,8 @@ it('preserves the outstanding work ID and uncertain delivery when recovering a c
   const target = { ...worker };
   const { runtime, service, deliver } = setup(() => [parent, target]);
   deliver.mockResolvedValue({ state: 'unknown', error: 'Receipt timed out' });
-  await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'] });
+  service.select(parent, target);
+  await runtime.attach(parent, undefined, target, 'Initial task', () => true);
   const [task] = runtime.list(parent).tasks;
   const id = task.workers[0].delegationId;
   const [status] = service.status(parent, id);
@@ -623,13 +621,13 @@ it('discovers worker profiles and resolves a named profile before creating a wor
     expect(runtime.list(parent).profiles).toEqual([
       { name: 'Implement', provider: CLAUDE_PROVIDER, model: 'profile-model', effort: 'high' },
     ]);
-    await expect(runtime.create(parent, undefined, 'first', 'Implement', [], () => true, {}, undefined, 'Review')).rejects.toThrow('worker role');
-    await expect(runtime.create(parent, undefined, 'first', 'Implement', [], () => true, {}, ANTIGRAVITY_PROVIDER, 'Implement')).rejects.toThrow('provider does not match');
-    await expect(runtime.create(parent, undefined, 'first', 'Implement', [], () => true, {}, undefined, 'Other')).rejects.toThrow('Allowed Agent Providers');
+    await expect(runtime.create(parent, undefined, 'first', 'Implement', () => true, {}, undefined, 'Review')).rejects.toThrow('worker role');
+    await expect(runtime.create(parent, undefined, 'first', 'Implement', () => true, {}, ANTIGRAVITY_PROVIDER, 'Implement')).rejects.toThrow('provider does not match');
+    await expect(runtime.create(parent, undefined, 'first', 'Implement', () => true, {}, undefined, 'Other')).rejects.toThrow('Allowed Agent Providers');
     expect(mocks.addGit).not.toHaveBeenCalled();
     mocks.addGit.mockResolvedValue({ ok: true, path: child.cwd, baseBranch: 'main' });
     mocks.add.mockResolvedValue(child);
-    await runtime.create(parent, undefined, 'first', 'Implement', [], () => true, { model: 'override' }, undefined, ' implement ');
+    await runtime.create(parent, undefined, 'first', 'Implement', () => true, { model: 'override' }, undefined, ' implement ');
     expect(mocks.add).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ pendingWorktreePrefs: { model: 'override' } }));
   } finally {
     setSettings(settings);

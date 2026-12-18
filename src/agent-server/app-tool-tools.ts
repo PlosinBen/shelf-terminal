@@ -1,4 +1,5 @@
 import { CONSULTANT_ROLE, CONSULTATION_OP, CONSULTATION_TOOL, type AgentSessionRole } from '@shared/agent-consultation';
+import { checksRetiredWorktreeFiles, RETIRED_WORKTREE_FILE_ARGS } from '@shared/worktree-dispatch-compat';
 import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
 import { NOTE_ASSIGNMENT, noteAssignmentActionSchema, workNoteFields } from '@shared/note-assignment';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
@@ -77,20 +78,19 @@ export const BROWSER_OPEN_DESC =
   + 'decides).';
 
 export const PROPOSE_WORKTREE_CREATE_DESC =
-  'Open the New Worktree dialog for the current parent project, optionally prefilled with a suggested branch, feature-note file(s), '
+  'Open the New Worktree dialog for the current parent project, optionally prefilled with a suggested branch, a Work Note and reference Notes, '
   + 'and agent provider key. Use for manual Create or when shelf_list_autopilots does not authorize automatic creation for the desired provider. '
   + 'This tool creates nothing. The user reviews and may override the branch, selected notes, Agent view '
   + 'and Terminal view before pressing Create. Agent defaults to none and Terminal defaults to enabled; at least one initial view '
-  + 'is required. On confirmation Shelf creates the Git worktree and child project, migrates selected notes, and connects the child. '
+  + 'is required. On confirmation Shelf creates the Git worktree and child project, and connects the child. '
   + 'With a parent Agent, child Agent and working notes, the user can confirm Autopilot to delegate the notes and keep coordinating in the parent. '
   + 'Startup views follow the final selections with fresh Agent identity. Same-provider Agent preferences are copied from the selected parent View; without a matching provider, defaults apply. Other project setup is inherited. '
-  + 'Calls from a worktree child are rejected. Args: branch (optional suggested branch), note (optional legacy single feature-note '
-  + 'filename/path), notes (optional feature-note filenames/paths), agent (optional registered provider key, not a model or session; '
-  + 'invalid or unavailable keys are rejected).';
+  + 'Calls from a worktree child are rejected. '
+  + 'The optional agent must be a registered provider key.';
 
 export const PROPOSE_WORKTREE_FINISH_DESC =
   'Open the Finish Worktree gate for the current worktree child. This tool merges or removes nothing. The user reviews the target '
-  + 'and confirms Finish. Full Finish requires resolved feature notes and a clean child worktree, fast-forwards the selected target, '
+  + 'and confirms Finish. Full Finish requires a clean child worktree and protection for any remaining legacy files, fast-forwards the selected target, '
   + 'and removes the child checkout, project and source branch. Only merge retains the entire environment. Long-term worktrees require Only merge. Calls outside a '
   + 'worktree child are rejected.';
 
@@ -148,9 +148,9 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
   { name: A.TOOL.CANDIDATES, operation: A.OP.CANDIDATES, inputSchema: taskToolArgs.CANDIDATES.shape,
     description: 'List saved worktree Agents belonging to this parent project, including unavailable reasons. taskId is optional before the first task.' },
   { name: A.TOOL.ATTACH, operation: A.OP.ATTACH, inputSchema: taskToolArgs.ATTACH.shape,
-    description: 'Attach a saved worktree Agent and dispatch non-empty content once. Omit taskId to create a task. To recover a registered worker, pass its saved taskId, projectId and agentViewId and omit content. Successful recovery resumes coordination under existing grants, sends no work, and returns recovered: true with needsDispatch indicating whether work has never been dispatched. A connection failure returns the actual error and leaves the worker registered for another recovery attempt. Check execution and dispatch history before sending work. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.' },
+    description: 'Attach a saved worktree Agent and dispatch non-empty content once. For development, supply workNote and optional referenceNotes by ID and revision. Omit taskId to create a task. To recover a registered worker, pass its saved taskId, projectId and agentViewId and omit content. Successful recovery resumes coordination under existing grants, sends no work, and returns recovered: true with needsDispatch indicating whether work has never been dispatched. A connection failure returns the actual error and leaves the worker registered for another recovery attempt. Check execution and dispatch history before sending work. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.' },
   { name: A.TOOL.CREATE, operation: A.OP.CREATE, inputSchema: taskToolArgs.CREATE.shape,
-    description: 'Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Use profiles from discovery to select a named configuration. Without a profile or provider, the parent provider is used. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. Optional notes must be selected repo-relative working notes. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.' },
+    description: 'Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Use profiles from discovery to select a named configuration. Without a profile or provider, the parent provider is used. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. For development dispatch, provide workNote and any referenceNotes by ID and revision. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.' },
   { name: A.TOOL.MERGE, operation: A.OP.MERGE, inputSchema: taskToolArgs.MERGE.shape,
     description: 'Fast-forward the assigned worker into the local target currently authorized for this parent. Check the returned Git outcome before proceeding.' },
   { name: A.TOOL.CLOSE, operation: A.OP.CLOSE, inputSchema: taskToolArgs.CLOSE.shape,
@@ -160,7 +160,7 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
     inputSchema: { projectId: z.string(), agentViewId: z.string(), content: z.string() } },
   { name: D.TOOL.CANCEL, description: 'As the owning Autopilot parent, interrupt one running assignment by delegationId and workId. Status exposes activeWorkId. Returns interrupt_requested or not_running. Keep the delegation for follow-up work.', operation: D.OP.CANCEL,
     inputSchema: { delegationId: z.string(), workId: z.string() } },
-  { name: D.TOOL.SEND, description: 'Send the next text task within your existing delegation. Autopilot returns busy while the child has outstanding work. Nothing is queued on busy. Review reports or check status before deciding the next step. Intervention rejects sends. Never automatically retry uncertain delivery.', operation: D.OP.SEND,
+  { name: D.TOOL.SEND, description: 'Send the next task within your existing delegation. For development, supply the current Work Note revision and any reference Notes. Autopilot returns busy while the child has outstanding work. Nothing is queued on busy. Review reports or check status before deciding the next step. Intervention rejects sends. Never automatically retry uncertain delivery.', operation: D.OP.SEND,
     inputSchema: { delegationId: z.string(), content: z.string(), ...workNoteFields } },
   { name: NOTE_ASSIGNMENT.TOOL.CHANGE, operation: NOTE_ASSIGNMENT.OP.CHANGE, inputSchema: noteAssignmentActionSchema.shape,
     description: 'As the assigning parent, reclaim a Work Note or accept it as Done. Supply its current revision, assignment ID and delegation ID. To start acceptance, supply expectedWorkId from the current assignment and wait for that round to finish.' },
@@ -231,8 +231,6 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
     name: 'propose_worktree_create', description: PROPOSE_WORKTREE_CREATE_DESC, operation: 'worktree.propose_create',
     inputSchema: {
       branch: z.string().optional().describe('suggested new branch name'),
-      note: z.string().optional().describe('legacy single feature note filename/path to preselect'),
-      notes: z.array(z.string()).optional().describe('feature note filenames/paths to preselect'),
       ...workNoteFields,
       agent: z.string().optional().describe('registered provider key to preselect for Agent view; not a model or existing session'),
     },
@@ -254,8 +252,18 @@ export function shelfBridgeTools(role?: AgentSessionRole): readonly BridgeToolSp
 /** These tools map declared input fields directly to the same main-op fields.
  * Select only schema keys (including omitted optional values), matching the old
  * explicit destructuring. SDK adapters validate input; this does not parse it. */
+export function bridgeToolInputSchema(tool: BridgeToolSpec) {
+  // Preserve retired arguments through validation so Main can reject a nonempty
+  // file selection while discovery advertises only Work Note fields.
+  return checksRetiredWorktreeFiles(tool.operation) ? z.looseObject(tool.inputSchema) : tool.inputSchema;
+}
+
 export function bridgeToolArgs(tool: BridgeToolSpec, input: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.keys(tool.inputSchema).map(key => [key, input[key]]));
+  const args = Object.fromEntries(Object.keys(tool.inputSchema).map(key => [key, input[key]]));
+  if (checksRetiredWorktreeFiles(tool.operation)) {
+    for (const key of RETIRED_WORKTREE_FILE_ARGS) if (Object.hasOwn(input, key)) args[key] = input[key];
+  }
+  return args;
 }
 
 export interface BridgeToolText {

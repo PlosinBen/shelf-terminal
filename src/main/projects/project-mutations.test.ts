@@ -148,8 +148,8 @@ describe('queued project mutation intents', () => {
     await repo.save({ ...repo.get('p')!, parentProjectId: 'parent', worktreeBranch: 'feature',
       worktreeState: { availability: 'valid', identity: null }, featureNoteDir: 'notes' });
     await repo.mutate('p', { kind: M.EDIT, edits: [{ field: 'name', before: 'original', value: 'edited' }] });
-    expect(repo.get('p')).toMatchObject({ worktreeBranch: 'feature', worktreeState: { availability: 'valid' } });
-    await expect(repo.mutate('p', { kind: M.EDIT, edits: [{ field: 'featureNoteDir', before: 'notes', value: 'other' }] })).rejects.toThrow('read-only');
+    expect(repo.get('p')).toMatchObject({ worktreeBranch: 'feature', featureNoteDir: 'notes', worktreeState: { availability: 'valid' } });
+    await expect(repo.mutate('p', { kind: M.EDIT, edits: [{ field: 'featureNoteDir', before: 'notes', value: 'other' }] } as never)).rejects.toThrow('Invalid');
     await repo.reconcileWorktrees(repo.getAll(), [{ ...repo.get('p')!, worktreeState: { availability: 'missing', identity: null } }], []);
     await expect(repo.mutate('p', { kind: M.EDIT, edits: [] })).rejects.toThrow('unavailable');
   });

@@ -1640,8 +1640,14 @@ button.git-line-number:hover {
 
 .autopilot-note-detail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: var(--space-1);
   padding-block: var(--space-1);
   overflow-wrap: anywhere;
+}
+
+.autopilot-note-detail > .panel-action-bar {
+  flex-wrap: wrap;
+  max-width: 100%;
 }

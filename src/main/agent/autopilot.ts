@@ -8,6 +8,7 @@ import { workerView } from './worker-prefs';
 import type { WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import path from 'node:path';
 import { app, ipcMain, type BrowserWindow } from 'electron';
+import { withoutLegacyWorktreeFiles } from '@shared/worktree-dispatch-compat';
 import { AUTOPILOT as A, AUTOPILOT_WORKER_ROLE, developmentGrants, releaseWorkerSchema, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot, type ReleaseWorker } from '@shared/autopilot';
 import { AUTOPILOT_FOLD_LABEL, DELEGATION as D, sameAgentView, type DelegationView, type AgentViewRef, type HandoffFold, type WorktreeHandoff } from '@shared/agent-delegation';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
@@ -15,13 +16,10 @@ import { WORKTREE_MERGE, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { buildWorktreeChildConfig, validateWorktreeAgent, type WorktreeStartupOptions } from '@shared/worktree-child-config';
 import type { AgentViewConfig, Project } from '@shared/projects';
 import { getProjectsRepository } from '../projects/repository-provider';
-import { createConnector } from '../connector';
 import { addGitWorktree } from '../worktree/add';
 import { inspectWorktreeSource, setWorktreeLifecycle } from '../worktree/reconcile';
 import { mergeWorktreeProject } from '../worktree/merge-service';
 import { closeIntegratedWorker } from '../worktree/autopilot-close';
-import { listFeatureNotes } from '../worktree/feature-notes';
-import { migrateFeatureNotes } from '../worktree/note-migration';
 import { AutopilotTasks } from './autopilot-tasks';
 import type { DelegationService } from './delegation';
 import { log } from '@shared/logger';
@@ -274,19 +272,16 @@ export function createAutopilot(deps: Dependencies) {
     }
     requireProjectAgentProvider(project, project.agentViews[id].provider, import.meta.env.DEV);
     const selection = validateSelection(request);
-    if (!Array.isArray(request.notePaths) || (!request.notePaths.length && !selection) || request.notePaths.some(p => typeof p !== 'string' || !p.trim())) throw new Error('Select working notes');
+    withoutLegacyWorktreeFiles(request);
+    if (!selection && request.startupText !== null) throw new Error('Select a Work Note');
     const instruction = request.startupText === undefined ? WORKTREE_STARTUP_MESSAGE : request.startupText;
-    const content = instruction === null ? undefined : request.notePaths.length ? compose(instruction, request.notePaths) : instruction;
+    const content = instruction ?? undefined;
     if (selection && !content?.trim()) throw new Error('Work Note selection requires a startup message');
     if (selection) await preflightWorkNote(parent, selection);
     const worker = viewFor(project, id);
     bind(parent, worker, content, w => tasks().create(request.parent, request.goal || project.worktreeBranch || project.name,
       request.grants ?? developmentGrants(project.baseBranch ?? ''), w), selection);
     if (worker.available) await deps.service.ready(worker);
-  }
-  function compose(instruction: string, paths: string[]) {
-    if (typeof instruction !== 'string' || !instruction.trim() || !paths.length || paths.some(p => typeof p !== 'string' || !p.trim())) throw new Error('Startup requires a message and selected notes');
-    return instruction + '\n' + paths.join('\n');
   }
   async function ready(view: DelegationView) {
     const current = deps.views().find(v => v.tabId === view.tabId && sameAgentView(v, view));
@@ -446,7 +441,7 @@ export function createAutopilot(deps: Dependencies) {
     }
     return deps.service.status(caller, id)[0];
   }
-  async function create(caller: DelegationView, taskId: string | undefined, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}, provider?: string, profileName?: string, workNotes?: WorkNoteSelection) {
+  async function create(caller: DelegationView, taskId: string | undefined, branch: string, content: string, active: () => boolean, draft: WorktreePrefsDraft = {}, provider?: string, profileName?: string, workNotes?: WorkNoteSelection) {
     const selection = validateSelection(workNotes);
     const checkParent = () => {
       if (!active()) throw new Error('Parent channel closed');
@@ -476,19 +471,12 @@ export function createAutopilot(deps: Dependencies) {
       assertAntigravityPlatformSupport(parent.connection.type, process.platform, process.arch);
     }
     const startup: WorktreeStartupOptions = { startupAgentProvider: target, startupTerminal: false };
-    const git = createConnector(parent.connection);
     setWorktreeLifecycle(parent.id, true);
     let worker: DelegationView;
     let id: string;
     let assignedTaskId: string;
     let createdPath: string | undefined;
     try {
-      if (notes.length) {
-        if (!parent.featureNoteDir) throw new Error('No working note directory configured');
-        const listed = await listFeatureNotes(git, parent.cwd, parent.featureNoteDir);
-        if (!listed.ok) throw new Error(listed.error);
-        if (notes.some(p => !listed.notes.some(n => n.path === p))) throw new Error('Select notes in the parent working note directory');
-      }
       const snapshot: AgentViewConfig = { ...workerView(target, undefined, draft, profile), role: AUTOPILOT_WORKER_ROLE };
       const added = await addGitWorktree({ connection: parent.connection, cwd: parent.cwd, branch, newBranch: true, startup }, check);
       if (!added.ok || !added.path) throw new Error(added.error ?? 'Worktree creation failed');
@@ -497,10 +485,9 @@ export function createAutopilot(deps: Dependencies) {
         baseBranch: added.baseBranch, agentSnapshotId: crypto.randomUUID() }), snapshot);
       const win = deps.window();
       if (win && !win.isDestroyed()) win.webContents.send(IPC.PROJECT_CHANGED);
-      if (notes.length) await migrateFeatureNotes(git, parent.cwd, project.cwd, notes);
       check();
       worker = viewFor(project, Object.keys(project.agentViews)[0]);
-      id = bind(caller, worker, notes.length ? compose(content, notes) : content, w => {
+      id = bind(caller, worker, content, w => {
         if (taskId === undefined) return tasks().create(caller, content.slice(0, 120), developmentGrants(), w);
         tasks().add(taskId, w);
       }, selection, active);
@@ -660,12 +647,14 @@ export function createAutopilot(deps: Dependencies) {
       if (!isMainWindowFrame(event)) throw new Error('Settling a worker request requires the Shelf window');
       pending.get(id)?.settle(error);
     });
-    ipcMain.handle(A.IPC.STARTUP, async (_event, projectId: string, instruction: string, paths: string[]) => {
+    ipcMain.handle(A.IPC.STARTUP, async (_event, projectId: string, instruction: string, legacyPaths?: unknown) => {
+      withoutLegacyWorktreeFiles({ notePaths: legacyPaths });
+      if (typeof instruction !== 'string' || !instruction.trim()) throw new Error('Startup requires a message');
       const project = repo().get(projectId);
       const id = project?.defaultTabs.find(t => t.kind === 'agent')?.sessionId;
       if (!project?.parentProjectId || !id || !project.agentViews[id]) throw new Error('Invalid startup Agent');
       const view = viewFor(project, id);
-      startups.set(startupKey(view), { text: compose(instruction, paths) });
+      startups.set(startupKey(view), { text: instruction });
       await ready(view);
     });
   }

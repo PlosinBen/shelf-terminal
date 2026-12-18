@@ -163,8 +163,7 @@ type ProjectMutationResult = { ok: true; sessionId?: string } | { ok: false; con
 Project Edit captures a baseline on opening and submits only changed fields. Background view refreshes
 do not reset its draft. Save freezes the form until completion, closes only after mutation and refresh
 succeed, and preserves the draft on error/conflict. A conflict refreshes saved values before offering
-explicit Reset Changes; no automatic overwrite or draft replacement occurs. Child feature-note bindings
-remain read-only at both editor and main boundaries. The child editor is titled Edit Worktree,
+explicit Reset Changes; no automatic overwrite or draft replacement occurs. The child editor is titled Edit Worktree,
 shows its branch (or its saved project name when the branch is absent) in the disabled Name input,
 and omits name edits. Edit Project initially focuses Name. Edit Worktree initially focuses Init Script.
 A backdrop click leaves either editor open. Escape closes an open tab color picker first. With the
@@ -253,11 +252,9 @@ When the active project is editable and has no Quick Commands, the picker offers
 
 The latest project notice replaces the previous one. Worktree merge completion uses success styling. Quick Command refusal and incomplete Agent history cleanup use warning styling. The notice expires after six seconds. Hover and keyboard focus within the visible banner pause the countdown, which resumes with the remaining time after both leave. The dismiss button clears it immediately.
 
-## Feature-note directory binding
+## Retired checkout directory
 
-Canonical field: `Project.featureNoteDir`.
-
-`null` disables worktree feature-note listing, migration, Finish note preflight, and Abandon note-discard confirmation. A configured value is a normalized repo-relative POSIX directory. Main projects may edit or clear it; child projects expose their copied snapshot as read-only and do not follow later parent edits.
+The project codec preserves the old `featureNoteDir` field on load, save and backup restore. Existing child snapshots are read-only through project edits. Main uses a child's saved value only to protect files and attachments during checkout deletion. New and discovered children receive no binding. See [worktree#13](../context/worktree.md#worktree13--preserve-existing-child-checkout-files).
 
 ## Automatic worktree creation
 

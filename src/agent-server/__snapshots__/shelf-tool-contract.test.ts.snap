@@ -398,9 +398,10 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_list_worktree_agents",
   },
   {
-    "description": "Attach a saved worktree Agent and dispatch non-empty content once. Omit taskId to create a task. To recover a registered worker, pass its saved taskId, projectId and agentViewId and omit content. Successful recovery resumes coordination under existing grants, sends no work, and returns recovered: true with needsDispatch indicating whether work has never been dispatched. A connection failure returns the actual error and leaves the worker registered for another recovery attempt. Check execution and dispatch history before sending work. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.",
+    "description": "Attach a saved worktree Agent and dispatch non-empty content once. For development, supply workNote and optional referenceNotes by ID and revision. Omit taskId to create a task. To recover a registered worker, pass its saved taskId, projectId and agentViewId and omit content. Successful recovery resumes coordination under existing grants, sends no work, and returns recovered: true with needsDispatch indicating whether work has never been dispatched. A connection failure returns the actual error and leaves the worker registered for another recovery attempt. Check execution and dispatch history before sending work. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {},
       "properties": {
         "agentViewId": {
           "minLength": 1,
@@ -472,9 +473,10 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_attach_worktree",
   },
   {
-    "description": "Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Use profiles from discovery to select a named configuration. Without a profile or provider, the parent provider is used. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. Optional notes must be selected repo-relative working notes. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.",
+    "description": "Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Use profiles from discovery to select a named configuration. Without a profile or provider, the parent provider is used. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. For development dispatch, provide workNote and any referenceNotes by ID and revision. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {},
       "properties": {
         "branch": {
           "minLength": 1,
@@ -493,13 +495,6 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "maxLength": 512,
           "minLength": 1,
           "type": "string",
-        },
-        "notes": {
-          "items": {
-            "minLength": 1,
-            "type": "string",
-          },
-          "type": "array",
         },
         "profile": {
           "minLength": 1,
@@ -631,6 +626,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "description": "Compatibility entry: consume shelf_select_agent approval and start an Autopilot task for that worker. Reports use the automatic parent queue, never manual Collect. Returns delegationId and delivery status. Prefer shelf_attach_worktree.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {},
       "properties": {
         "agentViewId": {
           "type": "string",
@@ -672,9 +668,10 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_cancel_delegation_work",
   },
   {
-    "description": "Send the next text task within your existing delegation. Autopilot returns busy while the child has outstanding work. Nothing is queued on busy. Review reports or check status before deciding the next step. Intervention rejects sends. Never automatically retry uncertain delivery.",
+    "description": "Send the next task within your existing delegation. For development, supply the current Work Note revision and any reference Notes. Autopilot returns busy while the child has outstanding work. Nothing is queued on busy. Review reports or check status before deciding the next step. Intervention rejects sends. Never automatically retry uncertain delivery.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {},
       "properties": {
         "content": {
           "type": "string",
@@ -1083,9 +1080,10 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "browser_open",
   },
   {
-    "description": "Open the New Worktree dialog for the current parent project, optionally prefilled with a suggested branch, feature-note file(s), and agent provider key. Use for manual Create or when shelf_list_autopilots does not authorize automatic creation for the desired provider. This tool creates nothing. The user reviews and may override the branch, selected notes, Agent view and Terminal view before pressing Create. Agent defaults to none and Terminal defaults to enabled; at least one initial view is required. On confirmation Shelf creates the Git worktree and child project, migrates selected notes, and connects the child. With a parent Agent, child Agent and working notes, the user can confirm Autopilot to delegate the notes and keep coordinating in the parent. Startup views follow the final selections with fresh Agent identity. Same-provider Agent preferences are copied from the selected parent View; without a matching provider, defaults apply. Other project setup is inherited. Calls from a worktree child are rejected. Args: branch (optional suggested branch), note (optional legacy single feature-note filename/path), notes (optional feature-note filenames/paths), agent (optional registered provider key, not a model or session; invalid or unavailable keys are rejected).",
+    "description": "Open the New Worktree dialog for the current parent project, optionally prefilled with a suggested branch, a Work Note and reference Notes, and agent provider key. Use for manual Create or when shelf_list_autopilots does not authorize automatic creation for the desired provider. This tool creates nothing. The user reviews and may override the branch, selected notes, Agent view and Terminal view before pressing Create. Agent defaults to none and Terminal defaults to enabled; at least one initial view is required. On confirmation Shelf creates the Git worktree and child project, and connects the child. With a parent Agent, child Agent and working notes, the user can confirm Autopilot to delegate the notes and keep coordinating in the parent. Startup views follow the final selections with fresh Agent identity. Same-provider Agent preferences are copied from the selected parent View; without a matching provider, defaults apply. Other project setup is inherited. Calls from a worktree child are rejected. The optional agent must be a registered provider key.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {},
       "properties": {
         "agent": {
           "description": "registered provider key to preselect for Agent view; not a model or existing session",
@@ -1094,17 +1092,6 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
         "branch": {
           "description": "suggested new branch name",
           "type": "string",
-        },
-        "note": {
-          "description": "legacy single feature note filename/path to preselect",
-          "type": "string",
-        },
-        "notes": {
-          "description": "feature note filenames/paths to preselect",
-          "items": {
-            "type": "string",
-          },
-          "type": "array",
         },
         "referenceNotes": {
           "items": {
@@ -1175,7 +1162,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "merge_worktree",
   },
   {
-    "description": "Open the Finish Worktree gate for the current worktree child. This tool merges or removes nothing. The user reviews the target and confirms Finish. Full Finish requires resolved feature notes and a clean child worktree, fast-forwards the selected target, and removes the child checkout, project and source branch. Only merge retains the entire environment. Long-term worktrees require Only merge. Calls outside a worktree child are rejected.",
+    "description": "Open the Finish Worktree gate for the current worktree child. This tool merges or removes nothing. The user reviews the target and confirms Finish. Full Finish requires a clean child worktree and protection for any remaining legacy files, fast-forwards the selected target, and removes the child checkout, project and source branch. Only merge retains the entire environment. Long-term worktrees require Only merge. Calls outside a worktree child are rejected.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {},
@@ -1627,12 +1614,13 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_list_worktree_agents",
   },
   {
-    "description": "Attach a saved worktree Agent and dispatch non-empty content once. Omit taskId to create a task. To recover a registered worker, pass its saved taskId, projectId and agentViewId and omit content. Successful recovery resumes coordination under existing grants, sends no work, and returns recovered: true with needsDispatch indicating whether work has never been dispatched. A connection failure returns the actual error and leaves the worker registered for another recovery attempt. Check execution and dispatch history before sending work. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.",
+    "description": "Attach a saved worktree Agent and dispatch non-empty content once. For development, supply workNote and optional referenceNotes by ID and revision. Omit taskId to create a task. To recover a registered worker, pass its saved taskId, projectId and agentViewId and omit content. Successful recovery resumes coordination under existing grants, sends no work, and returns recovered: true with needsDispatch indicating whether work has never been dispatched. A connection failure returns the actual error and leaves the worker registered for another recovery attempt. Check execution and dispatch history before sending work. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.",
     "execution": {
       "taskSupport": "forbidden",
     },
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {},
       "properties": {
         "agentViewId": {
           "minLength": 1,
@@ -1704,12 +1692,13 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_attach_worktree",
   },
   {
-    "description": "Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Use profiles from discovery to select a named configuration. Without a profile or provider, the parent provider is used. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. Optional notes must be selected repo-relative working notes. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.",
+    "description": "Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Use profiles from discovery to select a named configuration. Without a profile or provider, the parent provider is used. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. For development dispatch, provide workNote and any referenceNotes by ID and revision. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.",
     "execution": {
       "taskSupport": "forbidden",
     },
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {},
       "properties": {
         "branch": {
           "minLength": 1,
@@ -1728,13 +1717,6 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "maxLength": 512,
           "minLength": 1,
           "type": "string",
-        },
-        "notes": {
-          "items": {
-            "minLength": 1,
-            "type": "string",
-          },
-          "type": "array",
         },
         "profile": {
           "minLength": 1,
@@ -1877,6 +1859,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     },
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {},
       "properties": {
         "agentViewId": {
           "type": "string",
@@ -1921,12 +1904,13 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_cancel_delegation_work",
   },
   {
-    "description": "Send the next text task within your existing delegation. Autopilot returns busy while the child has outstanding work. Nothing is queued on busy. Review reports or check status before deciding the next step. Intervention rejects sends. Never automatically retry uncertain delivery.",
+    "description": "Send the next task within your existing delegation. For development, supply the current Work Note revision and any reference Notes. Autopilot returns busy while the child has outstanding work. Nothing is queued on busy. Review reports or check status before deciding the next step. Intervention rejects sends. Never automatically retry uncertain delivery.",
     "execution": {
       "taskSupport": "forbidden",
     },
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {},
       "properties": {
         "content": {
           "type": "string",
@@ -2382,12 +2366,13 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "browser_open",
   },
   {
-    "description": "Open the New Worktree dialog for the current parent project, optionally prefilled with a suggested branch, feature-note file(s), and agent provider key. Use for manual Create or when shelf_list_autopilots does not authorize automatic creation for the desired provider. This tool creates nothing. The user reviews and may override the branch, selected notes, Agent view and Terminal view before pressing Create. Agent defaults to none and Terminal defaults to enabled; at least one initial view is required. On confirmation Shelf creates the Git worktree and child project, migrates selected notes, and connects the child. With a parent Agent, child Agent and working notes, the user can confirm Autopilot to delegate the notes and keep coordinating in the parent. Startup views follow the final selections with fresh Agent identity. Same-provider Agent preferences are copied from the selected parent View; without a matching provider, defaults apply. Other project setup is inherited. Calls from a worktree child are rejected. Args: branch (optional suggested branch), note (optional legacy single feature-note filename/path), notes (optional feature-note filenames/paths), agent (optional registered provider key, not a model or session; invalid or unavailable keys are rejected).",
+    "description": "Open the New Worktree dialog for the current parent project, optionally prefilled with a suggested branch, a Work Note and reference Notes, and agent provider key. Use for manual Create or when shelf_list_autopilots does not authorize automatic creation for the desired provider. This tool creates nothing. The user reviews and may override the branch, selected notes, Agent view and Terminal view before pressing Create. Agent defaults to none and Terminal defaults to enabled; at least one initial view is required. On confirmation Shelf creates the Git worktree and child project, and connects the child. With a parent Agent, child Agent and working notes, the user can confirm Autopilot to delegate the notes and keep coordinating in the parent. Startup views follow the final selections with fresh Agent identity. Same-provider Agent preferences are copied from the selected parent View; without a matching provider, defaults apply. Other project setup is inherited. Calls from a worktree child are rejected. The optional agent must be a registered provider key.",
     "execution": {
       "taskSupport": "forbidden",
     },
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {},
       "properties": {
         "agent": {
           "description": "registered provider key to preselect for Agent view; not a model or existing session",
@@ -2396,17 +2381,6 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
         "branch": {
           "description": "suggested new branch name",
           "type": "string",
-        },
-        "note": {
-          "description": "legacy single feature note filename/path to preselect",
-          "type": "string",
-        },
-        "notes": {
-          "description": "feature note filenames/paths to preselect",
-          "items": {
-            "type": "string",
-          },
-          "type": "array",
         },
         "referenceNotes": {
           "items": {
@@ -2480,7 +2454,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "merge_worktree",
   },
   {
-    "description": "Open the Finish Worktree gate for the current worktree child. This tool merges or removes nothing. The user reviews the target and confirms Finish. Full Finish requires resolved feature notes and a clean child worktree, fast-forwards the selected target, and removes the child checkout, project and source branch. Only merge retains the entire environment. Long-term worktrees require Only merge. Calls outside a worktree child are rejected.",
+    "description": "Open the Finish Worktree gate for the current worktree child. This tool merges or removes nothing. The user reviews the target and confirms Finish. Full Finish requires a clean child worktree and protection for any remaining legacy files, fast-forwards the selected target, and removes the child checkout, project and source branch. Only merge retains the entire environment. Long-term worktrees require Only merge. Calls outside a worktree child are rejected.",
     "execution": {
       "taskSupport": "forbidden",
     },

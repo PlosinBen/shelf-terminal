@@ -37,7 +37,8 @@ export interface Project {
   readonly envPlain: Readonly<Record<string, string>>;
   readonly defaultTabs: readonly ReadonlyDeep<TabTemplate>[];
   readonly quickCommands: readonly ReadonlyDeep<QuickCommand>[];
-  readonly featureNoteDir: string | null;
+  /** Retired persistence field. A nonempty value protects an existing child checkout. */
+  readonly featureNoteDir?: string | null;
   readonly pinned?: boolean;
   readonly longTermWorktree?: boolean;
   readonly autopilotCreateWorktrees?: boolean;
@@ -66,7 +67,6 @@ export interface ProjectCreateInput {
   readonly envPlain?: Readonly<Record<string, string>>;
   readonly defaultTabs?: readonly ReadonlyDeep<TabTemplate>[];
   readonly quickCommands?: readonly ReadonlyDeep<QuickCommand>[];
-  readonly featureNoteDir?: string | null;
   readonly parentProjectId?: ProjectId | null;
   readonly worktreeBranch?: string | null;
   readonly worktreeState?: WorktreeState | null;

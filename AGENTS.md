@@ -52,4 +52,4 @@ Begin every user-facing final reply in natural language with `Ben,`. If the requ
 
 - 目前版本提供新版 Notes MCP 時，正式開發派工指定一份 Active 工作 Note，並帶上該 Note 的 ID 與 revision。共用規格可作為同 root 的參考 Notes。續派同一工作時沿用工作 Note 並取得最新 revision。
 - 驗收前核對回報與整合結果，等待該份工作 Note 的當輪結束，再以目前指派回傳的 work ID 作為 `expectedWorkId` 提交專用驗收。收回保留 Active Note 與工作樹。等待、斷線及中斷當輪都可能仍有有效指派。
-- 舊任務或目前版本缺少新版 MCP 時，沿用既有相容接續。選取舊 Feature Note 檔案時，保留既有搬移、還原與關閉檢查。
+- 新版 Shelf 以 root Notes 接續開發。需要從工作檔接續時，先用 Notes 匯入並確認原件與附件已留存。舊版本上的未綁定任務依原指派接續，切換到新版後以 Work Note 的 ID 與 revision 派工。

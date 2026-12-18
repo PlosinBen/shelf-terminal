@@ -2,6 +2,7 @@ import { CONSULTATION_OP } from '@shared/agent-consultation';
 import { NOTE_ASSIGNMENT, noteAssignmentActionSchema, workNoteSelectionSchema } from '@shared/note-assignment';
 import type { AgentProvider } from '@shared/types';
 import type { ConsultationManager } from './consultation';
+import { withoutLegacyWorktreeFiles } from '@shared/worktree-dispatch-compat';
 import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
 import { WORKTREE_MERGE as M, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { BOARD_OP } from '@shared/agent-message-board';
@@ -38,8 +39,6 @@ import { requestWebPermission } from '../web-permission';
 import { requestBrowserOpen, openWebTab } from '../browser-open';
 import { getMainWindow } from '../app-state';
 import { getProjectsRepository } from '../projects/repository-provider';
-import { createConnector } from '../connector';
-import { listFeatureNotes } from '../worktree/feature-notes';
 import { IPC } from '@shared/ipc-channels';
 import { SHELF_MCP, isShelfMcpEndpointId } from '@shared/shelf-mcp';
 import { shelfMcpAuthority } from './shelf-mcp-authority';
@@ -90,66 +89,6 @@ interface AppToolDef {
   /** Safe (read-only) ops need no user confirmation; mutations do. */
   safe: boolean;
   run: (args: Record<string, unknown>, ctx: AppToolContext) => Promise<unknown>;
-}
-
-function normalizeProposedNotePaths(args: Record<string, unknown>): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const add = (value: unknown) => {
-    if (typeof value !== 'string') return;
-    const notePath = value.trim();
-    if (!notePath || seen.has(notePath)) return;
-    seen.add(notePath);
-    out.push(notePath);
-  };
-  add(args.note);
-  if (Array.isArray(args.notes)) {
-    for (const note of args.notes) add(note);
-  }
-  return out;
-}
-
-async function resolveProposedNotePaths(projectId: string, identifiers: readonly string[]): Promise<string[]> {
-  if (identifiers.length === 0) return [];
-
-  const project = getProjectsRepository().get(projectId);
-  if (!project) throw new Error(`project not found: ${projectId}`);
-  if (!project.featureNoteDir) {
-    throw new Error('cannot propose feature notes: this project has no feature note directory configured');
-  }
-
-  const listed = await listFeatureNotes(
-    createConnector(project.connection),
-    project.cwd,
-    project.featureNoteDir,
-  );
-  if (!listed.ok) throw new Error(`cannot list configured feature notes: ${listed.error}`);
-
-  const byPath = new Map(listed.notes.map((note) => [note.path, note.path]));
-  const byBasename = new Map<string, string[]>();
-  for (const note of listed.notes) {
-    const basename = note.path.split('/').pop() ?? note.path;
-    byBasename.set(basename, [...(byBasename.get(basename) ?? []), note.path]);
-  }
-
-  const resolved: string[] = [];
-  const seen = new Set<string>();
-  for (const identifier of identifiers) {
-    let canonical = byPath.get(identifier);
-    if (!canonical) {
-      const basenameMatches = byBasename.get(identifier) ?? [];
-      if (basenameMatches.length > 1) {
-        throw new Error(`ambiguous feature note identifier: ${identifier}`);
-      }
-      canonical = basenameMatches[0];
-    }
-    if (!canonical) throw new Error(`feature note not found: ${identifier}`);
-    if (!seen.has(canonical)) {
-      seen.add(canonical);
-      resolved.push(canonical);
-    }
-  }
-  return resolved;
 }
 
 function exactDelegationArgs(args: Record<string, unknown>, allowed: string[]) {
@@ -247,7 +186,7 @@ const REGISTRY: Record<string, AppToolDef> = {
     const { api, caller } = taskCaller(ctx); return api.candidates(caller, taskId);
   } },
   [A.OP.ATTACH]: { safe: false, run: async (args, ctx) => {
-    const input = taskToolArgs.ATTACH.strict().parse(args);
+    const input = taskToolArgs.ATTACH.strict().parse(withoutLegacyWorktreeFiles(args));
     const { api, caller, active } = taskCaller(ctx);
     if (input.content && api.needsConsent(caller, input.taskId, input)) {
       const selection = await selectDelegationTarget(ctx, input, input.taskId);
@@ -256,9 +195,9 @@ const REGISTRY: Record<string, AppToolDef> = {
     return api.attach(caller, input.taskId, input, input.content, active, input);
   } },
   [A.OP.CREATE]: { safe: false, run: async (args, ctx) => {
-    const input = taskToolArgs.CREATE.strict().parse(args);
+    const input = taskToolArgs.CREATE.strict().parse(withoutLegacyWorktreeFiles(args));
     const { api, caller, active } = taskCaller(ctx);
-    return api.create(caller, input.taskId, input.branch, input.content, input.notes ?? [], active, { model: input.model, effort: input.effort }, input.provider, input.profile, input);
+    return api.create(caller, input.taskId, input.branch, input.content, active, { model: input.model, effort: input.effort }, input.provider, input.profile, input);
   } },
   [NOTE_ASSIGNMENT.OP.CHANGE]: { safe: false, run: async (args, ctx) => {
     const { api, caller, active } = taskCaller(ctx);
@@ -276,11 +215,13 @@ const REGISTRY: Record<string, AppToolDef> = {
     exactDelegationArgs(args, []); return selectDelegationTarget(ctx);
   } },
   [D.OP.START]: { safe: false, run: async (args, ctx) => {
+    args = withoutLegacyWorktreeFiles(args);
     exactDelegationArgs(args, ['projectId', 'agentViewId', 'content']);
     const { api, caller, active } = taskCaller(ctx);
     return api.attach(caller, undefined, { projectId: delegationText(args.projectId), agentViewId: delegationText(args.agentViewId) }, delegationText(args.content), active);
   } },
   [D.OP.SEND]: { safe: false, run: async (args, ctx) => {
+    args = withoutLegacyWorktreeFiles(args);
     exactDelegationArgs(args, ['delegationId', 'content', 'workNote', 'referenceNotes']);
     const r = requireDelegationRuntime();
     const selection = workNoteSelectionSchema.parse(args);
@@ -517,22 +458,21 @@ const REGISTRY: Record<string, AppToolDef> = {
       const project = getProjectsRepository().get(projectId);
       if (!project) throw new Error(`project not found: ${projectId}`);
       if (project.parentProjectId) throw new Error(NESTED_WORKTREE_CREATE_ERROR);
+      withoutLegacyWorktreeFiles(args);
       const agent = validateWorktreeAgent(args.agent, import.meta.env.DEV);
       const win = getMainWindow();
       if (!win || win.isDestroyed()) throw new Error('cannot open New Worktree dialog: no application window');
       const branch = typeof args.branch === 'string' && args.branch.trim() ? args.branch.trim() : undefined;
-      const notePaths = await resolveProposedNotePaths(projectId, normalizeProposedNotePaths(args));
       const workNotes = workNoteSelectionSchema.parse(args);
       const sourceAgentSessionId = ctx.agentViewId;
       if (sourceAgentSessionId && !project.agentViews?.[sourceAgentSessionId]) {
         throw new Error(`Worktree proposal source Agent View not found: ${sourceAgentSessionId}`);
       }
-      win.webContents.send(IPC.WORKTREE_PROPOSE_CREATE, { projectId, ...(branch ? { branch } : {}), notePaths, ...workNotes, ...(agent ? { agent } : {}),
+      win.webContents.send(IPC.WORKTREE_PROPOSE_CREATE, { projectId, ...(branch ? { branch } : {}), ...workNotes, ...(agent ? { agent } : {}),
         ...(sourceAgentSessionId ? { sourceAgentSessionId } : {}) });
       return {
         opened: true,
         ...(branch ? { branch } : {}),
-        notePaths,
         ...workNotes,
         ...(agent ? { agent } : {}),
         message: 'The user must confirm Create. When Autopilot is selected, Shelf delivers the selected notes once to the ready child. Stay in the parent to coordinate other tasks; do not send a duplicate first task.',

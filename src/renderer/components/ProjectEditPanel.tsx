@@ -6,7 +6,6 @@ import { projectAgentProviderEntries, visibleAgentProviderEntries, type AgentPro
 import { TAB_COLORS } from './TabBar';
 import { formatBytes } from '../utils/format-bytes';
 import { validateEnvKey } from '@shared/project-env';
-import { featureNoteDirForProjectSave } from '../feature-note-config-edit';
 import { debugLog } from '../debugLog';
 import type { Project } from '@shared/projects';
 import { normalizeProjectTerminalShell } from '@shared/terminal-shell';
@@ -47,12 +46,10 @@ function ProjectEditor({ project, close, save }: {
   const [remoteConnected, setRemoteConnected] = useState(true);
   const [uploadsSize, setUploadsSize] = useState<{ totalBytes: number; fileCount: number } | null>(null);
   const [tabError, setTabError] = useState<string | null>(null);
-  const [featureNoteDir, setFeatureNoteDir] = useState('');
   const [longTermWorktree, setLongTermWorktree] = useState(false);
   const [autopilotCreateWorktrees, setAutopilotCreateWorktrees] = useState(false);
   const [allowedAgentProviders, setAllowedAgentProviders] = useState<readonly AgentProvider[]>();
   const [allowConsultation, setAllowConsultation] = useState(false);
-  const [featureNoteDirError, setFeatureNoteDirError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [canReset, setCanReset] = useState(false);
@@ -75,12 +72,10 @@ function ProjectEditor({ project, close, save }: {
     setQuickCommands(source.quickCommands.map((cmd) => ({ ...cmd })));
     setEnvRows(Object.entries(source.envPlain).map(([key, value]) => ({ key, value })));
     setTabError(null);
-    setFeatureNoteDir(source.featureNoteDir ?? '');
     setLongTermWorktree(source.longTermWorktree === true);
     setAutopilotCreateWorktrees(source.autopilotCreateWorktrees === true);
     setAllowedAgentProviders(source.allowedAgentProviders);
     setAllowConsultation(source.allowConsultation === true);
-    setFeatureNoteDirError(null);
   };
 
   useEffect(() => {
@@ -174,14 +169,6 @@ function ProjectEditor({ project, close, save }: {
       return;
     }
     setTabError(null);
-    let savedFeatureNoteDir: string | null;
-    try {
-      savedFeatureNoteDir = featureNoteDirForProjectSave(project, featureNoteDir);
-    } catch (err) {
-      setFeatureNoteDirError(err instanceof Error ? err.message : String(err));
-      return;
-    }
-
     const tabs = defaultTabs.map((t): TabTemplate => {
       const base = { name: t.name.trim(), color: t.color || undefined };
       if (t.kind === 'web') return { ...base, kind: 'web', url: t.url?.trim() || undefined };
@@ -198,7 +185,6 @@ function ProjectEditor({ project, close, save }: {
       terminalShell: normalizeProjectTerminalShell(terminalShell),
       defaultTabs: tabs,
       quickCommands: cmds,
-      featureNoteDir: savedFeatureNoteDir,
       pinned: original.pinned,
       ...(!project.parentProjectId && (autopilotCreateWorktrees || original.autopilotCreateWorktrees !== undefined) ? { autopilotCreateWorktrees } : {}),
       ...(project.parentProjectId && (longTermWorktree || original.longTermWorktree !== undefined) ? { longTermWorktree } : {}),
@@ -439,34 +425,6 @@ function ProjectEditor({ project, close, save }: {
             </label>
             <div className="settings-hint">Finish only merges. Removing the parent also removes this Shelf project.</div>
           </div>}
-          <div className="settings-divider" />
-          <div className="project-edit-field">
-            <label className="settings-section-title" htmlFor="project-feature-note-dir">Feature Note Directory</label>
-            <div className="settings-hint" id="project-feature-note-dir-hint">
-              {project.parentProjectId
-                ? 'Captured from the main project when this worktree was created.'
-                : 'Optional repo-relative directory used to hand feature notes into worktrees.'}
-            </div>
-            <input
-              id="project-feature-note-dir"
-              aria-invalid={featureNoteDirError ? true : undefined}
-              aria-describedby={featureNoteDirError ? 'project-feature-note-dir-hint project-feature-note-dir-error' : 'project-feature-note-dir-hint'}
-              className={`settings-input settings-input-wide${featureNoteDirError ? ' settings-input-invalid' : ''}`}
-              type="text"
-              value={featureNoteDir}
-              onChange={(e) => {
-                setFeatureNoteDir(e.target.value);
-                setFeatureNoteDirError(null);
-              }}
-              placeholder="path/to/feature-notes"
-              disabled={Boolean(project.parentProjectId)}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-            />
-            {featureNoteDirError && <div id="project-feature-note-dir-error" className="env-var-error" role="alert">{featureNoteDirError}</div>}
-          </div>
-
           <div className="settings-divider" />
           <div className="project-edit-field">
             <h3 className="settings-section-title">Environment Variables</h3>

@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isJSONRPCResultResponse } from '@modelcontextprotocol/sdk/types.js';
-import { runBridgeTool, shelfBridgeTools, bridgeToolArgs } from './app-tool-tools';
+import { runBridgeTool, shelfBridgeTools, bridgeToolArgs, bridgeToolInputSchema } from './app-tool-tools';
 import { SHELF_MCP, SHELF_MCP_FAILURE, type ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import { ShelfMcpStartupError } from './shelf-mcp-lifecycle';
 import { requestShelfMcpAuthentication, type ShelfMcpAuthentication } from './shelf-mcp-auth';
@@ -53,7 +53,7 @@ function buildShelfMcpServer(role?: AgentSessionRole): McpServer {
     // an empty shape; that adaptation belongs in its own provider.
     const config = {
       description: definition.description,
-      ...(Object.keys(definition.inputSchema).length ? { inputSchema: definition.inputSchema } : {}),
+      ...(Object.keys(definition.inputSchema).length ? { inputSchema: bridgeToolInputSchema(definition) } : {}),
     };
     server.registerTool(definition.name, config, async (args: Record<string, unknown>) =>
       toToolResult(await runBridgeTool(definition.operation, bridgeToolArgs(definition, args))));

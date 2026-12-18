@@ -13,7 +13,8 @@ export async function confirmProjectRemoval(confirmation: RemoveProjectConfirmat
     throw new Error('Project changed. Close this dialog and review the current removal targets.');
   }
   if (cleanWorktree && worktree) {
-    await window.shelfApi.git.worktreeRemove(worktree.connection, worktree.parentCwd, worktree.cwd);
+    const result = await window.shelfApi.git.worktreeRemove(projectId);
+    if (!result.ok) throw new Error(result.error ?? 'Could not remove the worktree checkout.');
   }
   emit(Events.REMOVE_PROJECT, projectId, { expectedProjectIds: [projectId, ...children.map(child => child.id)] });
 }

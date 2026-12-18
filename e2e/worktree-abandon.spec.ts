@@ -1,3 +1,5 @@
+import { createWorktreeRetentionNote, expectWorktreeRetentionNote } from './fixtures/worktree-note';
+import { closeTestApp } from './helpers';
 import { worktreePanel, modalDismissed } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
@@ -106,7 +108,7 @@ test.describe('abandon worktree gate', () => {
     seed(userDataDir, base, feature, !testInfo.title.includes('disabled child'));
     app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
-      env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test', LOG_LEVEL: 'info' } as Record<string, string>,
+      env: { ...process.env, HOME: userDataDir, SHELF_TEST_MODE: '1', NODE_ENV: 'test', LOG_LEVEL: 'info' } as Record<string, string>,
     });
     page = await app.firstWindow();
     await page.waitForSelector('.app', { timeout: 10_000 });
@@ -121,13 +123,13 @@ test.describe('abandon worktree gate', () => {
   test('approve removes the worktree + branch WITHOUT moving base', async () => {
     const mainBefore = git(base, ['rev-parse', 'main']).trim();
 
+    const note = await createWorktreeRetentionNote(page, SUB_ID);
     await openCloseMenu(page, 'Abandon');
 
     const popup = await worktreePanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     // Unmerged feature commit + delete-branch checked → the loss warning shows.
     await expect(popup).toContainText('permanently discards');
-    await expect(popup).toContainText('No notes will be moved to the parent project.');
     await popup.locator('.conn-btn-danger').click();
     await modalDismissed(popup, 8_000);
 
@@ -137,6 +139,13 @@ test.describe('abandon worktree gate', () => {
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(mainBefore); // base NOT moved
     expect(fs.existsSync(feature)).toBe(false);
     expect(git(base, ['branch', '--list', 'feature']).trim()).toBe('');
+    await expectWorktreeRetentionNote(page, BASE_ID, note);
+    await closeTestApp(app);
+    app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+      env: { ...process.env, HOME: userDataDir, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
+    page = await app.firstWindow();
+    await page.waitForSelector('.app');
+    await expectWorktreeRetentionNote(page, BASE_ID, note);
   });
 
   test('already-merged branch → popup shows the safe-delete notice, deletes cleanly', async () => {
@@ -150,7 +159,6 @@ test.describe('abandon worktree gate', () => {
     await expect(popup).toBeVisible({ timeout: 5_000 });
     // Adaptive: merged → reassuring "already merged", NOT the discard warning.
     await expect(popup).toContainText('already merged');
-    await expect(popup).toContainText('No notes will be moved to the parent project.');
     await expect(popup).not.toContainText('permanently discards');
     await popup.locator('.conn-btn-danger').click();
     await modalDismissed(popup, 8_000);
@@ -175,7 +183,7 @@ test.describe('abandon worktree gate', () => {
     await expect(page.locator('.sidebar-item.worktree-child', { hasText: 'feature' })).toHaveClass(/active/);
   });
 
-  test('notes require explicit discard and never move to parent', async () => {
+  test('notes require explicit discard and never move to parent', async ({}, info) => {
     fs.writeFileSync(path.join(feature, '.gitignore'), '.agent/features/\n');
     git(feature, ['add', '.gitignore']);
     git(feature, ['commit', '-m', 'ignore notes']);
@@ -188,11 +196,12 @@ test.describe('abandon worktree gate', () => {
     await openCloseMenu(page, 'Abandon');
     const popup = await worktreePanel(page);
     const abandon = popup.getByRole('button', { name: 'Abandon', exact: true });
-    const discard = popup.getByLabel('Discard the listed feature notes');
+    const discard = popup.getByLabel('Discard the listed legacy files');
     await abandon.press('Enter');
     await expect(discard).toBeInViewport({ ratio: 1 });
     await expect(discard).toBeFocused();
     await expect(discard).not.toBeChecked();
+    await popup.screenshot({ path: info.outputPath('legacy-abandon-confirm.png') });
     await expect(abandon).toBeDisabled();
     await expect(popup).toContainText(rel);
     expect(fs.existsSync(feature)).toBe(true);
@@ -227,6 +236,32 @@ test.describe('abandon worktree gate', () => {
     expect(fs.existsSync(path.join(base, rel))).toBe(false);
   });
 
+  test('checkout deletion refuses ignored legacy attachments before Shelf project removal', async () => {
+    const rel = '.agent/features/assets/diagram.png';
+    fs.writeFileSync(path.join(feature, '.gitignore'), '.agent/features/\n');
+    git(feature, ['add', '.gitignore']);
+    git(feature, ['commit', '-m', 'ignore legacy files']);
+    writeFeatureNote(feature, rel, 'synthetic attachment');
+    const note = await createWorktreeRetentionNote(page, SUB_ID);
+    // The connected child's sidebar exposes Finish and Abandon. Call the real
+    // Main IPC used by the Remove Project dialog's checkout deletion option.
+    const blocked = await page.evaluate(id => window.shelfApi.git.worktreeRemove(id), SUB_ID);
+    expect(blocked).toMatchObject({ ok: false, error: expect.stringContaining('Preserve the original files and attachments') });
+    expect(fs.existsSync(path.join(feature, rel))).toBe(true);
+    await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(1);
+    fs.renameSync(path.join(feature, rel), path.join(root, 'preserved-diagram.png'));
+    expect(await page.evaluate(id => window.shelfApi.git.worktreeRemove(id), SUB_ID)).toEqual({ ok: true });
+    await page.evaluate(id => window.shelfApi.project.delete(id, [id]), SUB_ID);
+    expect(fs.existsSync(feature)).toBe(false);
+    expect(fs.existsSync(path.join(root, 'preserved-diagram.png'))).toBe(true);
+    await closeTestApp(app);
+    app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+      env: { ...process.env, HOME: userDataDir, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
+    page = await app.firstWindow();
+    await page.waitForSelector('.app');
+    await expectWorktreeRetentionNote(page, BASE_ID, note);
+  });
+
   test('parent name collision does not block discard or change parent contents', async () => {
     const rel = '.agent/features/carried.md';
     fs.writeFileSync(path.join(feature, '.gitignore'), '.agent/\n');
@@ -237,7 +272,7 @@ test.describe('abandon worktree gate', () => {
     await openCloseMenu(page, 'Abandon');
     const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
-    await popup.getByLabel('Discard the listed feature notes').check();
+    await popup.getByLabel('Discard the listed legacy files').check();
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
     await modalDismissed(popup, 8_000);
     expect(fs.existsSync(feature)).toBe(false);
@@ -251,9 +286,9 @@ test.describe('abandon worktree gate', () => {
     await openCloseMenu(page, 'Abandon');
     const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
-    await expect(popup.locator('.worktree-error')).toContainText('Unable to check feature notes');
+    await expect(popup.locator('.worktree-error')).toContainText('Unable to verify the retired Feature Note Directory');
     await expect(page.locator('.sidebar-item.worktree-child', { hasText: 'feature' })).toHaveClass(/active/);
-    await expect.poll(() => readLogText(userDataDir)).toContain('"failedStep":"featureNotes"');
+    await expect.poll(() => readLogText(userDataDir)).toContain('"failedStep":"legacyCheckoutFiles"');
     expect(readLogText(userDataDir)).toContain('"operation":"abandon"');
     expect(fs.readFileSync(path.join(feature, '.agent/features'), 'utf8')).toBe('not a directory');
     expect(fs.existsSync(path.join(base, '.agent'))).toBe(false);
@@ -266,7 +301,7 @@ test.describe('abandon worktree gate', () => {
     await openCloseMenu(page, 'Abandon');
     const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
-    await popup.getByLabel('Discard the listed feature notes').check();
+    await popup.getByLabel('Discard the listed legacy files').check();
     await popup.getByRole('button', { name: 'Cancel', exact: true }).click();
     await modalDismissed(popup);
     expect(fs.readFileSync(path.join(feature, rel), 'utf8')).toBe('keep me');
@@ -274,7 +309,7 @@ test.describe('abandon worktree gate', () => {
     await openCloseMenu(page, 'Abandon');
     const reopened = await worktreePanel(page);
     await reopened.getByRole('button', { name: 'Abandon', exact: true }).click();
-    await expect(reopened.getByLabel('Discard the listed feature notes')).not.toBeChecked();
+    await expect(reopened.getByLabel('Discard the listed legacy files')).not.toBeChecked();
     await expect(reopened.getByRole('button', { name: 'Abandon', exact: true })).toBeDisabled();
   });
 
@@ -286,13 +321,13 @@ test.describe('abandon worktree gate', () => {
     await openCloseMenu(page, 'Abandon');
     const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
-    await popup.getByLabel('Discard the listed feature notes').check();
+    await popup.getByLabel('Discard the listed legacy files').check();
     writeFeatureNote(feature, second, 'second');
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
     await expect(popup).toContainText(second);
-    await expect(popup.getByLabel('Discard the listed feature notes')).toBeFocused();
-    await expect(popup.getByLabel('Discard the listed feature notes')).not.toBeChecked();
-    await popup.getByLabel('Discard the listed feature notes').check();
+    await expect(popup.getByLabel('Discard the listed legacy files')).toBeFocused();
+    await expect(popup.getByLabel('Discard the listed legacy files')).not.toBeChecked();
+    await popup.getByLabel('Discard the listed legacy files').check();
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
     await expect(popup.locator('.worktree-error')).toContainText('untracked files');
     expect(fs.readFileSync(path.join(feature, first), 'utf8')).toBe('first');
@@ -310,7 +345,7 @@ test.describe('abandon worktree gate', () => {
     const popup = await worktreePanel(page);
     await popup.locator('.worktree-checkbox input').uncheck();
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
-    await popup.getByLabel('Discard the listed feature notes').check();
+    await popup.getByLabel('Discard the listed legacy files').check();
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
     await modalDismissed(popup, 8_000);
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(before);

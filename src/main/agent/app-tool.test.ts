@@ -83,9 +83,7 @@ vi.mock('./delegation-runtime', async (importOriginal) => ({
 }));
 const createConnector = vi.fn();
 vi.mock('../connector', () => ({ createConnector: (...args: unknown[]) => createConnector(...args) }));
-const listFeatureNotes = vi.fn();
 vi.mock('../worktree/feature-notes', () => ({
-  listFeatureNotes: (...args: unknown[]) => listFeatureNotes(...args),
 }));
 
 import {
@@ -120,7 +118,6 @@ beforeEach(() => {
   createConnector.mockReset();
   mergeWorktreeProject.mockReset();
   isAutopilotWorker.mockReset();
-  listFeatureNotes.mockReset();
 });
 
 describe('internal Shelf MCP bootstrap', () => {
@@ -208,28 +205,18 @@ describe('app-tool dispatcher (worktree proposals)', () => {
         parentProjectId: 'base', featureNoteDir: '.agent/features',
       },
     ]);
-    listFeatureNotes.mockResolvedValue({
-      ok: true,
-      notes: [
-        { path: '.agent/features/worktree-flow.md' },
-        { path: '.agent/features/a.md' },
-        { path: '.agent/features/b.md' },
-        { path: '.agent/features/c.md' },
-      ],
-    });
     send.mockReset();
   });
 
   it('propose_create opens a prefilled dialog without a git side effect', async () => {
-    const r = await handleAppTool('worktree.propose_create', { branch: 'feature/worktree', note: '.agent/features/worktree-flow.md' }, { projectId: 'base' });
+    const r = await handleAppTool('worktree.propose_create', { branch: 'feature/worktree' }, { projectId: 'base' });
     expect(r.ok).toBe(true);
     expect(r.data).toMatchObject({
       opened: true,
       branch: 'feature/worktree',
-      notePaths: ['.agent/features/worktree-flow.md'],
     });
     expect(send).toHaveBeenCalledWith('worktree:propose-create', {
-      projectId: 'base', branch: 'feature/worktree', notePaths: ['.agent/features/worktree-flow.md'],
+      projectId: 'base', branch: 'feature/worktree',
     });
   });
 
@@ -237,7 +224,7 @@ describe('app-tool dispatcher (worktree proposals)', () => {
     const result = await handleAppTool('worktree.propose_create', { agent: CODEX_PROVIDER }, { projectId: 'base' });
     expect(result).toMatchObject({ ok: true, data: { agent: CODEX_PROVIDER } });
     expect(send).toHaveBeenCalledWith('worktree:propose-create', {
-      projectId: 'base', notePaths: [], agent: CODEX_PROVIDER,
+      projectId: 'base', agent: CODEX_PROVIDER,
     });
   });
 
@@ -248,7 +235,7 @@ describe('app-tool dispatcher (worktree proposals)', () => {
       { projectId: 'base', agentViewId: 'caller' });
     expect(result.ok).toBe(true);
     expect(send).toHaveBeenCalledWith('worktree:propose-create', {
-      projectId: 'base', notePaths: [], agent: CODEX_PROVIDER, sourceAgentSessionId: 'caller',
+      projectId: 'base', agent: CODEX_PROVIDER, sourceAgentSessionId: 'caller',
     });
   });
 
@@ -261,17 +248,16 @@ describe('app-tool dispatcher (worktree proposals)', () => {
       { projectId: 'base', agentViewId: 'caller' });
     expect(result).toMatchObject({ ok: true, data: { workNote, referenceNotes } });
     expect(send).toHaveBeenCalledWith('worktree:propose-create', {
-      projectId: 'base', sourceAgentSessionId: 'caller', notePaths: [], workNote, referenceNotes,
+      projectId: 'base', sourceAgentSessionId: 'caller', workNote, referenceNotes,
     });
   });
 
   it.each(['unknown', '', null, 42, FAKE_PROVIDER])('rejects invalid or hidden agent %j without opening UI', async (agent) => {
     vi.stubEnv('DEV', false);
     try {
-      const result = await handleAppTool('worktree.propose_create', { agent, note: 'a.md' }, { projectId: 'base' });
+      const result = await handleAppTool('worktree.propose_create', { agent }, { projectId: 'base' });
       expect(result).toMatchObject({ ok: false, error: expect.any(String) });
       expect(send).not.toHaveBeenCalled();
-      expect(listFeatureNotes).not.toHaveBeenCalled();
     } finally { vi.unstubAllEnvs(); }
   });
 
@@ -286,7 +272,6 @@ describe('app-tool dispatcher (worktree proposals)', () => {
       ok: false,
       error: NESTED_WORKTREE_CREATE_ERROR,
     });
-    expect(listFeatureNotes).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -301,94 +286,18 @@ describe('app-tool dispatcher (worktree proposals)', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('propose_create accepts empty args and sends normalized notePaths', async () => {
-    const r = await handleAppTool('worktree.propose_create', { branch: '   ', note: '   ', notes: ['', '  '] }, { projectId: 'base' });
-    expect(r.ok).toBe(true);
-    expect(r.data).toMatchObject({ opened: true, notePaths: [] });
-    expect(send).toHaveBeenCalledWith('worktree:propose-create', {
-      projectId: 'base', notePaths: [],
+  it('accepts an empty legacy selection without binding work', async () => {
+    const result = await handleAppTool('worktree.propose_create', { notes: [] }, { projectId: 'base' });
+    expect(result).toMatchObject({ ok: true, data: { opened: true } });
+    expect(send).toHaveBeenCalledWith('worktree:propose-create', { projectId: 'base' });
+  });
+
+  it.each(['worktree.propose_create', 'autopilot.create', 'autopilot.attach', 'agent_delegation.send'])(
+    'rejects a retired file selection before opening or dispatching from %s', async operation => {
+      const result = await handleAppTool(operation, { notes: ['legacy.md'] }, { projectId: 'base' });
+      expect(result).toMatchObject({ ok: false, error: expect.stringContaining('Select a Work Note') });
+      expect(send).not.toHaveBeenCalled();
     });
-  });
-
-  it('propose_create merges legacy note and notes into deduped notePaths', async () => {
-    const r = await handleAppTool('worktree.propose_create', {
-      branch: ' feature/multi ',
-      note: ' .agent/features/a.md ',
-      notes: [
-        '.agent/features/b.md',
-        ' .agent/features/a.md ',
-        '',
-        42,
-        '.agent/features/c.md',
-      ],
-    }, { projectId: 'base' });
-    expect(r.ok).toBe(true);
-    expect(r.data).toMatchObject({
-      opened: true,
-      branch: 'feature/multi',
-      notePaths: ['.agent/features/a.md', '.agent/features/b.md', '.agent/features/c.md'],
-    });
-    expect(send).toHaveBeenCalledWith('worktree:propose-create', {
-      projectId: 'base',
-      branch: 'feature/multi',
-      notePaths: ['.agent/features/a.md', '.agent/features/b.md', '.agent/features/c.md'],
-    });
-  });
-
-  it('propose_create resolves a unique basename to its canonical configured path', async () => {
-    const r = await handleAppTool('worktree.propose_create', {
-      note: 'worktree-flow.md',
-    }, { projectId: 'base' });
-
-    expect(r.ok).toBe(true);
-    expect(r.data).toMatchObject({ notePaths: ['.agent/features/worktree-flow.md'] });
-    expect(listFeatureNotes).toHaveBeenCalledWith(
-      expect.anything(),
-      '/repo',
-      '.agent/features',
-    );
-  });
-
-  it('propose_create dedupes exact and basename identifiers after canonicalization', async () => {
-    const r = await handleAppTool('worktree.propose_create', {
-      note: '.agent/features/a.md',
-      notes: ['a.md'],
-    }, { projectId: 'base' });
-    expect(r.ok).toBe(true);
-    expect(r.data).toMatchObject({ notePaths: ['.agent/features/a.md'] });
-  });
-
-  it('propose_create rejects explicit notes when the integration is disabled', async () => {
-    getProjects.mockReturnValue([{ id: 'base', name: 'Base', cwd: '/repo', connection: { type: 'local' } }]);
-    const r = await handleAppTool('worktree.propose_create', { note: 'a.md' }, { projectId: 'base' });
-    expect(r).toEqual({
-      ok: false,
-      error: 'cannot propose feature notes: this project has no feature note directory configured',
-    });
-    expect(send).not.toHaveBeenCalled();
-    expect(listFeatureNotes).not.toHaveBeenCalled();
-  });
-
-  it('propose_create rejects unknown and ambiguous identifiers without opening the dialog', async () => {
-    listFeatureNotes.mockResolvedValueOnce({ ok: true, notes: [] });
-    const unknown = await handleAppTool('worktree.propose_create', { note: 'missing.md' }, { projectId: 'base' });
-    expect(unknown).toEqual({ ok: false, error: 'feature note not found: missing.md' });
-
-    listFeatureNotes.mockResolvedValueOnce({
-      ok: true,
-      notes: [{ path: 'one/same.md' }, { path: 'two/same.md' }],
-    });
-    const ambiguous = await handleAppTool('worktree.propose_create', { note: 'same.md' }, { projectId: 'base' });
-    expect(ambiguous).toEqual({ ok: false, error: 'ambiguous feature note identifier: same.md' });
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it('propose_create preserves listing failures when explicit notes require validation', async () => {
-    listFeatureNotes.mockResolvedValue({ ok: false, error: 'remote permission denied' });
-    const r = await handleAppTool('worktree.propose_create', { note: 'a.md' }, { projectId: 'base' });
-    expect(r).toEqual({ ok: false, error: 'cannot list configured feature notes: remote permission denied' });
-    expect(send).not.toHaveBeenCalled();
-  });
 
   it('propose_finish opens the gate for a worktree', async () => {
     const r = await handleAppTool('worktree.propose_finish', {}, { projectId: 'child' });

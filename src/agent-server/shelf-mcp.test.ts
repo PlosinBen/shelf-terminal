@@ -187,8 +187,6 @@ describe('shelf MCP bridge server', () => {
       properties: {
         branch: { type: 'string' },
         agent: { type: 'string' },
-        note: { type: 'string' },
-        notes: { type: 'array', items: { type: 'string' } },
         workNote: { type: 'object', required: ['id', 'revision'] },
         referenceNotes: { type: 'array' },
       },

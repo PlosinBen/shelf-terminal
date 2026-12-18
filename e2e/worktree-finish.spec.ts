@@ -1,3 +1,5 @@
+import { createWorktreeRetentionNote, expectWorktreeRetentionNote } from './fixtures/worktree-note';
+import { closeTestApp } from './helpers';
 import { connectToProject, worktreePanel, modalDismissed } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
@@ -93,7 +95,7 @@ test.describe('finish worktree gate', () => {
     }
     app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
-      env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } as Record<string, string>,
+      env: { ...process.env, HOME: userDataDir, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } as Record<string, string>,
     });
     page = await app.firstWindow();
     await page.waitForSelector('.app', { timeout: 10_000 });
@@ -134,6 +136,7 @@ test.describe('finish worktree gate', () => {
   test('approve fast-forwards base, removes the worktree, deletes the branch', async () => {
     const featureTip = git(feature, ['rev-parse', 'HEAD']).trim();
 
+    const note = await createWorktreeRetentionNote(page, SUB_ID);
     await openCloseMenu(page, 'Finish');
 
     const popup = await worktreePanel(page);
@@ -156,6 +159,13 @@ test.describe('finish worktree gate', () => {
     // The worktree dir is gone and the branch was deleted.
     expect(fs.existsSync(feature)).toBe(false);
     expect(git(base, ['branch', '--list', 'feature']).trim()).toBe('');
+    await expectWorktreeRetentionNote(page, BASE_ID, note);
+    await closeTestApp(app);
+    app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+      env: { ...process.env, HOME: userDataDir, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
+    page = await app.firstWindow();
+    await page.waitForSelector('.app');
+    await expectWorktreeRetentionNote(page, BASE_ID, note);
   });
 
   test('long-term child forces merge-only and is removed with its parent', async () => {
@@ -192,7 +202,7 @@ test.describe('finish worktree gate', () => {
     await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');
     expect(git(base, ['rev-parse', 'main'])).toBe(git(feature, ['rev-parse', 'HEAD']));
     await expect(page.evaluate(id => window.shelfApi.project.delete(id), SUB_ID)).rejects.toThrow(/Long-term worktree/);
-    const remove = await page.evaluate(([cwd, worktree]) => window.shelfApi.git.worktreeRemove({ type: 'local' }, cwd, worktree), [base, feature]);
+    const remove = await page.evaluate(id => window.shelfApi.git.worktreeRemove(id), SUB_ID);
     expect(remove.ok).toBe(false);
     await page.locator('.sidebar-item:not(.worktree-child)', { hasText: 'Finish Base' }).click({ button: 'right' });
     await page.locator('.context-menu').getByRole('button', { name: 'Remove', exact: true }).click();
@@ -276,7 +286,7 @@ test.describe('finish worktree gate', () => {
 
   for (const retry of ['merge-only', 'remove-note'] as const) {
     test(`remaining notes block before merge; retry with ${retry}`, async () => {
-      const rel = '.agent/features/carried.md';
+      const rel = retry === 'merge-only' ? '.agent/features/attachments/sketch.html' : '.agent/features/carried.md';
       fs.writeFileSync(path.join(feature, '.gitignore'), '.agent/\n');
       git(feature, ['add', '.gitignore']);
       git(feature, ['commit', '-m', 'ignore notes']);
@@ -318,7 +328,7 @@ test.describe('finish worktree gate', () => {
     await openCloseMenu(page, 'Finish');
     const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Finish', exact: true }).click();
-    await expect(popup.locator('.worktree-error')).toContainText('Unable to access configured feature note directory');
+    await expect(popup.locator('.worktree-error')).toContainText('Unable to verify the retired Feature Note Directory');
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(before);
     expect(fs.existsSync(feature)).toBe(true);
     await popup.getByLabel('Only merge').check();
@@ -327,12 +337,17 @@ test.describe('finish worktree gate', () => {
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(git(feature, ['rev-parse', 'HEAD']).trim());
   });
 
-  for (const variant of ['index-only', 'unconfigured'] as const) {
+  for (const variant of ['tracked', 'unconfigured'] as const) {
     test(`finish accepts ${variant} note scope`, async () => {
       fs.writeFileSync(path.join(feature, '.gitignore'), '.agent/\n');
       git(feature, ['add', '.gitignore']);
       git(feature, ['commit', '-m', 'ignore notes']);
-      writeFeatureNote(feature, `.agent/features/${variant === 'index-only' ? 'index' : 'outside-scope'}.md`, 'context');
+      const rel = '.agent/features/reference.md';
+      writeFeatureNote(feature, rel, 'context');
+      if (variant === 'tracked') {
+        git(feature, ['add', '-f', rel]);
+        git(feature, ['commit', '-m', 'track reference']);
+      }
       await openCloseMenu(page, 'Finish');
       const popup = await worktreePanel(page);
       await popup.getByRole('button', { name: 'Finish', exact: true }).click();

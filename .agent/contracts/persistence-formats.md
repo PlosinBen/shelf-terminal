@@ -16,6 +16,8 @@ The on-disk artifacts Shelf persists and their layout. Two roots: `<userData>` (
 
 Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.ts` for JSON envelope handling and physical file I/O. The envelope is `{ "schemaVersion": N, "<payloadKey>": ... }`. Domain codecs validate the document and migrate supported older formats in memory. Reads distinguish a missing file from permission, other I/O, and invalid-document failures. Reading never rewrites the source. Writes stage a temporary file in the target directory, then publish it by atomic rename for replacement or by hard link for creation without overwrite. The writer cleans up its temporary file after publication or failure.
 
+The projects codec retains historical `featureNoteDir` values in saved projects and config backups. A missing field reads as null. A saved child value is used only by the checkout deletion guard.
+
 ## Autopilot tasks and Web grants
 
 - `<userData>/autopilot-tasks.json` uses envelope version 2 with payload version 2. The payload may contain `assignments` for current Work Note authority and `noteRounds` for immutable Work and reference Note revision snapshots. A pending acceptance records the revision that the Done write should advance. Work and reference Notes stay in the root Markdown repository. Envelope version 1 and unversioned task states with payload version 1 or 2 load in memory. Startup retires empty tasks in memory. The next successful mutation saves the envelope. The authoritative schemas are in `src/main/agent/autopilot-tasks.ts` and `src/shared/note-assignment.ts`.
@@ -56,7 +58,6 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
         "autopilotCreateWorktrees": true,
         "allowedAgentProviders": ["claude", "codex"],
         "allowConsultation": true,
-        "featureNoteDir": null,
         "parentProjectId": null,
         "worktreeBranch": null,
         "baseBranch": null,

@@ -123,17 +123,15 @@ interface ShelfApi {
     checkDirty: (connection: import('../shared/types').Connection, cwd: string) => Promise<boolean>;
     checkout: (connection: import('../shared/types').Connection, cwd: string, branch: string) => Promise<{ ok: boolean; error?: string }>;
     worktreeAdd: (connection: import('../shared/types').Connection, cwd: string, branch: string, newBranch: boolean, startup?: import('../shared/worktree-child-config').WorktreeStartupOptions, projectId?: string) => Promise<import('../shared/types').WorktreeAddResult>;
-    worktreeRemove: (connection: import('../shared/types').Connection, cwd: string, worktreePath: string) => Promise<import('../shared/types').WorktreeRemoveResult>;
-    migrateNote: (connection: import('../shared/types').Connection, baseCwd: string, worktreeCwd: string, notePaths: string[]) => Promise<import('../shared/types').MigrateNoteResult>;
-    restoreNotes: (connection: import('../shared/types').Connection, baseCwd: string, worktreeCwd: string, featureNoteDir: string) => Promise<import('../shared/types').MigrateNoteResult>;
+    worktreeRemove: (projectId: string, discardedPaths?: string[]) => Promise<import('../shared/types').WorktreeRemoveResult>;
     deleteBranch: (connection: import('../shared/types').Connection, cwd: string, branch: string, force?: boolean) => Promise<import('../shared/types').DeleteBranchResult>;
     branchMerged: (connection: import('../shared/types').Connection, cwd: string, target: string, branch: string) => Promise<import('../shared/types').BranchMergedInfo>;
-    listFeatureNotes: (connection: import('../shared/types').Connection, cwd: string, featureNoteDir: string) => Promise<import('../shared/types').FeatureNoteListResult>;
   };
   worktree: {
     queryPrefs: (request: import('../shared/worktree-agent-prefs').WorktreePrefsQuery) => Promise<import('../shared/worktree-agent-prefs').WorktreePrefsOptions>;
     cancelPrefs: (id: string) => Promise<void>;
     snapshotPrefs: (projectId: string, provider: string, sourceId: string | undefined, draft: import('../shared/worktree-agent-prefs').WorktreePrefsDraft, worker?: boolean) => Promise<string>;
+    legacyCheckoutFiles: (projectId: string) => Promise<string[]>;
     source: (projectId: string) => Promise<import('../shared/worktree').WorktreeSource>;
     reconcile: (projectId: string, stagedOrphans?: readonly import('../shared/projects').StagedOrphan[]) => Promise<import('../shared/worktree').WorktreeScanResult>;
     lifecycle: (projectId: string, active: boolean) => Promise<void>;
@@ -272,7 +270,7 @@ interface ShelfApi {
     changeNoteAssignment(projectId: string, action: import('@shared/note-assignment').NoteAssignmentAction): Promise<{ ok: true }>;
     current(): Promise<import('../shared/autopilot').AutopilotSnapshot>;
     control(action: import('../shared/autopilot').TaskControl): Promise<void>;
-    startup(id: string, text: string, notes: string[]): Promise<void>;
+    startup(id: string, text: string): Promise<void>;
     settle(id: string, error?: string): Promise<void>;
     onUpdate(cb: (snapshot: import('../shared/autopilot').AutopilotSnapshot, firstAssignment?: import('../shared/agent-delegation').AgentViewRef) => void): () => void;
     onWorker(kind: 'open' | 'remove', cb: (request: import('../shared/autopilot').DesktopWorkerRequest) => void): () => void;

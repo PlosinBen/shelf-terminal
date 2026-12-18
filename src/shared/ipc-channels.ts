@@ -70,12 +70,10 @@ export const IPC = {
   GIT_CHECK_DIRTY: 'git:check-dirty',
   GIT_CHECKOUT: 'git:checkout',
   GIT_WORKTREE_ADD: 'git:worktree-add',
+  WORKTREE_LEGACY_CHECKOUT_FILES: 'worktree:legacy-checkout-files',
   GIT_WORKTREE_REMOVE: 'git:worktree-remove',
-  GIT_MIGRATE_NOTE: 'git:migrate-note',
-  GIT_RESTORE_NOTES: 'git:restore-notes',
   GIT_DELETE_BRANCH: 'git:delete-branch',
   GIT_BRANCH_MERGED: 'git:branch-merged',
-  GIT_LIST_FEATURE_NOTES: 'git:list-feature-notes',
 
   // renderer→main: lock + ff-only merge-back (the atomic "check main → ff" step).
   // Finish/abandon are user-initiated in the renderer (#lifecycle); only this

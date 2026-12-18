@@ -302,7 +302,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     signal: AbortSignal,
   ): Promise<void> {
     if (signal.aborted) return;
-    if (step.startsWith('worktree_prefs\n')) {
+    if (step === 'worktree_prefs' || step.startsWith('worktree_prefs\n')) {
       send({ type: 'message', msgId: mintId('m'), msgType: 'reply',
         content: JSON.stringify({ cwd: worktreePrefsCwd, model: currentModel, effort: currentEffort }) });
       return;
@@ -315,13 +315,18 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     const release = process.env[FAKE_TEST_ENV.AUTOPILOT_RELEASE];
     if (pilot && release) {
       const [, id, workId] = pilot;
-      const note = step.endsWith('demo.md') ? 'demo.md' : 'next.md';
+      const noteId = step.match(/^Work Note: ([\w-]+) \(revision \d+\)/m)?.[1];
+      const selected = noteId ? await callMain(NOTES_OP.GET, { id: noteId }) : undefined;
+      const note = (selected?.data as { title?: string } | undefined)?.title
+        ?? (step.endsWith('demo.md') ? 'demo.md' : 'next.md');
       const revision = step.endsWith('Verify revision');
       if (!revision && note === 'demo.md') {
         while (!existsSync(release)) await sleep(50, signal);
       }
       if (signal.aborted) return;
-      await callMain(D.OP.RESULT, { delegationId: id, workId, content: revision ? 'Revision verified' : `Ready for review: ${note}` });
+      const latest = noteId ? await callMain(NOTES_OP.GET, { id: noteId }) : undefined;
+      const workNoteRevision = (latest?.data as { revision?: number } | undefined)?.revision;
+      await callMain(D.OP.RESULT, { delegationId: id, workId, content: revision ? 'Revision verified' : `Ready for review: ${note}`, workNoteRevision });
       return;
     }
     if (release && step.startsWith('[Shelf Autopilot]')) {
@@ -678,12 +683,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       return;
     }
 
-    // worktree_create:<branch> [<note>] [<agent>] — opens the real New Worktree dialog
-    // through the bridge without creating anything. The optional note path has
-    // no spaces, matching feature-note filenames.
+    // Open the real New Worktree dialog without creating a checkout.
     if (step.startsWith('worktree_create:')) {
-      const [branch, note, agent] = step.slice('worktree_create:'.length).trim().split(/\s+/, 3);
-      const res = await callMain('worktree.propose_create', { branch, note, ...(agent ? { agent } : {}) });
+      const branch = step.slice('worktree_create:'.length).trim();
+      const res = await callMain('worktree.propose_create', { branch });
       send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: `worktree_create ${JSON.stringify(res)}` });
       return;
     }

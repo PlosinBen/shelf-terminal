@@ -12,7 +12,6 @@ export interface WorktreeCreatePrefill extends WorkNoteSelection {
   /** Trusted MCP caller View; never populated from model arguments. */
   sourceAgentSessionId?: string;
   branch?: string;
-  notePaths?: string[];
   agent?: AgentProvider;
 }
 export interface WorktreeCreateProposal extends WorktreeCreatePrefill {
@@ -60,7 +59,7 @@ export function normalizeWorktreeStartup(value: unknown, includeInternal: boolea
  *  - id / cwd / parentProjectId / worktreeBranch / baseBranch — worktree-specific
  *    identity, always set fresh here.
  *  - agentViews — the whole point of the flow is that the worktree boots a
- *    FRESH agent (which reads the migrated note); inheriting the parent's session
+ *    FRESH agent (which can read the root Work Note); inheriting the parent's session
  *    ids would resume the parent's agent instead. Omitted → fresh sessions.
  */
 export function buildWorktreeChildConfig(
@@ -96,7 +95,6 @@ export function buildWorktreeChildConfig(
       ...(startup.startupTerminal ? [{ name: 'Terminal' }] : []),
     ],
     quickCommands: parent.quickCommands,
-    featureNoteDir: parent.featureNoteDir,
     // ── fresh worktree identity ──
     cwd: opts.cwd,
     parentProjectId: parent.id,
