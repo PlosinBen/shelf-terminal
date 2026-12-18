@@ -614,6 +614,8 @@ Agent Profiles 的單元測試核對設定遷移、明確空清單、穩定 ID �
 
 [Notes E2E](../e2e/notes.spec.ts) 核對鍵盤巡覽時省略 `type` 的標題欄位沒有 outline，且完成狀態 checkbox 保留焦點環。[Features E2E](../e2e/features.spec.ts) 核對 Settings 的 Theme 下拉選單保留焦點環，Max Tabs 數字欄位保留焦點邊框。
 
+Notes 與 Skills E2E 在 Tokyo Night 核對 Markdown 表格的主題邊框、表頭底色與內距、280px 欄寬的表格內捲動，以及切回編輯時的 Markdown 原文。Playwright 保存 Notes 558px、280px 及 Skills 的 Electron 預覽截圖。Agent flows 的 Markdown code blocks 案例核對 Agent Reply 的同一組表格樣式與原有 table 排版。
+
 ## Search Everywhere
 
 `npm run test:e2e -- e2e/search-everywhere.spec.ts --workers=1` checks Escape cancellation after deferred renderer focus effects have run. The spec explicitly focuses each origin before opening Search Everywhere. It checks Terminal focus and subsequent shell output from keyboard input, the Agent composer's draft and selected range with and without a visible split Terminal, and persistent footer button focus after the standard search shortcut and a click on Search Everywhere. The macOS Edit menu case also checks that Escape returns focus to the original renderer control in both windows.

@@ -113,6 +113,8 @@ Renderer 樣式表的 `padding*`、`margin*` 和 `*gap` 使用這四階 token。
 
 使用 `className` 保留功能 selector 或套用領域佈局。空狀態、清單列與工具列的共用規則集中在原語樣式表。功能樣式表負責表單、編輯器、截斷與分區等領域需求。
 
+Notes 編輯器與 Skills 的 Markdown Preview 透過 `markdown-preview-tables` 共用 [Agent Reply 的表格樣式](../../src/renderer/styles/agent.css)，包含主題邊框、表頭底色、字級與儲存格內距。面板內寬表由 [panels.css](../../src/renderer/styles/panels.css) 限制在預覽寬度內，並可在表格內橫向捲動。
+
 ## Git diff
 
 Git diff overlay 的標頭和關閉鈕沿用 Remove Project 對話框的 `settings-header` 和 `settings-close`，關閉圖示使用共用 `CloseIcon`。Unified／Split 沿用 Git 面板 Changes／Commits 的分頁樣式。對話框外框、標頭與工具列分隔線及 Split 欄線使用 `--border`。鍵盤焦點沿用共用 `:focus-visible` 的內縮外框。Patch 保留等寬字型，metadata 行使用次要文字與次背景，未變更行的行號使用次要文字。新增與刪除行的行號使用各自的 diff 前景色，與同一行的內容一致。

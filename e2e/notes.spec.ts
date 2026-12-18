@@ -1,12 +1,12 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { closeTestApp, connectToProject, openAgentFromProject, test as shelfTest } from './helpers';
+import { closeTestApp, connectToProject, openAgentFromProject, selectTheme, test as shelfTest } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { IPC } from '../src/shared/ipc-channels';
 import { stubNativeConfirmation } from './helpers';
-import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
+import { expectMarkdownTableStyle, expectSafeMarkdown, expectTableScroll, markdownPreview, markdownTable, wideMarkdownTable } from './fixtures/markdown-preview';
 
 // Notes is a per-project panel, so we need a project on disk before launch.
 // Each test gets a fresh userData with a single seeded project — this is
@@ -57,6 +57,45 @@ async function persistedNotes(page: Page) {
 }
 
 shelfTest.use({ homeProjectDirectories: false });
+shelfTest('Notes Preview styles Markdown tables and contains wide tables', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Markdown tables', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await selectTheme(page, 'tokyo-night');
+  await page.getByRole('group', { name: 'Markdown tables', exact: true }).click();
+  await openNotesPanel(page);
+  await openBlankNote(page);
+  const panel = page.getByRole('complementary', { name: 'Notes' });
+  await panel.getByPlaceholder('Title').fill('星灣博物館展覽');
+  const editor = panel.getByRole('textbox', { name: 'Markdown body' });
+  const body = `# 星灣博物館展覽\n\n## 開幕前巡檢\n\n${markdownTable}\n\n${wideMarkdownTable}`;
+  await editor.fill(body);
+  await panel.getByRole('button', { name: 'Preview', exact: true }).click();
+
+  const separator = panel.getByRole('separator', { name: 'Resize Notes' });
+  const handle = await separator.boundingBox();
+  if (!handle) throw new Error('Notes resize handle is missing');
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 - 158, handle.y + 40);
+  await page.mouse.up();
+  await expect(panel).toHaveCSS('width', '558px');
+  const tables = panel.locator('.notes-preview table');
+  await expectMarkdownTableStyle(tables.first());
+  await panel.screenshot({ path: testInfo.outputPath('notes-table-558px.png') });
+
+  await separator.press('Home');
+  await expect(panel).toHaveCSS('width', '280px');
+  await panel.screenshot({ path: testInfo.outputPath('notes-table-280px.png') });
+  const wideTable = tables.nth(1);
+  await wideTable.scrollIntoViewIfNeeded();
+  await expectTableScroll(wideTable, panel);
+  await panel.screenshot({ path: testInfo.outputPath('notes-table-280px-scrolled.png') });
+  await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor).toHaveValue(body);
+});
+
 shelfTest('Send to Agent saves a root note and fills the composer', async ({ shelfApp: { page, userDataDir } }) => {
   await page.evaluate(cwd => window.shelfApi.project.add({
     name: 'Note to Agent', cwd, connection: { type: 'local' }, maxTabs: 5,

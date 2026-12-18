@@ -1048,19 +1048,18 @@ button.fold-header:focus-visible,
   color: var(--text-muted);
 }
 
-.agent-markdown table {
+:is(.agent-markdown, .markdown-preview-tables) table {
   border-collapse: collapse;
   margin: calc(var(--space-2) - 2px) 0;
   font-size: var(--text-sm);
 }
 
-.agent-markdown th,
-.agent-markdown td {
+:is(.agent-markdown, .markdown-preview-tables) :is(th, td) {
   border: 1px solid var(--border);
   padding: var(--space-1) var(--space-2);
 }
 
-.agent-markdown th {
+:is(.agent-markdown, .markdown-preview-tables) th {
   background: var(--surface);
 }
 

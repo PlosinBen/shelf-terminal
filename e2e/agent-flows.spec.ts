@@ -9,7 +9,7 @@ import { MCP_TOOL_CARD_LABEL } from '../src/shared/mcp';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { translateCodexAppServerNotification } from '../src/agent-server/providers/codex/app-server-translate';
 import { getTheme } from '../src/renderer/themes';
-import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
+import { expectMarkdownTableStyle, expectSafeMarkdown, markdownPreview, markdownTable } from './fixtures/markdown-preview';
 
 /**
  * Agent rendering flows beyond picker — exercises every other major wire
@@ -611,11 +611,11 @@ test.describe('agent flows via fake provider', () => {
       const longJson = JSON.stringify(long.split('\n'), null, 2);
       const wrapped = JSON.stringify({ value: 'x'.repeat(900) });
       const prose = Array.from({ length: 50 }, (_, i) => `Paragraph ${i}`).join('\n\n');
-      await (await projectContents(app, page)).evaluate((target, { channel, code, long, longJson, wrapped, prose, mcpLabel }) => {
+      await (await projectContents(app, page)).evaluate((target, { channel, code, long, longJson, wrapped, prose, mcpLabel, table }) => {
         const send = (message: object) => target.send(channel, (globalThis as any).__readingTab, message);
         send({ type: 'fold_markdown', msgId: 'long-markdown', label: 'Long Markdown',
           body: { content: ['```text', code, '```', '', prose, '', '```text', long, '```'].join('\n') } });
-        send({ type: 'reply', msgId: 'preview-reply', content: ['```text', long, '```'].join('\n') });
+        send({ type: 'reply', msgId: 'preview-reply', content: [table, '', '```text', long, '```'].join('\n') });
         for (const [subtitle, args, result] of [
           ['Long arguments', longJson, code], ['Long result', '{}', long],
           ['Both long', longJson, ['```json', longJson, '```'].join('\n')], ['Wrap on resize', wrapped, code],
@@ -627,12 +627,15 @@ test.describe('agent flows via fake provider', () => {
           oldString: Array.from({ length: 50 }, (_, i) => `${i} before ${'x'.repeat(200)}`).join('\n'),
           newString: Array.from({ length: 50 }, (_, i) => `${i} after ${'y'.repeat(200)}`).join('\n'),
         } } });
-      }, { channel: IPC.AGENT_MESSAGE, code, long, longJson, wrapped, prose, mcpLabel: MCP_TOOL_CARD_LABEL });
+      }, { channel: IPC.AGENT_MESSAGE, code, long, longJson, wrapped, prose, mcpLabel: MCP_TOOL_CARD_LABEL, table: markdownTable });
       const markdown = page.locator('.agent-msg-fold', { hasText: 'Long Markdown' });
       const diff = page.locator('.agent-msg-fold', { hasText: 'Long diff' });
       const pane = page.locator('.agent-view:visible');
       const resize = (width: string) => pane.evaluate((el, value) => { el.style.width = value; }, width);
       await resize('650px');
+      const replyTable = pane.locator('.agent-msg-reply .agent-markdown table');
+      await expectMarkdownTableStyle(replyTable);
+      await expect(replyTable).toHaveCSS('display', 'table');
       const metrics = (el: Element) => ({ height: el.clientHeight, total: el.scrollHeight });
       const mdBody = markdown.locator('.fold-body-markdown');
       const diffBody = diff.locator('.fold-body-diff');

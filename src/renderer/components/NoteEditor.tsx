@@ -506,7 +506,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         ) : body.trim() === '' && images.length === 0 ? (
           <PanelEmptyState className="notes-empty">(empty)</PanelEmptyState>
         ) : (
-          <div className="notes-preview" {...linkSourceAttributes(projectId, noteId, true)} dangerouslySetInnerHTML={{ __html: html }} />
+          <div className="notes-preview markdown-preview-tables" {...linkSourceAttributes(projectId, noteId, true)} dangerouslySetInnerHTML={{ __html: html }} />
         )}
         {(imageLinks.hasExternal || Array.from(imageLinks.names).some(name => !images.includes(name))) &&
           <p className="notes-image-staging" role="status">Preview only loads this note’s available attachments.</p>}

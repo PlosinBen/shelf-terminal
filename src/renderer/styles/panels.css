@@ -1608,7 +1608,8 @@ button.git-line-number:hover {
   display: block;
 }
 
-.notes-view .notes-preview table {
+.notes-view .notes-preview table,
+.markdown-preview-tables table {
   display: block;
   max-width: 100%;
   overflow-x: auto;

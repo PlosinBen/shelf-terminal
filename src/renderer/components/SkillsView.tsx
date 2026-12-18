@@ -528,7 +528,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
             disabled={saving}
           />
         ) : (
-          <div className="notes-preview" {...{ [LINK_OPEN.skillAttribute]: actualNameRef.current, [LINK_OPEN.skillFileAttribute]: activeFile }} dangerouslySetInnerHTML={{ __html: previewHtml }} />
+          <div className="notes-preview markdown-preview-tables" {...{ [LINK_OPEN.skillAttribute]: actualNameRef.current, [LINK_OPEN.skillFileAttribute]: activeFile }} dangerouslySetInnerHTML={{ __html: previewHtml }} />
         )}
       </div>
     </>

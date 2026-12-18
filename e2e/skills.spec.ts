@@ -4,10 +4,31 @@ import fs from 'fs';
 import path from 'path';
 import { IPC } from '../src/shared/ipc-channels';
 import { asset, license, rawSkillUrl, skillBlob, skillResponses, skillTreeUrl, skillUrl } from './fixtures/github-skill';
-import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
+import { expectMarkdownTableStyle, expectSafeMarkdown, expectTableScroll, markdownPreview, markdownTable, wideMarkdownTable } from './fixtures/markdown-preview';
 
 // Skills tests own app-scoped data and never select the shared home projects.
 test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
+
+test('Skills Preview styles Markdown tables and contains wide tables', async ({ shelfApp: { page } }, testInfo) => {
+  await selectTheme(page, 'tokyo-night');
+  await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Skills' });
+  await panel.getByTitle('New skill').click();
+  const editor = panel.locator('.notes-textarea');
+  await expect(editor).toHaveValue(/name: my-skill/);
+  const body = `${await editor.inputValue()}\n\n${markdownTable}\n\n${wideMarkdownTable}`;
+  await editor.fill(body);
+  await panel.getByRole('button', { name: 'Preview', exact: true }).click();
+  const tables = panel.locator('.notes-preview table');
+  await expectMarkdownTableStyle(tables.first());
+  await panel.screenshot({ path: testInfo.outputPath('skills-table.png') });
+
+  await panel.getByRole('separator', { name: 'Resize Skills' }).press('Home');
+  await expect(panel).toHaveCSS('width', '280px');
+  await expectTableScroll(tables.nth(1), panel);
+  await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor).toHaveValue(body);
+});
 
 for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
   test(`Skills import keeps long previews readable at minimum width in ${theme}`, async ({ shelfApp: { app, page } }, testInfo) => {
