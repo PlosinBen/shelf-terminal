@@ -1474,7 +1474,6 @@ button.git-line-number:hover {
 .notes-project-name,
 .notes-editor-details,
 .notes-legacy-footer,
-.notes-update-banner,
 .notes-conflict-actions {
   padding: var(--space-2) var(--space-3);
 }

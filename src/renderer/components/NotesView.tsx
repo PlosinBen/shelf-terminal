@@ -49,21 +49,17 @@ function ProjectNotes({
   const [movingBatch, setMovingBatch] = useState(false);
   const [batchError, setBatchError] = useState('');
   const [createError, setCreateError] = useState('');
-  const [updates, setUpdates] = useState(false);
   const [restoreFocus, setRestoreFocus] = useState<string>();
   const backRef = useRef<HTMLButtonElement>(null);
   const editorRef = useRef<NoteEditorHandle>(null);
   const generation = useRef(0);
-  const previousNoteIds = useRef<Set<string> | null>(null);
 
-  const refreshList = useCallback(async (notify = false) => {
+  const refreshList = useCallback(async () => {
     if (!projectId) return;
     const request = ++generation.current;
     try {
       const next = await window.shelfApi.notes.listRoot(projectId);
       if (request !== generation.current) return;
-      if (notify && previousNoteIds.current && next.some(note => !previousNoteIds.current?.has(note.id))) setUpdates(true);
-      previousNoteIds.current = new Set(next.map(note => note.id));
       setNotes(next);
       setListError('');
     } catch (error) {
@@ -75,7 +71,7 @@ function ProjectNotes({
     void refreshList();
     // Main only sends root changes to an owning window. A detached child
     // receives the root ID even when its Project snapshot only contains itself.
-    const unsubscribe = projectId && window.shelfApi.notes.onChanged(() => { void refreshList(true); });
+    const unsubscribe = projectId && window.shelfApi.notes.onChanged(() => { void refreshList(); });
     const invalidate = () => { generation.current += 1; };
     return () => {
       invalidate();
@@ -233,7 +229,6 @@ function ProjectNotes({
             {legacyError && <div className="notes-save-error" role="alert">{legacyError}</div>}
             {batchError && <div className="notes-save-error" role="alert">{batchError}</div>}
             {createError && <div className="notes-save-error" role="alert">{createError}</div>}
-            {updates && <div className="notes-update-banner" role="status">New notes are available. <PanelButton onClick={() => setUpdates(false)}>Dismiss</PanelButton></div>}
             {notes !== null || rows.length > 0 ? (
               <NotesList notes={rows} filter={filter} onFilterChange={setFilter} source={source} onSourceChange={setSource}
                 category={category} onCategoryChange={setCategory} restoreFocus={restoreFocus}

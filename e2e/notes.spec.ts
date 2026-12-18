@@ -380,12 +380,36 @@ test.describe('Notes panel', () => {
     await expect(page.getByRole('textbox', { name: 'Markdown body' })).toHaveCount(0);
   });
 
-  test('a committed root change updates the already-open Notes list', async () => {
+  test('a committed root change silently updates the already-open Notes list', async ({}, testInfo) => {
+    await page.evaluate(async () => {
+      const settings = await window.shelfApi.settings.load();
+      await window.shelfApi.settings.save({ ...settings, themeName: 'tokyo-night' });
+    });
+    await page.reload();
     await openNotesPanel(page);
-    await expect(page.getByText('No notes yet')).toBeVisible();
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    await expect(panel.getByText('No notes yet')).toBeVisible();
     await page.evaluate(id => window.shelfApi.notes.quickCreate(id, 'Published externally'), PROJECT_ID);
-    await expect(page.getByRole('complementary', { name: 'Notes' }).getByRole('status')).toContainText('New notes are available');
-    await expect(page.getByRole('button', { name: /^Published externally/ })).toBeVisible();
+    await expect(panel.getByRole('button', { name: /^Published externally/ })).toBeVisible();
+    await expect(panel.getByText('New notes are available.')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Dismiss', exact: true })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Active', pressed: true })).toBeVisible();
+    await expect(panel.getByRole('combobox', { name: 'Source' })).toHaveValue('');
+    await expect(panel.getByRole('combobox', { name: 'Type' })).toHaveValue('');
+    await expect(panel).toHaveCSS('width', '400px');
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-silent-refresh-400.png') });
+
+    const all = panel.getByRole('button', { name: 'All', exact: true });
+    const source = panel.getByRole('combobox', { name: 'Source' });
+    const type = panel.getByRole('combobox', { name: 'Type' });
+    await all.click();
+    await source.selectOption({ label: 'User note' });
+    await type.selectOption({ label: 'General' });
+    await page.evaluate(id => window.shelfApi.notes.quickCreate(id, 'Another external note'), PROJECT_ID);
+    await expect(panel.getByRole('button', { name: /^Another external note/ })).toBeVisible();
+    await expect(all).toHaveAttribute('aria-pressed', 'true');
+    await expect(source.locator('option:checked')).toHaveText('User note');
+    await expect(type.locator('option:checked')).toHaveText('General');
   });
 
   test('previewing an untitled note does not modify its title or revision', async () => {
