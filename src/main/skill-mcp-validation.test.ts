@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { validateSkillPayload } from './config-backup/validation';
 import { validateSkillMcpContent } from './skill-mcp-validation';
 
 const skill = (yaml: string, body = '') => `---\n${yaml}\n---\n${body}`;
@@ -25,11 +29,36 @@ describe('Skill MCP content validation', () => {
     expect(() => validateSkillMcpContent(content)).toThrow(error);
   });
 
-  it('uses YAML semantics for identity and accepts CRLF, comments and block descriptions', () => {
-    const content = skill('"name": "demo" # comment\ndescription: >-\n  Multi-line\n  description').replaceAll('\n', '\r\n');
+  it('accepts a quoted name and a block description', () => {
+    const content = skill('name: "demo"\ndescription: >-\n  Multi-line\n  description');
     expect(validateSkillMcpContent(content)).toEqual({ name: 'demo', warnings: [] });
-    expect(validateSkillMcpContent(`---\n{${validYaml.replace('\n', ', ')}}\n---`)).toEqual({ name: 'demo', warnings: [] });
   });
+
+  it('checks the original CRLF text against the existing metadata reader', () => {
+    const crlf = (yaml: string) => skill(yaml).replaceAll('\n', '\r\n');
+    expect(validateSkillMcpContent(crlf('description: Demo\nname: "demo"')).name).toBe('demo');
+    expect(() => validateSkillMcpContent(crlf(validYaml))).toThrow(/standalone line.*name: demo/);
+  });
+
+  it('accepts a quoted name and multiline description that backup can read from disk', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'shelf-mcp-skill-backup-'));
+    try {
+      const content = skill('name: "demo"\ndescription: |-\n  Multi-line\n  description\nmetadata: {provider: custom}');
+      const { name } = validateSkillMcpContent(content);
+      await fs.writeFile(path.join(directory, 'SKILL.md'), content);
+      expect(validateSkillPayload(name, directory)).toEqual({ valid: true, payloadFiles: ['SKILL.md'] });
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['"name": demo', 'name: demo # comment', '{name: demo, description: Demo}', 'name: >-\n  demo'])(
+    'rejects YAML names the existing Shelf metadata reader cannot read back: %s',
+    (name) => {
+      const yaml = name.startsWith('{') ? name : `${name}\ndescription: Demo`;
+      expect(() => validateSkillMcpContent(skill(yaml))).toThrow(/standalone line.*name: demo/);
+    },
+  );
 
   it('reports advisory warnings without exposing submitted text', () => {
     const name = 'n'.repeat(65);
@@ -60,5 +89,25 @@ describe('Skill MCP content validation', () => {
     expect(validateSkillMcpContent(skill(validYaml, examples)).warnings).toEqual([]);
     expect(validateSkillMcpContent(skill(validYaml, examples + '\n  [TODO: finish instructions]  ')).warnings)
       .toEqual(['Skill template still contains a [TODO: …] placeholder.']);
+  });
+
+  const listFences = [
+    ['unordered', '- ```md', '  ```', '  '],
+    ['ordered', '12) ~~~md', '    ~~~', '    '],
+    ['indented list', '    * ```md', '      ```', '      '],
+    ['indented fence', '    ```md', '    ```', '    '],
+  ];
+
+  it.each(listFences)('ignores a TODO inside a %s example', (_kind, opening, closing, indent) => {
+    expect(validateSkillMcpContent(skill(validYaml, `${opening}\n${indent}[TODO: example]\n${closing}`)).warnings)
+      .toEqual([]);
+  });
+
+  it.each(listFences)('finds the real TODO after a %s example', (_kind, opening, closing, indent) => {
+    for (const example of ['example', '[TODO: example]']) {
+      const body = `${opening}\n${indent}${example}\n${closing}\n[TODO: real]`;
+      expect(validateSkillMcpContent(skill(validYaml, body)).warnings)
+        .toEqual(['Skill template still contains a [TODO: …] placeholder.']);
+    }
   });
 });

@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 const listSkills = vi.fn();
 const getSkill = vi.fn();
 const importSkillFiles = vi.fn();
-const updateValidatedSkill = vi.fn();
+const updateSkill = vi.fn();
 const isSkillLocked = vi.fn();
 const listSkillAuxFiles = vi.fn();
 const readSkillFile = vi.fn();
@@ -23,11 +23,11 @@ const writeSkillFile = vi.fn();
 const deleteSkillFile = vi.fn();
 const resolveAuxPath = vi.fn();
 vi.mock('../skills-store', async (importOriginal) => ({
-  isValidSkillName: (await importOriginal<typeof import('../skills-store')>()).isValidSkillName,
+  ...await importOriginal<typeof import('../skills-store')>(),
   listSkills: (...a: unknown[]) => listSkills(...a),
   getSkill: (...a: unknown[]) => getSkill(...a),
   importSkillFiles: (...a: unknown[]) => importSkillFiles(...a),
-  updateValidatedSkill: (...a: unknown[]) => updateValidatedSkill(...a),
+  updateSkill: (...a: unknown[]) => updateSkill(...a),
   isSkillLocked: (...a: unknown[]) => isSkillLocked(...a),
   listSkillAuxFiles: (...a: unknown[]) => listSkillAuxFiles(...a),
   readSkillFile: (...a: unknown[]) => readSkillFile(...a),
@@ -97,7 +97,7 @@ beforeEach(() => {
   listSkills.mockReset();
   getSkill.mockReset();
   importSkillFiles.mockReset();
-  updateValidatedSkill.mockReset();
+  updateSkill.mockReset();
   isSkillLocked.mockReset();
   listSkillAuxFiles.mockReset();
   readSkillFile.mockReset();
@@ -515,14 +515,16 @@ describe('app-tool dispatcher (write ops)', () => {
     expect(onSkillsChanged).not.toHaveBeenCalled();
   });
 
-  it('rejects invalid content in both operations before writing or broadcasting', async () => {
+  it.each([
+    ['---\nname: new-name\n---\nBody', 'SKILL.md frontmatter description must be a non-empty string.'],
+    ['---\n"name": new-name # comment\ndescription: Fixture\n---\nBody',
+      'Shelf could not read back the YAML name. Declare it on a standalone line, for example: name: demo. Use LF line endings.'],
+  ])('rejects invalid content in both operations before writing or broadcasting', async (content, error) => {
     getSkill.mockResolvedValue('existing content');
-    const content = '---\nname: new-name\n---\nBody';
-    const error = 'SKILL.md frontmatter description must be a non-empty string.';
     expect(await handleAppTool('app_skill.create', { content })).toEqual({ ok: false, error });
     expect(await handleAppTool('app_skill.update', { name: 'old', content })).toEqual({ ok: false, error });
     expect(importSkillFiles).not.toHaveBeenCalled();
-    expect(updateValidatedSkill).not.toHaveBeenCalled();
+    expect(updateSkill).not.toHaveBeenCalled();
     expect(onSkillsChanged).not.toHaveBeenCalled();
   });
 
@@ -535,10 +537,11 @@ describe('app-tool dispatcher (write ops)', () => {
 
   it('app_skill.update writes by name, returns finalName, fires onSkillsChanged', async () => {
     getSkill.mockResolvedValue('---\nname: old\n---\nb'); // exists → passes the guard
-    updateValidatedSkill.mockResolvedValue({ ok: true, name: 'renamed' });
-    const r = await handleAppTool('app_skill.update', { name: 'old', content: '---\nname: renamed # keep the old folder as source\ndescription: Fixture\n---\nb' });
+    updateSkill.mockResolvedValue({ ok: true, name: 'renamed' });
+    const content = '---\nname: "renamed"\ndescription: Fixture\n---\nb';
+    const r = await handleAppTool('app_skill.update', { name: 'old', content });
     expect(r).toEqual({ ok: true, data: { name: 'renamed' } });
-    expect(updateValidatedSkill).toHaveBeenCalledWith('old', 'renamed', '---\nname: renamed # keep the old folder as source\ndescription: Fixture\n---\nb', expect.any(Function));
+    expect(updateSkill).toHaveBeenCalledWith('old', content, expect.any(Function));
     expect(onSkillsChanged).toHaveBeenCalledTimes(1);
   });
 
@@ -547,7 +550,7 @@ describe('app-tool dispatcher (write ops)', () => {
     const r = await handleAppTool('app_skill.update', { name: 'does-not-exist', content: '---\nname: does-not-exist\ndescription: Fixture\n---\nb' });
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/not found/);
-    expect(updateValidatedSkill).not.toHaveBeenCalled(); // must not fall through to the store's upsert
+    expect(updateSkill).not.toHaveBeenCalled(); // must not fall through to the store's upsert
     expect(onSkillsChanged).not.toHaveBeenCalled();
   });
 
@@ -557,13 +560,13 @@ describe('app-tool dispatcher (write ops)', () => {
     const r = await handleAppTool('app_skill.update', { name: 'locked-one', content: '---\nname: locked-one\ndescription: Fixture\n---\nnew' });
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/locked/);
-    expect(updateValidatedSkill).not.toHaveBeenCalled();
+    expect(updateSkill).not.toHaveBeenCalled();
     expect(onSkillsChanged).not.toHaveBeenCalled();
   });
 
   it('app_skill.update surfaces store errors without firing onSkillsChanged', async () => {
     getSkill.mockResolvedValue('---\nname: old\n---\nb'); // exists → passes the guard
-    updateValidatedSkill.mockResolvedValue({ ok: false, error: 'needs a name' });
+    updateSkill.mockResolvedValue({ ok: false, error: 'needs a name' });
     const r = await handleAppTool('app_skill.update', { name: 'old', content: '---\nname: old\ndescription: Fixture\n---\nbody' });
     expect(r).toEqual({ ok: false, error: 'needs a name' });
     expect(onSkillsChanged).not.toHaveBeenCalled();
@@ -573,7 +576,7 @@ describe('app-tool dispatcher (write ops)', () => {
 it('rechecks agent edit permission at the serialized write boundary', async () => {
   getSkill.mockResolvedValue('---\nname: foo\n---\nbody');
   isSkillLocked.mockReturnValue(false);
-  updateValidatedSkill.mockImplementationOnce(async (_name: string, _nextName: string, _content: string, beforeMutation: () => Promise<void>) => {
+  updateSkill.mockImplementationOnce(async (_name: string, _content: string, beforeMutation: () => Promise<void>) => {
     // A UI lock was queued before this source write got its turn.
     isSkillLocked.mockReturnValue(true);
     await beforeMutation();

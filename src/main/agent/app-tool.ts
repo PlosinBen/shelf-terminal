@@ -28,7 +28,7 @@ import { isWorktreeUnavailable } from '@shared/worktree';
  * Internal MCP bootstrap shares this RPC but is not a model-facing tool.
  */
 import {
-  listSkills, getSkill, importSkillFiles, updateValidatedSkill, isSkillLocked,
+  listSkills, getSkill, importSkillFiles, updateSkill, isSkillLocked,
   listSkillAuxFiles, readSkillFile, writeSkillFile, deleteSkillFile, resolveAuxPath,
 } from '../skills-store';
 import { SKILL_MAIN_FILE } from '@shared/skill-files';
@@ -516,8 +516,8 @@ const REGISTRY: Record<string, AppToolDef> = {
       if (!content.trim()) throw new Error('app_skill.update requires "content" (a full SKILL.md)');
       const guard = agentSkillMutationGuard(name);
       await guard();
-      const { name: nextName, warnings } = validateSkillMcpContent(content);
-      const res = await updateValidatedSkill(name, nextName, content, guard);
+      const { warnings } = validateSkillMcpContent(content);
+      const res = await updateSkill(name, content, guard);
       if (!res.ok) throw new Error(res.error ?? 'failed to update skill');
       onSkillsChanged();
       return warnings.length ? { name: res.name, warnings } : { name: res.name };

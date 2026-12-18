@@ -44,7 +44,7 @@ related:
 
 **Decision D — per-skill lock（防全域污染）**：`update` 雖被 permission gate，但 **bypass/allow-all 會繞過** → lock 是不受權限模式影響的硬性「agent 別碰這顆」。folder 內 `.locked` marker（`isSkillLocked`/`setSkillLocked`；**in-folder → rename 自動帶走**），`app_skill.update` 在 **main 端**檢查 locked 就報錯（remote agent + bypass 都擋得住）。manager UI 永遠能改/解鎖；**agent 無解鎖工具**（同 delete 立場）。`.locked` 是 **main-only 控制檔**：`skills-projection` 的 `listSkillFilesRel` / `projectSkillsLocal` 都把它**排除**(basename `.locked`),所以它不外流到 consumption tree、也不進 `hashSkillsTree` → lock/unlock 讓投影樹與 hash **不變**(不觸發遠端 re-sync)。
 
-**Do not change casually because**：更新目錄時使用 Main 驗證出的 YAML 名稱。編輯器另有既有 metadata 解析契約，若用該解析結果重算 MCP 的目錄名稱，YAML 引號或行尾註解可能造成解析分歧。
+**Do not change casually because**：編輯器存檔與備份共用 `parseSkillMeta` 回讀名稱。MCP 寫入前比對 YAML 名稱與原文回讀值。行尾註解、引號包住的 key 或某些 CRLF 排列雖是有效 YAML，既有讀取器可能得到不同名稱。接受這類內容會讓已落盤的 Skill 在編輯器或備份流程失敗。相容的名稱可保留引號值，例如 `name: "demo"`。
 
 **Related**：`skills#1`、`deployment#1`、`agent-providers#1`、`background-tasks#3`、`src/main/agent/app-tool.ts`、`src/main/{skills-sync,skills-store,ipc/skills}.ts`、`src/agent-server/{app-tool-client,app-tool-tools}.ts`、測試 `app-tool.test.ts` / `skills-store.test.ts`。
 

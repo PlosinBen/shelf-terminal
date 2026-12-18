@@ -1,21 +1,22 @@
 import { load, YAMLException } from 'js-yaml';
-import { isValidSkillName } from './skills-store';
+import { isValidSkillName, parseSkillMeta } from './skills-store';
 
 const CODEX_FIELDS = new Set(['name', 'description', 'license', 'allowed-tools', 'metadata']);
 const TODO_PLACEHOLDER = /^\[TODO:[^\]\r\n]*\]/;
+const FENCE_MARKER = /^[ \t]*(?:([-+*]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})(.*)$/;
 
 function hasBodyPlaceholder(body: string): boolean {
   let fence: string | undefined;
   for (const line of body.split(/\r?\n/)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const [, listMarker, marker, suffix] = FENCE_MARKER.exec(line) ?? [];
     if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) {
+      if (marker && !listMarker && marker[0] === fence[0] && marker.length >= fence.length && !suffix.trim()) {
         fence = undefined;
       }
       continue;
     }
-    if (marker && (marker[1][0] === '~' || !marker[2].includes('`'))) {
-      fence = marker[1];
+    if (marker && (marker[0] === '~' || !suffix.includes('`'))) {
+      fence = marker;
     } else if (TODO_PLACEHOLDER.exec(line.trim())?.[0] === line.trim()) {
       return true;
     }
@@ -47,6 +48,9 @@ export function validateSkillMcpContent(content: string): { name: string; warnin
   }
   if (!isValidSkillName(name) || name !== name.trim()) {
     throw new Error('SKILL.md frontmatter name must be lowercase kebab-case.');
+  }
+  if (parseSkillMeta(content).name?.trim() !== name) {
+    throw new Error('Shelf could not read back the YAML name. Declare it on a standalone line, for example: name: demo. Use LF line endings.');
   }
   if (typeof description !== 'string' || !description.trim()) {
     throw new Error('SKILL.md frontmatter description must be a non-empty string.');

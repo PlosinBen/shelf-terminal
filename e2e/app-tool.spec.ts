@@ -227,7 +227,11 @@ test.describe('Skill MCP writes with an isolated local HOME', () => {
     const renamed = 'validation-renamed';
     const source = path.join(userDataDir, 'skills', 'skills');
     const createContent = '---\nname: validation-fixture\ndescription: "Example <tag>"\n---\nBody\n';
-    const updateContent = '---\n"name": validation-renamed # YAML comment\ndescription: Updated fixture\n---\n[TODO: finish]\n';
+    const unreadableName = '---\n"name": validation-renamed # YAML comment\ndescription: Updated fixture\n---\n[TODO: finish]\n';
+    const updateContent = '---\nname: "validation-renamed"\ndescription: >-\n  Updated\n  fixture\n---\n[TODO: finish]\n';
+    const nameRejection = {
+      ok: false, error: 'Shelf could not read back the YAML name. Declare it on a standalone line, for example: name: demo. Use LF line endings.',
+    };
     const invoke = async (op: string, args: Record<string, string>, result: object) => {
       const label = `apptool app_skill.${op}`;
       const replies = page.locator('.agent-messages').getByText(label, { exact: false });
@@ -239,6 +243,7 @@ test.describe('Skill MCP writes with an isolated local HOME', () => {
     const invalid = { content: `---\nname: ${renamed}\n---\nMissing description` };
     const rejection = { ok: false, error: 'SKILL.md frontmatter description must be a non-empty string.' };
     await invoke('create', invalid, rejection);
+    await invoke('create', { content: unreadableName }, nameRejection);
     await expect(fs.access(source)).rejects.toMatchObject({ code: 'ENOENT' });
     await invoke('create', { content: createContent }, {
       ok: true, data: { name, warnings: ['Codex compatibility: description contains angle brackets.'] },
@@ -251,6 +256,7 @@ test.describe('Skill MCP writes with an isolated local HOME', () => {
     await expect(fs.readFile(projected, 'utf8')).resolves.toBe(createContent);
 
     await invoke('update', { name, ...invalid }, rejection);
+    await invoke('update', { name, content: unreadableName }, nameRejection);
     expect(await fs.readdir(source)).toEqual([name]);
     expect(await fs.readdir(projection)).toEqual([name]);
     await expect(fs.readFile(original, 'utf8')).resolves.toBe(createContent);
@@ -270,6 +276,14 @@ test.describe('Skill MCP writes with an isolated local HOME', () => {
     expect(await fs.readdir(projection)).toEqual([renamed]);
     await expect(fs.readFile(path.join(source, renamed, 'SKILL.md'), 'utf8')).resolves.toBe(updateContent);
     await expect(fs.readFile(path.join(projection, renamed, 'SKILL.md'), 'utf8')).resolves.toBe(updateContent);
+
+    const editorContent = updateContent.replace('[TODO: finish]', 'Saved through the existing editor');
+    const saved = await shell.evaluate(
+      request => window.shelfApi.skills.saveEditor(request),
+      { name: renamed, activeFile: 'SKILL.md', content: editorContent },
+    );
+    expect(saved).toMatchObject({ ok: true, name: renamed, saved: { content: true } });
+    await expect(fs.readFile(path.join(source, renamed, 'SKILL.md'), 'utf8')).resolves.toBe(editorContent);
 
     const cleanContent = '---\nname: validation-renamed\ndescription: Complete fixture\n---\nBody\n';
     await invoke('update', { name: renamed, content: cleanContent }, { ok: true, data: { name: renamed } });
