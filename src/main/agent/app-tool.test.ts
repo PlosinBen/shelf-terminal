@@ -735,10 +735,17 @@ describe('consultation app tools', () => {
       });
       expect(await handleAppTool(SHELF_MCP.AUTHORIZE, endpoint, { ...consultant, provider: CODEX_PROVIDER })).toMatchObject({ ok: false });
       const own = await notes.createUser('child', { title: 'Shared', body: 'Child content' });
-      const other = await notes.createUser('another-root', { title: 'Other', body: 'Private' });
+      const other = await notes.createUser('another-root', { title: 'Other', body: 'Private Child content' });
       expect(await handleAppTool(NOTES_OP.LIST, {}, consultant)).toMatchObject({ ok: true, data: { notes: [{ id: own.id }] } });
       expect(await handleAppTool(NOTES_OP.GET, { id: own.id }, consultant)).toMatchObject({ ok: true, data: { body: own.body } });
       expect(await handleAppTool(NOTES_OP.GET, { id: other.id }, consultant)).toMatchObject({ ok: false });
+      const query = { category: ['note', 'feedback'], textContains: 'CHILD CONTENT', isDone: false };
+      const { body: _body, ...summary } = own;
+      expect(await handleAppTool(NOTES_OP.LIST, query, consultant)).toEqual({
+        ok: true, data: { notes: [{ ...summary, matches: { titleMatched: false, body: [{ line: 1, text: own.body }] } }] },
+      });
+      expect(await handleAppTool(NOTES_OP.LIST, { ...query, projectId: 'another-root' }, consultant)).toMatchObject({ ok: false });
+      expect(await handleAppTool(NOTES_OP.LIST, query, { ...consultant, isActive: () => false })).toMatchObject({ ok: false });
       expect(await handleAppTool(NOTES_OP.GET, { id: other.id, projectId: 'another-root' }, consultant)).toMatchObject({ ok: false });
       expect(await handleAppTool(NOTES_OP.GET, { id: other.id }, { ...consultant, projectId: 'another-root' })).toMatchObject({ ok: false });
       expect(await handleAppTool(NOTES_OP.GET, { id: own.id }, { ...consultant, isActive: () => false })).toMatchObject({ ok: false });

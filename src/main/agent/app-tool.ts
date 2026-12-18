@@ -10,6 +10,7 @@ import { getBoardRecord, listBoardRecords, postBoardRecord } from '../records/ro
 import { getRootNotes } from '../records/root-notes';
 import { NOTES_OP } from '@shared/markdown-note';
 import { noteToolArgs } from '@shared/markdown-note-schema';
+import { createNoteMatcher } from './note-search';
 import { mergeWorktreeProject } from '../worktree/merge-service';
 import { validateWorktreeAgent } from '@shared/worktree-child-config';
 import { isWorktreeUnavailable } from '@shared/worktree';
@@ -207,10 +208,19 @@ const REGISTRY: Record<string, AppToolDef> = {
   }) },
   [BOARD_OP.GET]: { safe: true, run: async (args, ctx) => getBoardRecord(args, requireBoardProject(ctx)) },
   [NOTES_OP.LIST]: { safe: true, run: async (args, ctx) => {
-    const { category, isDone, limit = 30 } = noteToolArgs.LIST.parse(args);
-    return { notes: (await getRootNotes().listForAgent(requireBoardProject(ctx)))
-      .filter(note => (category === undefined || note.category === category) && (isDone === undefined || note.isDone === isDone))
-      .slice(0, limit).map(({ body: _body, ...summary }) => summary) };
+    const { category, isDone, limit = 30, textContains } = noteToolArgs.LIST.parse(args);
+    const categories = typeof category === 'string' ? [category] : category;
+    const findMatches = textContains === undefined ? undefined : createNoteMatcher(textContains);
+    const notes = [];
+    for (const { body, ...summary } of await getRootNotes().listForAgent(requireBoardProject(ctx))) {
+      if (categories && !categories.includes(summary.category)) continue;
+      if (isDone !== undefined && summary.isDone !== isDone) continue;
+      const matches = findMatches?.(summary.title, body);
+      if (matches && !matches.titleMatched && matches.body.length === 0) continue;
+      notes.push(matches ? { ...summary, matches } : summary);
+      if (notes.length === limit) break;
+    }
+    return { notes };
   } },
   [NOTES_OP.GET]: { safe: true, run: async (args, ctx) => {
     const { id, startLine, endLine } = noteToolArgs.GET.parse(args);

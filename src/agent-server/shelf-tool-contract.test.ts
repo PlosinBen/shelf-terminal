@@ -21,7 +21,7 @@ import { createClaudeBackend } from './providers/claude';
 // Independent expectations: changing a shared definition must not silently change
 // both adapters and make parity alone pass.
 const cases = [
-  { name: 'list_notes', op: 'notes.list', args: { isDone: false } },
+  { name: 'list_notes', op: 'notes.list', args: { category: ['note', 'feedback'], isDone: false, textContains: '中文 *.md --space-3' } },
   { name: 'get_note', op: 'notes.get', args: { id: '0123abcd', startLine: 2, endLine: 3 } },
   { name: 'create_note', op: 'notes.create', args: { title: 'Note', body: 'Draft' } },
   { name: 'update_note', op: 'notes.update', args: { id: '0123abcd', expectedRevision: 2, body: { kind: 'append', text: '\nNext' } } },
@@ -254,6 +254,23 @@ it.each(['Claude', 'HTTP'])('%s consultant advertises read-only Notes and submis
       name: 'shelf_submit_consultation', arguments: { consultationId: 'consult-1', content: '' },
     })).resolves.toMatchObject({ isError: true });
     expect(callMainMock).not.toHaveBeenCalled();
+    const list = cases[0];
+    for (const invalid of [
+      { textContains: '' }, { textContains: ' \t' }, { textContains: 'a'.repeat(257) },
+      { textContains: ['note'] }, { category: [] }, { category: [' '] },
+      { category: ['a'.repeat(65)] }, { category: Array(33).fill('note') },
+    ]) {
+      await expect(client.callTool({ name: list.name, arguments: invalid })).resolves.toMatchObject({ isError: true });
+    }
+    expect(callMainMock).not.toHaveBeenCalled();
+    callMainMock.mockResolvedValue({ ok: true, data: { notes: [] } });
+    const response = { content: [{ type: 'text', text: '{"notes":[]}' }] };
+    await expect(client.callTool({ name: list.name, arguments: list.args })).resolves.toEqual(response);
+    expect(callMainMock).toHaveBeenCalledWith(list.op, list.args);
+    const legacy = { category: 'note', limit: 1 };
+    await expect(client.callTool({ name: list.name, arguments: legacy })).resolves.toEqual(response);
+    expect(callMainMock).toHaveBeenCalledWith(list.op, legacy);
+    callMainMock.mockClear();
     const args = { consultationId: 'consult-1', content: 'finding' };
     callMainMock.mockResolvedValue({ ok: true, data: 'submitted' });
     await expect(client.callTool({

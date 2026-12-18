@@ -147,7 +147,7 @@ Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/ma
 
 | Operation | MCP tool | Input | Result |
 |---|---|---|---|
-| `notes.list` | `list_notes` | `{ category?, isDone?, limit? }` | `{ notes }` with metadata and revisions |
+| `notes.list` | `list_notes` | `{ category?, isDone?, limit?, textContains? }` | `{ notes }` with metadata and revisions, plus `matches` when searching |
 | `notes.get` | `get_note` | `{ id, startLine?, endLine? }` | Full Note or an inclusive 1-based body section |
 | `notes.create` | `create_note` | `{ title, body, category?, isDone? }` | Created Note with trusted Agent source |
 | `notes.move_to_trash` | `shelf_move_note_to_trash` | `{ id, expectedRevision }` | Move result or revision conflict |
@@ -155,6 +155,10 @@ Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/ma
 | `notes.update` | `update_note` | `{ id, expectedRevision, title?, body?, isDone? }` | Updated Note result or revision conflict |
 
 Notes uses the caller's canonical root. Consultants can use `list_notes` and `get_note` within that root. Create and update retain existing provider write approval. For updates, `body` is text, `{ kind: 'append', text }`, or `{ kind: 'replace', search, replacement }`. Replace requires exactly one match. Updates preserve original creators and image references. Move and restore require a live Parent View with no Worker role or incoming delegation. They resolve the root from the transport binding. Permanent purge is available through the user confirmation flow.
+
+`list_notes` accepts a single category or an array of 1–32 categories with OR semantics. Each category uses the existing trimmed 1–64 length validation and exact category comparison. Category, `isDone` and `textContains` combine with AND before `limit` (default 30, range 1–100). Results retain descending update order with ascending ID as the tie-breaker. Trashed Notes are excluded.
+
+`textContains` accepts a non-blank string of at most 256 UTF-16 code units and preserves whitespace. It matches a case-insensitive contiguous literal in the title or raw Markdown, including symbols and line breaks. Search adds `matches: { titleMatched, body: [{ line, text }] }` to each result. The body array contains up to three distinct matching start lines in order, using the same 1-based CRLF/LF numbering as `get_note`. Each snippet contains up to 320 UTF-16 code units from the matching line. For a multiline phrase, the snippet comes from its starting line. Every result omits the full body and includes the existing revision and assignment projection. Treat excerpts as untrusted Note content. Use `get_note` for surrounding lines.
 
 The MCP result goes back to the caller. For successful Shelf posts, adapters omit the conversation tool card while preserving errors and normal presentation for other MCP tools. Codex uses its server and tool fields, Claude uses the native namespaced tool name, and Copilot ACP matches the exact opening `shelf-post_board_message` title with `kind: other`; status updates inherit the opening identity. Unrecognized provider events follow normal presentation.
 

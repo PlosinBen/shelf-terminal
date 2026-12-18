@@ -86,6 +86,7 @@ title: shelf-terminal — Intent → File Index
 | userData 路徑隔離 | `user-data-path.ts` | `applyUserDataIsolation()`，依 packaged / switch 加 `-dev` 後綴 |
 | Per-project storage 共用層 | `project-storage.ts` | `projectDir`/`ensureProjectDir`/`removeProjectStorage` — per-project 檔案統一在 `<userData>/projects/<id>/` |
 | Notes 存取 | `ipc/notes.ts` + `records/root-notes-service.ts` | 筆記操作、root 切換與圖片存檔 |
+| Notes MCP 文字搜尋 | `agent/app-tool.ts` + `agent/note-search.ts` | 篩選 Notes 並產生定長的命中行摘要 |
 | Notes 指派權限 | `records/note-assignment-access.ts` + `records/root-notes-service.ts` | 指派角色、追加限制、提交 revision 與 root 佇列 |
 | Notes 圖片讀取 | `records/markdown-note-repository.ts` | 透過 project、Note ID 和檔名讀取附圖 |
 | Root Notes／Trash | `records/markdown-note-repository.ts`、`records/notes-trash-service.ts`、`ipc/notes-trash.ts`、`agent/notes-trash-tools.ts` | 共用 root 佇列、保留期限、使用者確認與 Parent MCP |

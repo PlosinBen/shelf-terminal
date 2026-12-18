@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { NOTES_TRASH_MCP } from '../src/shared/notes-trash';
+import { NOTES_OP } from '../src/shared/markdown-note';
 import { SKILL_READ_OP } from '../src/shared/skill-files';
 
 /**
@@ -31,6 +32,32 @@ async function setupProject(page: Page) {
 }
 
 test.describe('app-tool bridge via fake provider', () => {
+  test('searches Notes over the bridge before applying the result limit', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    async function runTool(operation: string, args: object, expected: string) {
+      const replies = page.locator('.agent-msg-reply').filter({ hasText: `apptool ${operation} ` });
+      const count = await replies.count();
+      await sendAgentPrompt(page, `apptool:${operation}:${JSON.stringify(args)}`);
+      const reply = replies.nth(count);
+      await expect(reply).toContainText(expected);
+      return reply;
+    }
+
+    await runTool(NOTES_OP.CREATE, { title: 'Older match', category: 'feedback', body: 'Unmatched first line\nSearch Phrase' }, '"ok":true');
+    await runTool(NOTES_OP.CREATE, { title: 'Other category', category: 'misc', body: 'Search Phrase' }, '"ok":true');
+    await runTool(NOTES_OP.CREATE, { title: 'SEARCH PHRASE Done', isDone: true, body: '' }, '"ok":true');
+    await runTool(NOTES_OP.CREATE, { title: 'Newest note', body: 'Unrelated' }, '"ok":true');
+    const search = await runTool(NOTES_OP.LIST, {
+      category: ['note', 'feedback'], isDone: false, limit: 1, textContains: 'search phrase',
+    }, '"matches":{"titleMatched":false,"body":[{"line":2,"text":"Search Phrase"}]}');
+    await expect(search).toContainText('"title":"Older match"');
+    await expect(search).not.toContainText('Unmatched first line');
+    const legacy = await runTool(NOTES_OP.LIST, { category: 'note', limit: 1 }, '"title":"Newest note"');
+    await expect(legacy).not.toContainText('"matches"');
+    await expect(legacy).not.toContainText('Unrelated');
+  });
+
   test('unified Notes shows both project origins and keeps App records read-only', async ({ shelfApp: { page: shell, userDataDir } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page);
@@ -115,6 +142,8 @@ test.describe('app-tool bridge via fake provider', () => {
     expect((await confirmation())?.message).toContain(`${user}, revision 2`);
     await expect.poll(() => shell.evaluate(id => window.shelfApi.notesTrash.list(id).then(rows => rows.map(row => row.id).sort()), owner))
       .toEqual([agent.id, user].sort());
+    await sendAgentPrompt(page, `apptool:${NOTES_OP.LIST}:{"textContains":"Agent content"}`);
+    await expect(page.locator('.agent-messages').getByText(/apptool notes\.list/).last()).toContainText('"notes":[]');
 
     const prompt = (tool: string, revision: number) => `apptool:${tool}:${JSON.stringify({ id: agent.id, expectedRevision: revision })}`;
     await sendAgentPrompt(page, prompt(NOTES_TRASH_MCP.restore.operation, agent.revision));

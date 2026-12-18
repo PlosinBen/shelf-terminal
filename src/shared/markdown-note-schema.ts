@@ -13,7 +13,12 @@ const edit = z.union([
 ]);
 
 export const noteToolArgs = {
-  LIST: z.strictObject({ category: category.optional(), isDone: z.boolean().optional(), limit: z.number().int().min(1).max(100).optional() }),
+  LIST: z.strictObject({
+    category: z.union([category, z.array(category).min(1).max(32)]).optional(),
+    isDone: z.boolean().optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+    textContains: z.string().min(1).max(256).regex(/\S/, 'Expected a non-blank search phrase').optional(),
+  }),
   GET: z.strictObject({ id: recordIdSchema, startLine: line.optional(), endLine: line.optional() }),
   CREATE: z.strictObject({ category: category.optional(), title, body, isDone: z.boolean().optional() }),
   UPDATE: z.strictObject({

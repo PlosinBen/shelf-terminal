@@ -601,7 +601,7 @@ test.describe('unified Autopilot takeover', () => {
       await sendAgentPrompt(target, `apptool:${operation}:${JSON.stringify(args)}`);
       await expect(replies.nth(count)).toContainText(expected);
     };
-    await runTool(parent, NOTES_OP.LIST, {}, '"workerLabel"');
+    await runTool(parent, NOTES_OP.LIST, { textContains: 'first work' }, '"workerLabel"');
     await runTool(parent, NOTES_OP.UPDATE, { id: notes.first.id, expectedRevision: 1, title: 'Forbidden' }, 'Only the assigned Worker');
     const [original] = await rounds();
     await send(notes.first, 'delegation_auto:manual:review');

@@ -85,6 +85,8 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 Consultant Notes coverage exercises Claude's SDK permission callback and PreToolUse, Copilot and Antigravity ACP permission requests, and Codex thread configuration and escalation rejection. Main tests verify consultation identity, transport liveness, same-root reads, rejected cross-root access, and rejected Notes writes. These checks use provider fixtures.
 
+Notes search contract tests exercise HTTP MCP and Claude SDK registration, validation and forwarding with regular and Consultant tool sets. Main unit tests cover literal matching, bounded snippets and Consultant scope. The fake provider in `e2e/app-tool.spec.ts` sends search over the app-tool transport to Main and checks combined filters before the limit, legacy list output and Trash exclusion. `e2e/agent-delegation.spec.ts` checks assignment metadata during a search of a live delegated Note.
+
 ## Performance Metrics
 
 `npm run test:e2e -- e2e/performance-metrics.spec.ts` checks the fake-provider turn through the composer and reads the persisted timings, permission wait, provider pin, hibernate, and wake. Seeded SQLite data exercises both entry points on macOS, singleton reuse, tab and filter behavior, column-specific tones, the memory hover readout, and the transactional reset. Playwright saves the expanded Response Latency table, Lifecycle & Stability, and Memory Trend views.
