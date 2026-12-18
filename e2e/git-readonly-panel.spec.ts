@@ -47,7 +47,7 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     gitFixture('commit', '--only', '--allow-empty', '-m', subject);
     writeFileSync(join(userDataDir, 'mcp-servers.json'), JSON.stringify({
       'workspace-tools': { type: 'stdio', command: 'node', args: ['workspace-tools.mjs'] },
-      'documentation': { type: 'http', url: 'https://docs.example.invalid/mcp' },
+      'documentation': { type: 'http', url: 'https://docs.example.invalid/tooling/mcp/extended-reference-and-search' },
     }));
     writeFileSync(join(userDataDir, 'config-backup.json'), JSON.stringify({
       remoteUrl: 'https://git.example.invalid/shelf-backup.git',
@@ -123,7 +123,8 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
       await expect(server.locator('.panel-row-title')).toHaveCSS('font-size', '14px');
       await expect(server.locator('.panel-row-subtitle')).toHaveCSS('font-size', '12px');
       await expect(server.locator('.panel-status-badge')).toHaveCSS('font-variant-numeric', 'tabular-nums');
-      await expect(server.getByRole('button', { name: 'Edit' })).toHaveCSS('font-size', '12px');
+      await expect(server.getByRole('button', { name: 'Edit workspace-tools', exact: true })).toBeVisible();
+      await expect(server.getByRole('button', { name: 'More actions', exact: true })).toHaveCSS('width', '26px');
       const summary = panel.locator('.panel-row').filter({ hasText: 'documentation' }).locator('.mcp-list-summary');
       await expect(summary).toHaveCSS('text-overflow', 'ellipsis');
       expect(await summary.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
@@ -292,18 +293,20 @@ test('Right Sidebar headers in Tokyo Night', async ({ shelfApp: { page, userData
   for (const name of ['Notes', 'Git', 'Skills']) await close(name);
 
   for (const [name, labels] of [
-    ['MCP', ['Show MCP help']], ['Autopilot', []], ['Backup', []], ['Dev Tools', []],
+    ['MCP', ['MCP help', 'Add server']], ['Autopilot', []], ['Backup', []], ['Dev Tools', []],
   ] as const) {
     await toggle(name).click();
     await checkHeader(name, [...labels, `Close ${name}`]);
     if (name === 'Autopilot') await expect(header(name).getByText('0 workers')).toBeVisible();
     if (name === 'MCP') {
-      await action(name, 'Show MCP help').click();
-      await expect(action(name, 'Hide MCP help')).toHaveAttribute('aria-pressed', 'true');
-      await expect(panel(name).locator('.mcp-help')).toBeVisible();
-      await expect(header(name).getByRole('tooltip')).toHaveText('Hide MCP help');
-      await action(name, 'Hide MCP help').click();
-      await expect(panel(name).locator('.mcp-help')).toBeHidden();
+      await checkHoverTooltip(name, 'Add server');
+      await action(name, 'MCP help').press('Enter');
+      const help = panel(name).getByRole('dialog', { name: 'MCP help' });
+      await expect(help).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(help).toBeHidden();
+      await expect(action(name, 'MCP help')).toBeFocused();
+      await action(name, 'MCP help').blur();
     }
     await checkHoverTooltip(name, `Close ${name}`);
     await screenshot(name.toLowerCase().replace(' ', '-'), panel(name));

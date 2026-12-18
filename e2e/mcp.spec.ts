@@ -20,7 +20,7 @@ async function setupProject(page: Page) {
 async function addMcpServerViaView(page: Page, name: string) {
   await page.locator('.right-tab-btn', { hasText: 'MCP' }).click();
   await expect(page.locator('.mcp-view')).toBeVisible();
-  await page.locator('.mcp-add-btn').click();
+  await page.getByRole('button', { name: 'Add server', exact: true }).click();
   await page.locator('.mcp-form-row', { hasText: 'Name' }).locator('input').fill(name);
   await page.locator('.mcp-form-row', { hasText: 'Command' }).locator('input').fill('npx');
   await page.locator('.mcp-form-save').click();
@@ -28,6 +28,122 @@ async function addMcpServerViaView(page: Page, name: string) {
   // Close the panel (toggle off) so it doesn't sit over the agent view assertions.
   await page.locator('.mcp-view .notes-close').click();
 }
+
+test('MCP list keeps transport and actions visible in narrow Tokyo Night layouts', async ({
+  shelfApp: { page, app, userDataDir },
+}, testInfo) => {
+  await selectTheme(page, 'tokyo-night');
+  await page.getByRole('button', { name: 'MCP', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'MCP' });
+  const toggle = page.getByRole('button', { name: 'MCP', exact: true });
+  await expect(panel.getByText('No MCP servers configured.')).toBeVisible();
+  await page.mouse.move(1, 1);
+  await panel.screenshot({ path: testInfo.outputPath('mcp-list-empty.png'), scale: 'css' });
+  await panel.getByRole('button', { name: 'Close MCP' }).click();
+
+  const longName = 'documentation-search-with-an-extra-long-server-name';
+  fs.writeFileSync(path.join(userDataDir, 'mcp-servers.json'), JSON.stringify({
+    'local-reference': { type: 'stdio', command: 'node', args: ['/fixtures/mcp/local-reference-server.js'] },
+    [longName]: {
+      type: 'http',
+      url: 'https://docs.example.org/tooling/mcp/extended-reference',
+      headers: { Authorization: 'fixture-secret' },
+    },
+    'project-index': { type: 'stdio', command: 'indexer', args: ['--read-only'] },
+  }));
+  await toggle.click();
+  const separator = panel.getByRole('separator');
+  const list = panel.locator('.mcp-view-body');
+  const row = list.getByRole('listitem').filter({ hasText: longName });
+  const edit = row.getByRole('button', { name: `Edit ${longName}` });
+  const more = row.getByRole('button', { name: 'More actions' });
+  const capture = async (name: string) => {
+    await page.mouse.move(1, 1);
+    await panel.screenshot({ path: testInfo.outputPath(`mcp-list-${name}.png`), scale: 'css' });
+  };
+  await expect(list.getByRole('listitem')).toHaveCount(3);
+  await expect(list).not.toContainText('fixture-secret');
+  for (const width of [400, 340, 280]) {
+    if (width === 340) {
+      const handle = (await separator.boundingBox())!;
+      const x = handle.x + handle.width / 2;
+      const y = handle.y + 35;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 60, y);
+      await page.mouse.up();
+    }
+    if (width === 280) {
+      await separator.press('Home');
+      await separator.blur();
+    }
+    await expect(panel).toHaveCSS('width', `${width}px`);
+    await expect(more).toBeInViewport({ ratio: 1 });
+    await expect(row.getByText('http', { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(list.getByText('stdio', { exact: true }).first()).toBeInViewport({ ratio: 1 });
+    expect(await list.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    await capture(String(width));
+  }
+  for (const selector of ['.mcp-list-name', '.mcp-list-summary']) {
+    expect(await row.locator(selector).evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
+  }
+
+  const help = panel.getByRole('button', { name: 'MCP help' });
+  await help.press('Enter');
+  const explanation = panel.getByRole('dialog', { name: 'MCP help' });
+  await expect(explanation).toContainText('apply to all projects');
+  await expect(explanation).toContainText('native MCP');
+  await expect(explanation).toContainText('SSH, Docker or WSL');
+  await expect(explanation).toContainText('${VAR}');
+  const panelBounds = (await panel.boundingBox())!;
+  const helpBounds = (await explanation.boundingBox())!;
+  expect(helpBounds.x).toBeGreaterThanOrEqual(panelBounds.x);
+  expect(helpBounds.x + helpBounds.width).toBeLessThanOrEqual(panelBounds.x + panelBounds.width);
+  await capture('help-280');
+  await page.keyboard.press('Escape');
+  await expect(explanation).toBeHidden();
+  await expect(help).toBeFocused();
+
+  await edit.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(more).toBeFocused();
+  await page.keyboard.press('Space');
+  const actions = row.getByRole('dialog', { name: 'More actions' });
+  const remove = actions.getByRole('button', { name: 'Remove' });
+  await expect(remove).toBeFocused();
+  await expect(panel.getByRole('heading', { name: 'Edit server' })).toBeHidden();
+  await capture('actions-280');
+  await page.keyboard.press('Escape');
+  await expect(actions).toBeHidden();
+  await expect(more).toBeFocused();
+  await expect(panel).toBeVisible();
+
+  await stubNativeConfirmation(app, true);
+  await more.press('Enter');
+  await remove.press('Enter');
+  await expect(row).toHaveCount(0);
+  await expect(list.getByRole('button', { name: 'Edit project-index', exact: true })).toBeFocused();
+});
+
+test('MCP list keeps its scroll position when returning from an editor', async ({
+  shelfApp: { page, app, userDataDir },
+}) => {
+  fs.writeFileSync(path.join(userDataDir, 'mcp-servers.json'), JSON.stringify(Object.fromEntries(
+    Array.from({ length: 20 }, (_, index) => [`fixture-${index}`, { type: 'stdio', command: 'node' }]),
+  )));
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 400));
+  await page.getByRole('button', { name: 'MCP', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'MCP' });
+  const scroll = panel.locator('.mcp-view-body');
+  const row = panel.getByRole('button', { name: 'Edit fixture-19' });
+  await row.scrollIntoViewIfNeeded();
+  const before = await scroll.evaluate(node => node.scrollTop);
+  expect(before).toBeGreaterThan(0);
+  await row.press('Enter');
+  await panel.getByRole('button', { name: 'Back to MCP' }).press('Enter');
+  await expect(row).toBeFocused();
+  expect(await scroll.evaluate(node => node.scrollTop)).toBe(before);
+});
 
 // The app-level MCP manager, now a right-sidebar view (opened from the BottomBar,
 // sibling to Skills). Pure renderer/IPC/store CRUD — no agent needed. Verifies
@@ -41,7 +157,7 @@ test('MCP detail keeps the form and its actions accessible in a short window', a
   await selectTheme(page, 'tokyo-night');
   await page.getByRole('button', { name: 'MCP', exact: true }).click();
   const panel = page.getByRole('complementary', { name: 'MCP' });
-  const add = panel.getByRole('button', { name: '+ Add server' });
+  const add = panel.getByRole('button', { name: 'Add server', exact: true });
   await add.click();
   await expect(add).toBeHidden();
   await expect(panel.getByRole('textbox', { name: 'Name' })).toBeFocused();
@@ -50,7 +166,7 @@ test('MCP detail keeps the form and its actions accessible in a short window', a
   await panel.getByLabel('URL').fill('https://docs.example.org/mcp');
   await panel.getByLabel('Headers').fill('Authorization=Bearer ${DOCS_TOKEN}');
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
-  const edit = panel.getByRole('button', { name: 'Edit', exact: true });
+  const edit = panel.getByRole('button', { name: /^Edit / });
   await edit.click();
   await captureRightPanelDetail(panel, 'mcp-detail', testInfo);
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 400));
@@ -79,8 +195,16 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await expect(page.locator('.mcp-view').getByText('No MCP servers configured.', { exact: true })).toBeVisible();
 
   // Add a stdio server named "alpha".
-  await page.locator('.mcp-add-btn').click();
   const panel = page.getByRole('complementary', { name: 'MCP' });
+  const add = panel.getByRole('button', { name: 'Add server', exact: true });
+  await add.press('Enter');
+  await expect(add).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Back to MCP' }).press('Enter');
+  await expect(add).toBeFocused();
+  await add.press('Space');
+  await panel.getByRole('textbox', { name: 'Name', exact: true }).press('Escape');
+  await expect(add).toBeFocused();
+  await add.press('Enter');
   await expect(panel).toHaveCSS('width', '400px');
   await expect.poll(() => panel.locator('.mcp-form').evaluate(form => form.scrollWidth <= form.clientWidth)).toBe(true);
   await page.locator('.mcp-form-row', { hasText: 'Name' }).locator('input').fill('alpha');
@@ -109,28 +233,34 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
 
   // It shows in the list with type + summary.
   const alpha = page.locator('.mcp-list-item', { hasText: 'alpha' });
+  const editAlpha = alpha.getByRole('button', { name: 'Edit alpha', exact: true });
   await expect(alpha).toBeVisible();
+  await expect(editAlpha).toBeFocused();
   await expect(alpha.locator('.panel-status-badge')).toHaveText('stdio');
   await expect(alpha.locator('.mcp-list-summary')).toContainText('npx -y @modelcontextprotocol/server-everything');
 
   // Edit → rename to "beta" (uses nextName under the hood).
-  await alpha.getByRole('button', { name: 'Edit', exact: true }).click();
+  await alpha.locator('.panel-status-badge').click();
   await expect(nameInput).toHaveValue('alpha');
   await nameInput.fill('beta');
   await nameInput.press('Enter');
   await expect(form).toBeVisible();
   await cancel.click();
   await expect(form).toHaveCount(0);
-  await expect(alpha).toBeVisible();
-  await alpha.getByRole('button', { name: 'Edit' }).click();
+  await expect(editAlpha).toBeFocused();
+  await editAlpha.press('Enter');
+  await panel.getByRole('button', { name: 'Back to MCP' }).press('Enter');
+  await expect(editAlpha).toBeFocused();
+  await editAlpha.press('Enter');
   await expect(nameInput).toHaveValue('alpha');
   await nameInput.fill('beta');
   await page.locator('.mcp-form-save').click();
   await expect(page.locator('.mcp-list-item', { hasText: 'beta' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Edit beta', exact: true })).toBeFocused();
   await expect(page.locator('.mcp-list-item', { hasText: 'alpha' })).toHaveCount(0);
 
   // Validation surfaces inline: a stdio server with no command can't be saved.
-  await page.locator('.mcp-add-btn').click();
+  await page.getByRole('button', { name: 'Add server', exact: true }).click();
   await page.locator('.mcp-form-row', { hasText: 'Name' }).locator('input').fill('broken');
   await page.locator('.mcp-form-save').click();
   const command = page.getByRole('textbox', { name: 'Command', exact: true });
@@ -140,18 +270,26 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await expect(command).not.toHaveAttribute('aria-invalid');
   await expect(page.locator('.mcp-form-error')).toHaveCount(0);
   await page.locator('.mcp-form-cancel').click();
+  await expect(add).toBeFocused();
 
   const beta = page.locator('.mcp-list-item', { hasText: 'beta' });
-  const remove = beta.getByRole('button', { name: 'Remove' });
+  const more = beta.getByRole('button', { name: 'More actions', exact: true });
+  const remove = beta.getByRole('button', { name: 'Remove', exact: true });
   const confirmation = await stubNativeConfirmation(app, false);
-  await remove.click();
+  await more.press('Enter');
+  await expect(remove).toBeFocused();
+  await remove.press('Enter');
   await expect.poll(confirmation).toMatchObject({ message: expect.stringContaining('beta') });
   await expect(beta).toBeVisible();
+  await expect(more).toBeFocused();
   expect(await page.evaluate(() => window.shelfApi.mcp.get('beta'))).toBeTruthy();
 
   await stubNativeConfirmation(app, true);
-  await remove.click();
+  await more.press('Enter');
+  await expect(remove).toBeFocused();
+  await remove.press('Enter');
   await expect(panel.getByText('No MCP servers configured.', { exact: true })).toBeVisible();
+  await expect(add).toBeFocused();
 });
 
 for (const { transport, field, configKey, requiredField, requiredValue } of [
@@ -166,7 +304,7 @@ for (const { transport, field, configKey, requiredField, requiredValue } of [
     const values = view.locator('.mcp-form-row', { hasText: field }).locator('textarea');
     const save = view.locator('.mcp-form-save');
 
-    await view.locator('.mcp-add-btn').click();
+    await view.getByRole('button', { name: 'Add server', exact: true }).click();
     await name.fill('draft-server');
     await view.locator('.mcp-form select').selectOption(transport);
     await view.locator('.mcp-form-row', { hasText: requiredField }).locator('input').fill(requiredValue);
@@ -186,7 +324,7 @@ for (const { transport, field, configKey, requiredField, requiredValue } of [
     const before = fs.readFileSync(configFile, 'utf-8');
     expect(JSON.parse(before)['draft-server'][configKey]).toEqual({ TOKEN: 'abc==', EMPTY: '' });
 
-    await row.getByRole('button', { name: 'Edit' }).click();
+    await row.getByRole('button', { name: /^Edit / }).click();
     await expect(values).toHaveValue('TOKEN=abc==\nEMPTY=');
     await name.fill('renamed-server');
     const invalidEdit = 'TOKEN=def==\n =missing-key';
@@ -216,7 +354,7 @@ for (const [theme, color] of [
   test(`mcp: validation uses the error color for ${theme}`, async ({ shelfApp: { page } }) => {
     await selectTheme(page, theme);
     await page.locator('.right-tab-btn', { hasText: 'MCP' }).click();
-    await page.locator('.mcp-add-btn').click();
+    await page.getByRole('button', { name: 'Add server', exact: true }).click();
     await page.locator('.mcp-form-row', { hasText: 'Name' }).locator('input').fill('broken');
     await page.locator('.mcp-form-save').click();
     const error = page.locator('.mcp-form-error');
@@ -229,7 +367,7 @@ test('mcp: blocks the exact shelf name on add and rename while allowing shelf-to
   await page.locator('.right-tab-btn', { hasText: 'MCP' }).click();
   const view = page.locator('.mcp-view');
   await expect(view).toBeVisible();
-  await view.locator('.mcp-add-btn').click();
+  await view.getByRole('button', { name: 'Add server', exact: true }).click();
   const name = view.locator('.mcp-form-row', { hasText: 'Name' }).locator('input');
   await name.fill('shelf');
   await view.locator('.mcp-form-row', { hasText: 'Command' }).locator('input').fill('node');
@@ -243,7 +381,7 @@ test('mcp: blocks the exact shelf name on add and rename while allowing shelf-to
   await expect(row).toBeVisible();
   const configFile = path.join(userDataDir, 'mcp-servers.json');
   const before = fs.readFileSync(configFile, 'utf-8');
-  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  await row.getByRole('button', { name: /^Edit / }).click();
   await name.fill('shelf');
   await view.locator('.mcp-form-save').click();
   await expect(view.locator('.mcp-form-error')).toContainText('reserved by Shelf');
@@ -266,10 +404,11 @@ for (const action of ['rename', 'remove'] as const) {
     await expect(row).toBeVisible();
     if (action === 'remove') {
       await stubNativeConfirmation(app, true);
+      await row.getByRole('button', { name: 'More actions', exact: true }).click();
       await row.getByRole('button', { name: 'Remove', exact: true }).click();
       await expect(view.locator('.mcp-list-item')).toHaveCount(0);
     } else {
-      await row.getByRole('button', { name: 'Edit', exact: true }).click();
+      await row.getByRole('button', { name: /^Edit / }).click();
       await view.locator('.mcp-form-row', { hasText: 'Name' }).locator('input').fill('my-shelf');
       await view.locator('.mcp-form-save').click();
       await expect(view.locator('.mcp-list-name')).toHaveText('my-shelf');

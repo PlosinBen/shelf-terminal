@@ -58,11 +58,12 @@ export function RightPanelDetail({ title, identity, metadata, subtitle, children
   </>;
 }
 
-export function DetailPopover({ label, icon, children, trigger }: {
+export function DetailPopover({ label, icon, children, trigger, alignToPanelEnd }: {
   label: string;
   icon?: typeof InfoIcon;
   children: ReactNode | ((close: () => void) => ReactNode);
   trigger?: ReactNode;
+  alignToPanelEnd?: boolean;
 }) {
   const id = useId();
   const popup = useRef<HTMLDivElement>(null);
@@ -81,9 +82,10 @@ export function DetailPopover({ label, icon, children, trigger }: {
         const bounds = button.current.getBoundingClientRect();
         const style = event.currentTarget.style;
         const panel = button.current.closest('.right-panel')?.getBoundingClientRect();
+        const rightEdge = alignToPanelEnd && panel ? panel.right - 8 : bounds.right;
         style.maxWidth = `${Math.min(280, (panel?.width ?? innerWidth) - 16)}px`;
         style.left = trigger ? `${Math.max(8, Math.min(bounds.left, (panel?.left ?? 0) + 16))}px` : 'auto';
-        style.right = trigger ? 'auto' : `${Math.max(8, innerWidth - bounds.right)}px`;
+        style.right = trigger ? 'auto' : `${Math.max(8, innerWidth - rightEdge)}px`;
         const above = button.current.closest('.right-detail-actions') || innerHeight - bounds.bottom < 140;
         if (above) {
           style.bottom = `${innerHeight - bounds.top + 4}px`;

@@ -220,3 +220,16 @@ Claude 使用獨立 SDK 通道，不因 HTTP host 故障被標為不可用。
 availability；否則未授權 caller 可故意送錯 token 來停用正常服務。警告只帶固定
 失敗分類，不帶授權內容或任意 error text；診斷記錄 stage 與可用的 OS errno，
 不將可能含 secret 的 bootstrap error 原文寫入 log。
+
+## mcp#15 — MCP server list and focus
+
+MCP 清單沿用 Skills 的 `PanelListRow` 與共用右側欄標題列。標題列依序提供 MCP help、
+Add server 與 Close。說明涵蓋全專案範圍、執行環境、環境變數參照與原生 MCP 設定。
+列內的名稱、指令或 URL 摘要與傳輸標籤共用編輯入口。列尾 More actions 開啟 Remove，
+並沿用指名的確認。窄欄優先截斷名稱和摘要。
+清單沿用 Skills 的方向鍵巡覽，Enter 或 Space 啟用目前焦點的按鈕。說明浮層對齊面板
+右緣，讓窄欄也能顯示完整內文。
+
+新增與編輯沿用 `RightPanelDetail` 和其 Details 摘要。切換內頁時保留清單 DOM 以維持捲動，
+新增按鈕則離開標題列。返回和取消依伺服器名稱或重新掛載的新增按鈕回焦。儲存後聚焦新增
+或改名後的列。取消移除回到操作選單按鈕，確認移除後聚焦下一列、上一列或空清單的新增按鈕。

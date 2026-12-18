@@ -1,17 +1,15 @@
 import { PanelButton, PanelEmptyState, PanelList, PanelListRow, StatusBadge } from './PanelContent';
 import { useEffect, useState, useCallback, useId, useLayoutEffect, useRef } from 'react';
 import { tabFieldScope } from '../utils/workspace-tab';
+import { dismissOnEscape, hasRendererOverlay, moveMenuFocus } from '../utils/renderer-overlay';
 import { closeRightSidebar } from '../store';
 import type { McpServerBlock, McpStdioBlock, McpHttpBlock } from '@shared/mcp';
 import { RightPanel, RightPanelIconButton } from './RightPanel';
-import { RightPanelDetail } from './RightPanelDetail';
-import { ArrowLeftIcon, HelpIcon } from './icons';
+import { DetailPopover, RightPanelDetail } from './RightPanelDetail';
+import { ArrowLeftIcon, InfoIcon, MoreIcon, PlusIcon } from './icons';
 
 // App-level MCP servers manager (right sidebar — sibling to the Skills panel:
-// both are App-layer, Shelf-managed, fed to the agent). Set once → every project,
-// both agents, run on whichever machine the agent runs on. Additive on top of the
-// agent's native config — see features/app-level-mcps. The CRUD here is unchanged
-// from when this lived in Settings → MCP; only the host shell moved.
+// both are App-layer, Shelf-managed, fed to the agent).
 
 type Transport = 'stdio' | 'http';
 type ValidationField = 'name' | 'command' | 'url' | 'env' | 'headers';
@@ -91,6 +89,11 @@ function summary(block: McpServerBlock): string {
     : block.url;
 }
 
+function focusWhenPopoverOpens(node: HTMLElement | null) {
+  // Native popovers use the autofocus attribute when they enter the top layer.
+  if (node) node.autofocus = true;
+}
+
 export function McpView() {
   const [servers, setServers] = useState<Record<string, McpServerBlock> | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
@@ -106,26 +109,37 @@ export function McpView() {
       'aria-describedby': invalid ? [hintId, errorId].filter(Boolean).join(' ') : hintId,
     };
   };
-  const [showHelp, setShowHelp] = useState(false);
   const [saving, setSaving] = useState(false);
-  const origin = useRef<HTMLButtonElement>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const focusOnList = useRef<string | null | undefined>(undefined);
+  const rowButtons = useRef(new Map<string, HTMLButtonElement>());
   const addButton = useRef<HTMLButtonElement>(null);
   const inForm = form !== null;
   useLayoutEffect(() => {
     if (inForm) document.getElementById(`${formId}-name`)?.focus();
-    else origin.current?.focus({ preventScroll: true });
   }, [inForm, formId]);
+  useLayoutEffect(() => {
+    if (inForm || focusOnList.current === undefined) return;
+    const target = focusOnList.current;
+    focusOnList.current = undefined;
+    const row = target === null ? undefined : rowButtons.current.get(target);
+    (row ?? addButton.current)?.focus();
+  }, [inForm, servers]);
 
-  const refresh = useCallback(() => {
-    window.shelfApi.mcp.list().then(setServers).catch(() => setServers({}));
+  const refresh = useCallback(async (focus?: string | null) => {
+    const latest = await window.shelfApi.mcp.list().catch(() => ({}));
+    if (focus !== undefined) focusOnList.current = focus;
+    setServers(latest);
   }, []);
 
-  useEffect(() => { refresh(); }, [refresh]);
-  useEffect(() => window.shelfApi.mcp.onChanged(refresh), [refresh]);
+  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => window.shelfApi.mcp.onChanged(() => { void refresh(); }), [refresh]);
 
-  const startAdd = (button: HTMLButtonElement) => { origin.current = button; setError(null); setForm({ ...EMPTY_FORM }); };
-  const startEdit = (button: HTMLButtonElement, name: string, block: McpServerBlock) => { origin.current = button; setError(null); setForm(blockToForm(name, block)); };
-  const cancel = () => { setForm(null); setError(null); };
+  const returnToList = (name: string | null) => {
+    focusOnList.current = name;
+    setForm(null);
+    setError(null);
+  };
 
   const save = async () => {
     if (!form || saving) return;
@@ -138,9 +152,8 @@ export function McpView() {
         ? await window.shelfApi.mcp.add(form.name.trim(), block)
         : await window.shelfApi.mcp.update(form.originalName, block, form.name.trim() !== form.originalName ? form.name.trim() : undefined);
       if (!res.ok) { setError({ message: res.error ?? 'Save failed' }); return; }
-      if (form.originalName !== form.name.trim()) origin.current = addButton.current;
-      cancel();
-      refresh();
+      await refresh();
+      returnToList(form.name.trim());
     } catch (cause) {
       setError({ message: String(cause) });
     } finally {
@@ -148,52 +161,59 @@ export function McpView() {
     }
   };
 
+  const entries = Object.entries(servers ?? {});
   const remove = async (name: string) => {
-    const confirmed = await window.shelfApi.dialog.confirm(
-      'Remove MCP server',
-      `Remove "${name}" from Shelf's app-level MCP configuration? Reconnect running agents to apply the change.`,
-      'Remove',
-    );
-    if (!confirmed) return;
-    await window.shelfApi.mcp.remove(name);
-    refresh();
+    setRemoveError(null);
+    try {
+      const confirmed = await window.shelfApi.dialog.confirm(
+        'Remove MCP server',
+        `Remove "${name}" from Shelf's app-level MCP configuration? Reconnect running agents to apply the change.`,
+        'Remove',
+      );
+      if (!confirmed) return;
+      const index = entries.findIndex(([entry]) => entry === name);
+      await window.shelfApi.mcp.remove(name);
+      await refresh(entries[index + 1]?.[0] ?? entries[index - 1]?.[0] ?? null);
+    } catch {
+      setRemoveError('Could not remove the MCP server. Try again.');
+    }
   };
 
-  const entries = Object.entries(servers ?? {});
+  const cancel = () => { if (form) returnToList(form.originalName); };
   const set = (patch: Partial<FormState>) => {
     if (error && (!error.field || error.field in patch || 'type' in patch)) setError(null);
     setForm(current => current && { ...current, ...patch });
   };
-
-  const help = showHelp && (
-    <p className="web-settings-hint mcp-help">
-      These run on <strong>whichever machine the agent runs on</strong> (local, or your SSH/Docker/WSL worker) — the
-      command and any env vars must exist <strong>there</strong>. Env/header values may reference environment
-      variables as <code>{'${VAR}'}</code> (resolved on the worker — recommended over pasting literal secrets). This
-      config is <strong>additive</strong> on top of the agent's native MCP, not a replacement.
-    </p>
-  );
 
   return (
     <RightPanel
       className="mcp-view"
       aria-label="MCP"
       onRequestClose={() => closeRightSidebar('mcp')}
+      onKeyDown={event => {
+        if (!inForm) moveMenuFocus(event);
+        else if (!saving && !hasRendererOverlay()) dismissOnEscape(event, cancel);
+      }}
       header={(
         <>
           {form && <RightPanelIconButton back disabled={saving} label="Back to MCP" icon={ArrowLeftIcon} onClick={cancel} />}
           <span className="right-panel-title">MCP</span>
         </>
       )}
-      headerTrailing={<RightPanelIconButton label={showHelp ? 'Hide MCP help' : 'Show MCP help'} icon={HelpIcon}
-        aria-pressed={showHelp} onClick={() => setShowHelp(v => !v)} />}
+      headerTrailing={!form && <>
+        <DetailPopover label="MCP help" icon={InfoIcon} alignToPanelEnd>
+          <div ref={focusWhenPopoverOpens} className="mcp-help" tabIndex={0}>
+            <p>Shelf's external MCP servers apply to all projects and supplement the agent's native MCP configuration.</p>
+            <p>Stdio commands run where the agent runs, such as locally or on an SSH, Docker or WSL worker.</p>
+            <p>Env and header values can use <code>{'${VAR}'}</code> references. Define those variables in the agent's
+              environment so Shelf can resolve them there.</p>
+          </div>
+        </DetailPopover>
+        <RightPanelIconButton ref={addButton} label="Add server" icon={PlusIcon} onClick={() => setForm({ ...EMPTY_FORM })} />
+      </>}
     >
       <div className="mcp-view-body" hidden={inForm}>
-        <p className="web-settings-hint">
-          External MCP servers the agent can use — set once, applies to every project and both agents (Claude &amp; Copilot).
-        </p>
-        {help}
-
+        {removeError && <p className="mcp-form-error" role="alert">{removeError}</p>}
         {servers === null ? (
           <PanelEmptyState>Loading…</PanelEmptyState>
         ) : entries.length === 0 ? (
@@ -202,21 +222,27 @@ export function McpView() {
           <PanelList>
             {entries.map(([name, block]) => (
               <li key={name} className="mcp-list-item">
-                <PanelListRow
+                <PanelListRow className="mcp-list-row"
                   title={<span className="mcp-list-name">{name}</span>}
                   subtitle={<span className="mcp-list-summary">{summary(block)}</span>}
                   meta={<StatusBadge>{block.type}</StatusBadge>}
-                  actions={<>
-                    <PanelButton onClick={event => startEdit(event.currentTarget, name, block)}>Edit</PanelButton>
-                    <PanelButton variant="danger" onClick={() => void remove(name)}>Remove</PanelButton>
-                  </>}
+                  button={{
+                    'aria-label': `Edit ${name}`,
+                    ref: node => {
+                      if (node) rowButtons.current.set(name, node);
+                      else rowButtons.current.delete(name);
+                    },
+                    onClick: () => setForm(blockToForm(name, block)),
+                  }}
+                  actions={<DetailPopover label="More actions" icon={MoreIcon}>
+                    {close => <PanelButton ref={focusWhenPopoverOpens} variant="danger"
+                      onClick={() => { close(); void remove(name); }}>Remove</PanelButton>}
+                  </DetailPopover>}
                 />
               </li>
             ))}
           </PanelList>
         )}
-
-        <PanelButton ref={addButton} className="mcp-add-btn" onClick={event => startAdd(event.currentTarget)}>+ Add server</PanelButton>
       </div>
       {form && <RightPanelDetail title={form.originalName === null ? 'Add server' : 'Edit server'}
         identity={form.name.trim() || undefined}
@@ -224,7 +250,6 @@ export function McpView() {
         actions={<><PanelButton className="mcp-form-cancel" onClick={cancel} disabled={saving}>Cancel</PanelButton>
           <span className="right-detail-spacer" />
           <PanelButton className="mcp-form-save" variant="primary" onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save'}</PanelButton></>}>
-          {help}
           <fieldset disabled={saving} className="mcp-form focus-ring-fields" {...tabFieldScope}>
             <div className="mcp-form-row">
               <label htmlFor={fieldId('name')}>Name</label>

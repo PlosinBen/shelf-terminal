@@ -297,7 +297,7 @@ title: shelf-terminal — Intent → File Index
 | Copy icon | `components/CopyIcon.tsx` | 連結預覽與 Agent 訊息共用的複製圖示 |
 | Web session/grant 管理 | `components/settings/WebSettingsTab.tsx` | Settings → Web 分頁：已登入 session 清單(刪) + grant whitelist(per-project 分組、revoke) |
 | Config 備份/複製 UI | `components/BackupView.tsx` + `components/BackupPreview.tsx` + `backup-panel-store.ts` + `events/backup.ts` + `App.tsx` central handlers | Back up 與 Import 共用右側面板，分別管理設定、固定來源、選取、內容比對和唯讀差異。 |
-| App 層 MCP server 管理 | `components/McpView.tsx` | 右側欄 view（BottomBar 插頭 icon 開、Skills 的姊妹）：list + per-transport 新增/編輯(stdio/http)、rename、`?` scope help。沿用 `.right-panel` 殼 |
+| App 層 MCP server 管理 | `components/McpView.tsx` | BottomBar 插頭開啟 MCP 右側欄。共用標題列放置說明與新增，清單主列開啟編輯，列尾選單提供移除。見 [mcp#15](context/mcp.md#mcp15--mcp-server-list-and-focus) |
 | 選擇面板 | `components/SelectionPanel.tsx` | Bottom-anchored 單題 N-way 選單，permission popup + config picker 共用 |
 | Picker 面板 | `components/PickerPanel.tsx` | Bottom-anchored 多題互動 form（AskUserQuestion / elicitation 共用） |
 | Bottom bar（全寬 app footer） | `components/BottomBar.tsx` | App 層全寬狀態列：connection/cwd、App/Runtime/Agents memory、version 與 app panel toggles |
