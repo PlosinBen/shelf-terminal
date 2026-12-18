@@ -15,8 +15,11 @@ const shelves = [
 const pinned = ['Shelf Terminal', 'skill-optimization', 'minor-fixing'];
 const locked = ['skill-optimization', 'fix-agent-recovery'];
 
-function seedProjects(userDataDir: string) {
-  const projects = shelves.flatMap(([parent, ...children]) => {
+function seedProjects(userDataDir: string, reference = false) {
+  const groups = reference ? [['Shelf Terminal', 'skill-optimization', 'minor-fixing'], ['Market']] : shelves;
+  const pinnedProjects = reference ? [] : pinned;
+  const lockedProjects = reference ? ['skill-optimization', 'minor-fixing'] : locked;
+  const projects = groups.flatMap(([parent, ...children]) => {
     const base = path.join(userDataDir, parent);
     fs.mkdirSync(base);
     const git = (...args: string[]) => execFileSync('git', args, { cwd: base, stdio: 'pipe' });
@@ -32,13 +35,16 @@ function seedProjects(userDataDir: string) {
         connection: { type: 'local' },
         maxTabs: 5,
         ...(i > 0 && { parentProjectId: parent, worktreeBranch: name, baseBranch: 'main' }),
-        ...(pinned.includes(name) && { pinned: true }),
-        ...(locked.includes(name) && { longTermWorktree: true }),
+        ...(pinnedProjects.includes(name) && { pinned: true }),
+        ...(lockedProjects.includes(name) && { longTermWorktree: true }),
       };
     });
   });
   fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify(projects));
-  fs.writeFileSync(path.join(userDataDir, 'settings.json'), JSON.stringify({ themeName: 'tokyo-night', sidebarWidth: 299 }));
+  fs.writeFileSync(path.join(userDataDir, 'settings.json'), JSON.stringify({
+    themeName: 'tokyo-night',
+    sidebarWidth: reference ? 245 : 299,
+  }));
 }
 
 test('aligns G3 tree locks, pins and activity at 299px and 180px', async ({}, testInfo) => {
@@ -115,14 +121,21 @@ test('aligns G3 tree locks, pins and activity at 299px and 180px', async ({}, te
           const item = el.getBoundingClientRect();
           const lock = el.querySelector('.worktree-long-term-icon')!;
           const icon = lock.getBoundingClientRect();
+          const svg = lock.querySelector('svg')!.getBoundingClientRect();
           return {
+            width: svg.width,
+            height: svg.height,
+            svgCentered: svg.x + svg.width / 2 === icon.x + icon.width / 2
+              && svg.y + svg.height / 2 === icon.y + icon.height / 2,
             x: icon.x + icon.width / 2 - item.x,
             y: icon.y + icon.height / 2 - item.y,
             elbow: getComputedStyle(el, '::after').display,
             mask: getComputedStyle(lock).backgroundColor === getComputedStyle(el.closest('.sidebar')!).backgroundColor,
           };
         });
-        expect(geometry).toEqual({ x: 20, y: 14, elbow: 'none', mask: true });
+        expect(geometry).toEqual({
+          width: 11, height: 11, svgCentered: true, x: 20, y: 14, elbow: 'none', mask: true,
+        });
       }
       expect(await selected.evaluate(el => {
         const elbow = getComputedStyle(el, '::after');
@@ -188,6 +201,43 @@ test('aligns G3 tree locks, pins and activity at 299px and 180px', async ({}, te
     await expect(row('Shelf Terminal').locator('.project-agent-count')).toBeHidden();
     await captureSidebar(180);
     await captureCombinedState(180);
+  } finally {
+    await closeTestApp(app);
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
+
+test('shows adjacent unpinned long-term worktrees at 245px', async ({}, testInfo) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-sidebar-g-reference-'));
+  seedProjects(userDataDir, true);
+  const app = await launchElectron({
+    args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+    env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' },
+  });
+  try {
+    const page = await app.firstWindow();
+    const sidebar = page.locator('.sidebar');
+    const parent = sidebar.getByRole('group', { name: 'Shelf Terminal', exact: true });
+    await expect(sidebar).toHaveCSS('width', '245px');
+    await parent.click();
+    const runtime = await openAgentFromProject(page);
+    await openAgentTab(runtime);
+    await expect(parent).toHaveClass(/\bactive\b/);
+    await expect(parent.locator('.project-agent-count')).toHaveText('2');
+    for (const name of ['skill-optimization', 'minor-fixing']) {
+      const row = sidebar.getByRole('group', { name, exact: true });
+      await expect(row).not.toHaveClass(/\bactive\b/);
+      await expect(row.getByRole('img', { name: 'Pinned' })).toHaveCount(0);
+      await expect(row.getByRole('img', { name: 'Long-term worktree' })).toBeVisible();
+    }
+    const box = (await sidebar.boundingBox())!;
+    const nextProject = (await sidebar.getByRole('group', { name: 'Market', exact: true }).boundingBox())!;
+    await page.mouse.move(box.x + box.width + 40, box.y + 10);
+    await page.screenshot({
+      path: testInfo.outputPath('sidebar-g-245px-adjacent-locks.png'),
+      clip: { ...box, height: nextProject.y + nextProject.height - box.y },
+      animations: 'disabled',
+    });
   } finally {
     await closeTestApp(app);
     fs.rmSync(userDataDir, { recursive: true, force: true });

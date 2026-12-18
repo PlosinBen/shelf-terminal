@@ -386,7 +386,7 @@ export function Sidebar() {
             >
               {isWorktreeChild && proj.longTermWorktree && (
                 <span className="worktree-long-term-icon" role="img" aria-label="Long-term worktree" title="Long-term worktree">
-                  <LockIcon size={14} />
+                  <LockIcon size={11} />
                 </span>
               )}
               <span className="project-name-group">
