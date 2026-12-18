@@ -70,7 +70,7 @@ Import 過期預覽案例在來源固定後推進遠端分支、修改本機檔�
 
 ## UI 修正的截圖驗收
 
-[MCP E2E](../e2e/mcp.spec.ts) 使用隔離的 app 設定，核對新增、返回、取消、改名、清單捲動及移除後的回焦。東京夜主題案例核對 280／340／400px 清單的兩種傳輸及截斷，保存實際 Electron 清單、說明、操作選單與空清單畫面。[共用標題列 E2E](../e2e/git-readonly-panel.spec.ts) 核對 MCP 的中性操作、順序、提示與鍵盤回焦。
+[MCP E2E](../e2e/mcp.spec.ts) 使用隔離的 app 設定，核對新增、返回、取消、改名、清單捲動及移除後的回焦。東京夜主題案例核對 280／340／400px 清單的兩種傳輸及截斷，保存實際 Electron 清單、說明、操作選單與空清單畫面。新增與編輯內頁的 Details 案例核對共用說明、窄欄矮窗的鍵盤捲動、Escape 回焦、草稿保留及浮層省略欄位值，並保存兩個表單的說明畫面。[共用標題列 E2E](../e2e/git-readonly-panel.spec.ts) 核對 MCP 的中性操作、順序、提示與鍵盤回焦。
 
 [Notes E2E](../e2e/notes.spec.ts) 使用虛構 Notes 和指派投影核對日期分組、單行截斷、狀態圖示、完整資訊、鍵盤篩選及返回焦點。Playwright output 保存 Tokyo Night 的 280／340／400px 清單及窄欄篩選選單。靜默更新與已套用篩選使用實際 Notes IPC，[App Tool E2E](../e2e/app-tool.spec.ts) 涵蓋依來源篩選後批次移除 Done Notes。
 

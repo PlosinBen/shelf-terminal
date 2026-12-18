@@ -94,6 +94,15 @@ function focusWhenPopoverOpens(node: HTMLElement | null) {
   if (node) node.autofocus = true;
 }
 
+function McpHelp() {
+  return <>
+    <p>Shelf's external MCP servers apply to all projects and supplement the agent's native MCP configuration.</p>
+    <p>Stdio commands run where the agent runs, such as locally or on an SSH, Docker or WSL worker.</p>
+    <p>Env and header values can use <code>{'${VAR}'}</code> references. Define those variables in the agent's
+      environment so Shelf can resolve them there.</p>
+  </>;
+}
+
 export function McpView() {
   const [servers, setServers] = useState<Record<string, McpServerBlock> | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
@@ -203,10 +212,7 @@ export function McpView() {
       headerTrailing={!form && <>
         <DetailPopover label="MCP help" icon={InfoIcon} alignToPanelEnd>
           <div ref={focusWhenPopoverOpens} className="mcp-help" tabIndex={0}>
-            <p>Shelf's external MCP servers apply to all projects and supplement the agent's native MCP configuration.</p>
-            <p>Stdio commands run where the agent runs, such as locally or on an SSH, Docker or WSL worker.</p>
-            <p>Env and header values can use <code>{'${VAR}'}</code> references. Define those variables in the agent's
-              environment so Shelf can resolve them there.</p>
+            <McpHelp />
           </div>
         </DetailPopover>
         <RightPanelIconButton ref={addButton} label="Add server" icon={PlusIcon} onClick={() => setForm({ ...EMPTY_FORM })} />
@@ -246,7 +252,12 @@ export function McpView() {
       </div>
       {form && <RightPanelDetail title={form.originalName === null ? 'Add server' : 'Edit server'}
         identity={form.name.trim() || undefined}
-        metadata={<><div>Scope: All projects</div><div>Transport: {form.type}</div></>}
+        metadataPopover={{ alignToPanelEnd: true, focusPopover: true }}
+        metadata={<div className="mcp-form-details">
+          <div>Scope: All projects</div>
+          <div>Transport: {form.type}</div>
+          <div className="mcp-help"><McpHelp /></div>
+        </div>}
         actions={<><PanelButton className="mcp-form-cancel" onClick={cancel} disabled={saving}>Cancel</PanelButton>
           <span className="right-detail-spacer" />
           <PanelButton className="mcp-form-save" variant="primary" onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save'}</PanelButton></>}>
