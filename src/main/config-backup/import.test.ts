@@ -157,14 +157,14 @@ describe('config-backup import (read side)', () => {
     const items = await listImportItems(bareRemote, other.sourceRevision);
     expect(items.items).toEqual([
       { id: 'skill:beta', kind: 'skill', name: 'beta', detail: 'from laptop', valid: true },
-    ].map((item) => ({ ...item, impact: 'new' })));
+    ].map((item) => ({ ...item, comparison: { status: 'new', revision: expect.any(String) } })));
 
     const mineSource = sources.find((s) => s.isSelf)!;
     const mine = await listImportItems(bareRemote, mineSource.sourceRevision);
     expect(mine.items).toEqual([
       { id: 'skill:alpha', kind: 'skill', name: 'alpha', detail: 'my skill', valid: true },
       { id: 'mcp:fs', kind: 'mcp', name: 'fs', detail: 'stdio', valid: true },
-    ].map((item) => ({ ...item, impact: 'replace-local' })));
+    ].map((item) => ({ ...item, comparison: { status: 'unchanged', revision: expect.any(String) } })));
   }, GIT_HEAVY_TIMEOUT);
 
   it('an empty transient URL performs no discovery', async () => {
@@ -193,17 +193,16 @@ describe('config-backup import (read side)', () => {
         name: 'alpha',
         detail: 'remote alpha',
         valid: true,
-        impact: 'replace-local',
+        comparison: { status: 'modified', revision: expect.any(String) },
       },
       expect.objectContaining({
         id: 'skill:broken',
         valid: false,
-        impact: 'new',
         invalidReason: expect.stringContaining('does not match folder'),
       }),
     ]);
     expect(result.issues).toEqual([
-      { scope: 'mcp', message: 'mcp-servers.json is not a keyed JSON object.' },
+      { scope: 'mcp', message: 'mcp-servers.json is not valid JSON.' },
     ]);
     expect(after.files).toEqual(before.files);
     expect(after.staged).toEqual(before.staged);
@@ -298,7 +297,7 @@ describe('config-backup import (read side)', () => {
     });
     const source = await discoverSource();
     const listed = await listImportItems(bareRemote, source.sourceRevision);
-    expect(listed.items.find((item) => item.id === 'skill:shared')?.impact).toBe('replace-local');
+    expect(listed.items.find((item) => item.id === 'skill:shared')?.comparison?.status).toBe('modified');
     fs.writeFileSync(
       liveSkillFile('shared', 'SKILL.md'),
       '---\nname: shared\ndescription: changed after listing\n---\n',

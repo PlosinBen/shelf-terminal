@@ -1,6 +1,10 @@
-import { listSkills, skillDirPath } from '../skills-store';
-import { listMcpServers } from '../mcp-store';
-import { backupItemId, type BackupItemSummary } from '@shared/config-backup';
+import fs from 'fs';
+import path from 'path';
+import { parseSkillMeta, skillsCollectionDir } from '../skills-store';
+import { mcpConfigSourcePath } from '../mcp-projection';
+import { entryStat, readKeyedMcpFile, validatePortableMcp } from './comparison';
+import { SKILL_MAIN_FILE } from '@shared/skill-files';
+import { backupItemId, type BackupItemSummary, type BackupCategoryIssue } from '@shared/config-backup';
 import { validateSkillPayload } from './validation';
 
 /**
@@ -13,32 +17,45 @@ import { validateSkillPayload } from './validation';
  * deterministic across calls.
  */
 export async function enumerateLiveItems(): Promise<BackupItemSummary[]> {
+  return (await enumerateLiveInventory()).items;
+}
+
+export async function enumerateLiveInventory(): Promise<{ items: BackupItemSummary[]; issues: BackupCategoryIssue[] }> {
   const out: BackupItemSummary[] = [];
 
-  const skills = await listSkills(); // already sorted by name
-  for (const s of skills) {
-    const validation = validateSkillPayload(s.name, skillDirPath(s.name));
-    out.push({
-      id: backupItemId('skill', s.name),
-      kind: 'skill',
-      name: s.name,
-      ...(s.description ? { detail: s.description } : {}),
-      ...(validation.valid
-        ? { valid: true as const }
-        : { valid: false as const, invalidReason: validation.reason }),
-    });
+  const issues: BackupCategoryIssue[] = [];
+  try {
+    out.push(...inspectPortableSkills(skillsCollectionDir()));
+  } catch {
+    issues.push({ scope: 'skill', message: 'Could not read the local Skills directory.' });
   }
 
-  const servers = listMcpServers(); // keyed object
-  for (const name of Object.keys(servers).sort()) {
-    out.push({
-      id: backupItemId('mcp', name),
-      kind: 'mcp',
-      name,
-      detail: servers[name].type,
-      valid: true,
-    });
+  try {
+    const { servers } = readKeyedMcpFile(mcpConfigSourcePath(), 'Local mcp-servers.json');
+    for (const name of Object.keys(servers).sort()) {
+      const block = servers[name];
+      const invalidReason = validatePortableMcp(name, block, false);
+      const summary = { id: backupItemId('mcp', name), kind: 'mcp' as const, name };
+      out.push(invalidReason
+        ? { ...summary, valid: false, invalidReason }
+        : { ...summary, valid: true, detail: (block as { type: string }).type });
+    }
+  } catch {
+    issues.push({ scope: 'mcp', message: 'Could not read local mcp-servers.json as a keyed JSON object.' });
   }
+  return { items: out, issues };
+}
 
-  return out;
+export function inspectPortableSkills(directory: string): BackupItemSummary[] {
+  const stat = entryStat(directory);
+  if (!stat) return [];
+  if (!stat.isDirectory()) throw new Error('Skills path must be a regular directory.');
+  return fs.readdirSync(directory).sort((a, b) => a.localeCompare(b)).map(name => {
+    const folder = path.join(directory, name);
+    const result = validateSkillPayload(name, folder);
+    const item = { id: backupItemId('skill', name), kind: 'skill' as const, name };
+    if (!result.valid) return { ...item, valid: false, invalidReason: result.reason };
+    const description = parseSkillMeta(fs.readFileSync(path.join(folder, SKILL_MAIN_FILE), 'utf8')).description;
+    return { ...item, valid: true, ...(description ? { detail: description } : {}) };
+  });
 }

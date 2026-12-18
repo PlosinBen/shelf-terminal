@@ -1,43 +1,53 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 
-vi.mock('../skills-store', () => ({
-  listSkills: async () => [
-    { name: 'alpha', description: 'first skill' },
-    { name: 'beta' },
-  ],
-  skillDirPath: (name: string) => `/skills/${name}`,
-}));
-vi.mock('../mcp-store', () => ({
-  listMcpServers: () => ({
-    playwright: { type: 'http', url: 'https://x' },
-    fs: { type: 'stdio', command: 'node' },
-  }),
-}));
-vi.mock('./validation', () => ({
-  validateSkillPayload: (name: string) => name === 'beta'
-    ? { valid: false, reason: 'SKILL.md is invalid' }
-    : { valid: true, payloadFiles: ['SKILL.md'] },
-}));
+let userData: string;
+vi.mock('electron', () => ({ app: { getPath: () => userData } }));
 
-const { enumerateLiveItems } = await import('./enumerate');
+const { enumerateLiveInventory } = await import('./enumerate');
+
+beforeEach(() => {
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-backup-inventory-'));
+});
+
+afterEach(() => {
+  fs.rmSync(userData, { recursive: true, force: true });
+});
 
 describe('config-backup enumerate live items', () => {
-  it('lists skills (by name) then MCP servers (by name), with ids + detail', async () => {
-    const items = await enumerateLiveItems();
-    expect(items).toEqual([
-      { id: 'skill:alpha', kind: 'skill', name: 'alpha', detail: 'first skill', valid: true },
-      { id: 'skill:beta', kind: 'skill', name: 'beta', valid: false, invalidReason: 'SKILL.md is invalid' },
-      { id: 'mcp:fs', kind: 'mcp', name: 'fs', detail: 'stdio', valid: true },
-      { id: 'mcp:playwright', kind: 'mcp', name: 'playwright', detail: 'http', valid: true },
-    ]);
+  it('lists sorted valid and invalid items and exposes only portable categories', async () => {
+    const skills = path.join(userData, 'skills', 'skills');
+    fs.mkdirSync(path.join(skills, 'alpha'), { recursive: true });
+    fs.writeFileSync(path.join(skills, 'alpha', 'SKILL.md'), '---\nname: alpha\ndescription: first skill\n---\n');
+    fs.mkdirSync(path.join(skills, 'beta'));
+    fs.writeFileSync(path.join(userData, 'mcp-servers.json'), JSON.stringify({
+      playwright: { type: 'http', url: 'https://x' },
+      fs: { type: 'stdio', command: 'node' },
+      broken: { type: 'secret-value' },
+    }));
+    fs.writeFileSync(path.join(userData, 'unrelated.json'), '[]');
+    expect(await enumerateLiveInventory()).toEqual({
+      items: [
+        { id: 'skill:alpha', kind: 'skill', name: 'alpha', detail: 'first skill', valid: true },
+        { id: 'skill:beta', kind: 'skill', name: 'beta', valid: false, invalidReason: 'SKILL.md is required' },
+        { id: 'mcp:broken', kind: 'mcp', name: 'broken', valid: false, invalidReason: 'Server type must be stdio or http' },
+        { id: 'mcp:fs', kind: 'mcp', name: 'fs', detail: 'stdio', valid: true },
+        { id: 'mcp:playwright', kind: 'mcp', name: 'playwright', detail: 'http', valid: true },
+      ],
+      issues: [],
+    });
   });
 
-  // Backup uses an ALLOWLIST (only enumerated skill/mcp ids can be selected +
-  // copied to the git remote). Legacy secret files under userData must remain
-  // outside that allowlist — this locks the invariant so adding a new
-  // enumerated kind is a conscious decision, not an accidental secret leak.
-  it('never enumerates any kind beyond skill/mcp (secrets stay unsyncable)', async () => {
-    const kinds = new Set((await enumerateLiveItems()).map((i) => i.kind));
-    expect([...kinds].sort()).toEqual(['mcp', 'skill']);
+  it('keeps Skills available when the MCP inventory is unreadable', async () => {
+    const directory = path.join(userData, 'skills', 'skills', 'alpha');
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, 'SKILL.md'), '---\nname: alpha\n---\n');
+    fs.writeFileSync(path.join(userData, 'mcp-servers.json'), '{secret malformed');
+    expect(await enumerateLiveInventory()).toMatchObject({
+      items: [{ id: 'skill:alpha', valid: true }],
+      issues: [{ scope: 'mcp', message: 'Could not read local mcp-servers.json as a keyed JSON object.' }],
+    });
   });
 });

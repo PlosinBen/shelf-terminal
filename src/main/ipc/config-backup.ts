@@ -1,13 +1,13 @@
 import os from 'os';
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { BackupListResult, ConfigBackupBinding } from '@shared/config-backup';
+import type { BackupListResult, ConfigBackupBinding, BackupExpectedRevisions, BackupPreviewRequest } from '@shared/config-backup';
 import { sanitizeMachineLabel } from '@shared/config-backup';
 import { loadBinding, saveBinding } from '../config-backup/binding-store';
 import { loadIntent } from '../config-backup/intent-store';
-import { enumerateLiveItems } from '../config-backup/enumerate';
-import { runBackup } from '../config-backup/backup';
-import { listBackupSources, listImportItems, applyImport } from '../config-backup/import';
+import { enumerateLiveInventory } from '../config-backup/enumerate';
+import { compareBackup, runBackup } from '../config-backup/backup';
+import { listBackupSources, listImportItems, applyImport, previewImport } from '../config-backup/import';
 
 /**
  * IPC surface for App-Level Config Backup & Copy.
@@ -25,22 +25,36 @@ export function registerConfigBackupHandlers(): void {
   });
 
   ipcMain.handle(IPC.CONFIG_BACKUP_LIST, async (): Promise<BackupListResult> => {
-    // Pre-tick comes from machine-local intent — no git, no network — so the
-    // checklist opens instantly and works offline. The remote is only touched
-    // when the user actually presses Back up (runBackup).
+    // Local inventory is available while the independent comparison runs.
     const binding = loadBinding();
-    const items = await enumerateLiveItems();
+    const { items, issues } = await enumerateLiveInventory();
     return {
       binding,
       items,
+      issues,
       intent: binding ? loadIntent() : [],
       suggestedLabel: sanitizeMachineLabel(os.hostname()),
     };
   });
 
-  ipcMain.handle(IPC.CONFIG_BACKUP_RUN, async (_event, selectedIds: string[]) => {
-    return runBackup(selectedIds);
+  ipcMain.handle(IPC.CONFIG_BACKUP_COMPARE, async () => {
+    const result = await compareBackup();
+    if (!result.items) throw new Error('Comparison unavailable.');
+    return { items: result.items, comparisons: result.comparisons, issues: result.issues };
   });
+
+  ipcMain.handle(IPC.CONFIG_BACKUP_PREVIEW, async (_event, request: BackupPreviewRequest) => {
+    if (request.direction === 'import') {
+      return previewImport(request.remoteUrl, request.sourceRevision, request.itemId, request.revision);
+    }
+    const result = await compareBackup(request.itemId, request.revision);
+    if (!result.diff) throw new Error('Preview unavailable.');
+    return result.diff;
+  });
+
+  ipcMain.handle(IPC.CONFIG_BACKUP_RUN, async (
+    _event, { selectedIds, expected }: { selectedIds: string[]; expected: BackupExpectedRevisions },
+  ) => runBackup(selectedIds, undefined, expected ?? {}));
 
   // ── Import (copy from a chosen branch into live) ──
   ipcMain.handle(IPC.CONFIG_BACKUP_LIST_SOURCES, async (_event, remoteUrl: string) => {
@@ -58,7 +72,7 @@ export function registerConfigBackupHandlers(): void {
     IPC.CONFIG_BACKUP_APPLY_IMPORT,
     async (
       _event,
-      payload: { remoteUrl: string; sourceRevision: string; selectedIds: string[] },
-    ) => applyImport(payload.remoteUrl, payload.sourceRevision, payload.selectedIds),
+      payload: { remoteUrl: string; sourceRevision: string; selectedIds: string[]; expected: BackupExpectedRevisions },
+    ) => applyImport(payload.remoteUrl, payload.sourceRevision, payload.selectedIds, undefined, payload.expected ?? {}),
   );
 }

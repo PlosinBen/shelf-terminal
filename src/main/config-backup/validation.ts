@@ -52,6 +52,7 @@ export function validateSkillPayload(name: string, directory: string): SkillPayl
     }
 
     for (const entry of entries) {
+      if (entry.name.toLowerCase() === '.git') return 'Embedded Git metadata is not portable';
       const relative = relativeDir ? `${relativeDir}/${entry.name}` : entry.name;
       if (!relativeDir && (CONTROL_MARKERS.has(entry.name) || isSkillCommandTemporaryPath(entry.name))) continue;
 

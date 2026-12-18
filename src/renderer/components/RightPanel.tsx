@@ -21,7 +21,7 @@ const RIGHT_PANEL_WIDTH = {
 } as const;
 
 type RightPanelIconButtonProps = Pick<ComponentPropsWithoutRef<'button'>,
-  'disabled' | 'onClick' | 'aria-pressed' | 'aria-describedby' | 'popoverTarget'> & {
+  'disabled' | 'onClick' | 'aria-busy' | 'aria-pressed' | 'aria-describedby' | 'popoverTarget'> & {
   label: string;
   icon: typeof CloseIcon;
   className?: string;

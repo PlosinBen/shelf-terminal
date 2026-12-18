@@ -108,20 +108,18 @@ export interface BackupSource {
   sourceRevision: string;
 }
 
-export type ImportItemImpact = 'new' | 'replace-local';
-
 export type ImportItemSummary = BackupItemSummary & {
-  impact: ImportItemImpact;
+  comparison?: BackupItemComparison;
 };
 
-export interface ImportListIssue {
-  scope: 'mcp';
+export interface BackupCategoryIssue {
+  scope: BackupItemKind;
   message: string;
 }
 
 export interface ImportListResult {
   items: ImportItemSummary[];
-  issues: ImportListIssue[];
+  issues: BackupCategoryIssue[];
 }
 
 export type ImportFailurePhase = 'source' | 'validation' | 'apply' | 'rollback';
@@ -149,6 +147,7 @@ export type ImportApplyResult =
 export interface BackupListResult {
   binding: ConfigBackupBinding | null;
   items: BackupItemSummary[];
+  issues?: BackupCategoryIssue[];
   /** Item ids this machine last chose to back up → default-ticked. Read from
    *  machine-local intent (no remote/network); new items start unticked. */
   intent: string[];
@@ -164,3 +163,39 @@ export type BackupRunResult =
       message: string;
       itemId?: string;
     };
+
+export type BackupComparisonStatus = 'new' | 'modified' | 'unchanged' | 'unknown';
+
+export interface BackupItemComparison {
+  status: BackupComparisonStatus;
+  revision?: string;
+  reason?: string;
+}
+
+export type BackupExpectedRevisions = Record<string, string>;
+
+export interface BackupDiffFile {
+  path: string;
+  change: 'added' | 'modified' | 'removed';
+  executable?: { before: boolean; after: boolean };
+  before?: string;
+  after?: string;
+}
+
+export type BackupPreviewRequest = { itemId: string; revision: string } & (
+  | { direction: 'backup' }
+  | { direction: 'import'; remoteUrl: string; sourceRevision: string }
+);
+
+export interface BackupDiff {
+  files: BackupDiffFile[];
+  truncated: boolean;
+}
+
+export type BackupComparisons = Record<string, BackupItemComparison>;
+
+export interface BackupComparisonResult {
+  items: BackupItemSummary[];
+  comparisons: BackupComparisons;
+  issues: BackupCategoryIssue[];
+}

@@ -57,8 +57,8 @@ export interface SideCar {
   materializeCleanBase(remoteHead: string | null): Promise<void>;
   /** Stage only approved paths and commit. Returns false when unchanged. */
   stagePathsAndCommit(paths: string[], message: string): Promise<boolean>;
-  /** Push current HEAD to the requested remote branch without force. */
-  pushHead(branch: string): Promise<void>;
+  /** Push the commit built on expectedHead only if the remote still has that head. */
+  pushHead(branch: string, expectedHead: string | null): Promise<void>;
   /** Create-or-switch to a local branch, tracking origin when it already exists. */
   checkoutBranch(branch: string): Promise<void>;
   /** Stage everything (incl. deletions) and commit. Returns false if nothing changed. */
@@ -123,11 +123,9 @@ export function createSideCar(): SideCar {
 
     async remoteBranchHead(branch: string): Promise<string | null> {
       const git = await repo();
-      try {
-        return (await git.revparse([`refs/remotes/origin/${branch}`])).trim();
-      } catch {
-        return null;
-      }
+      const ref = `refs/remotes/origin/${branch}`;
+      const refs = (await git.raw(['for-each-ref', '--format=%(refname)', ref])).trim().split('\n');
+      return refs.includes(ref) ? (await git.revparse([ref + '^{commit}'])).trim() : null;
     },
 
     async materializeCleanBase(remoteHead: string | null): Promise<void> {
@@ -145,16 +143,17 @@ export function createSideCar(): SideCar {
     async stagePathsAndCommit(paths: string[], message: string): Promise<boolean> {
       if (paths.length === 0) return false;
       const git = await repo();
-      await git.add(['-A', '--', ...paths]);
+      await git.add(['-A', '--force', '--', ...paths]);
       const staged = (await git.diff(['--cached', '--name-only'])).trim();
       if (!staged) return false;
       await git.commit(message);
       return true;
     },
 
-    async pushHead(branch: string): Promise<void> {
+    async pushHead(branch: string, expectedHead: string | null): Promise<void> {
       const git = await repo();
-      await git.push(['origin', `HEAD:refs/heads/${branch}`]);
+      const ref = `refs/heads/${branch}`;
+      await git.push([`--force-with-lease=${ref}:${expectedHead ?? ''}`, 'origin', `HEAD:${ref}`]);
     },
 
     async checkoutBranch(branch: string): Promise<void> {

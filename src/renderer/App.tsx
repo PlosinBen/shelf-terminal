@@ -660,9 +660,9 @@ export function App() {
       }
     });
 
-    const offRun = onBackup('backup:run', async ({ selectedIds, ...token }) => {
+    const offRun = onBackup('backup:run', async ({ selectedIds, expected, ...token }) => {
       try {
-        const result = await window.shelfApi.configBackup.run(selectedIds);
+        const result = await window.shelfApi.configBackup.run(selectedIds, expected);
         if (!result.ok) {
           if (!failBackupPanelRequest(token, result.message)) {
             logStale('run failure', token.sessionRevision, token.requestRevision);
@@ -717,12 +717,13 @@ export function App() {
 
     const offApplyImport = onBackup(
       'backup:apply-import',
-      async ({ remoteUrl, sourceRevision, selectedIds, ...token }) => {
+      async ({ remoteUrl, sourceRevision, selectedIds, expected, ...token }) => {
         try {
           const result = await window.shelfApi.configBackup.applyImport(
             remoteUrl,
             sourceRevision,
             selectedIds,
+            expected,
           );
           if (!result.ok) {
             if (!acceptImportApplyFailure(token, result)) {

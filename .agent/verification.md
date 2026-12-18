@@ -62,6 +62,10 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 `src/main/notes-import.test.ts` 以隔離來源與 Notes 儲存目錄核對文字保全、來源身分、限制、路徑與重試。 `e2e/notes-import.spec.ts` 在 Electron 掛載匯入對話框，注入同一匯入 session 與隔離的建立函式，並保存本機部分失敗及遠端勾選的截圖。遠端檔案操作透過 POSIX shell fixture 執行，需有 Python 3.7+，可驗證單層、引號及 symlink 行為。 `src/main/ipc/notes-import.test.ts` 以 Electron fixture 核對遠端專案使用本機選檔及 IPC 綁定。Docker 傳輸可用 `SHELF_NOTES_IMPORT_DOCKER_IMAGE=python:3.12-slim-bookworm npm run test:unit -- src/main/notes-import.docker.test.ts` 在隔離容器驗證，需可執行 Docker 且有指定映像。加上 `SHELF_NOTES_IMPORT_NO_PYTHON_IMAGE=debian:bookworm-slim` 可驗證目標缺少 Python 時的提示。
 
+## Config Backup 比對
+
+`npm run test:e2e -- e2e/config-backup.spec.ts e2e/right-panel-resize.spec.ts` 使用隔離 Electron userData 與暫存 bare Git remote。案例核對開啟自動比對、手動更新、勾選及群組收合保留、失敗重試、兩個方向的唯讀 Diff、MCP 遮蔽、控制標記、過期資料擋寫及 whole-item 覆寫。Playwright test output 保存 Tokyo Night 400／340／280px、短窗、展開說明、匯入與備份差異、以及遠端失敗畫面。Main unit tests 另核對內容指紋、二進位與大型檔案預覽，以及本機 Git remote 的覆寫結果。
+
 ## UI 修正的截圖驗收
 
 [Notes E2E](../e2e/notes.spec.ts) 使用虛構 Notes 和指派投影核對日期分組、單行截斷、狀態圖示、完整資訊、鍵盤篩選及返回焦點。Playwright output 保存 Tokyo Night 的 280／340／400px 清單及窄欄篩選選單。靜默更新與已套用篩選使用實際 Notes IPC，[App Tool E2E](../e2e/app-tool.spec.ts) 涵蓋依來源篩選後批次移除 Done Notes。

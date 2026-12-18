@@ -149,6 +149,8 @@ export const IPC = {
   CONFIG_BACKUP_GET_BINDING: 'config-backup:get-binding',
   CONFIG_BACKUP_SAVE_SETTINGS: 'config-backup:save-settings',
   CONFIG_BACKUP_LIST: 'config-backup:list',
+  CONFIG_BACKUP_COMPARE: 'config-backup:compare',
+  CONFIG_BACKUP_PREVIEW: 'config-backup:preview',
   CONFIG_BACKUP_RUN: 'config-backup:run',
   CONFIG_BACKUP_LIST_SOURCES: 'config-backup:list-sources',
   CONFIG_BACKUP_LIST_IMPORT_ITEMS: 'config-backup:list-import-items',

@@ -248,10 +248,12 @@ App-Level Config Backup & Copy（Skills + MCP）。Backup = selected live items 
 | `getBinding()` | invoke `config-backup:get-binding` → `ConfigBackupBinding \| null` |
 | `saveSettings({ remoteUrl, machineLabel })` | invoke `config-backup:save-settings` → `void`。純寫檔、**零驗證**（兩欄全空 = 刪檔清除）；錯誤延到 Back up 才報 |
 | `list()` | invoke `config-backup:list` → `BackupListResult`（binding + live items + `intent` 預勾 + `suggestedLabel` = sanitize 過的 hostname）。只讀本機 intent，不碰 git/網路 → 秒開、離線可用 |
-| `run(selectedIds)` | invoke `config-backup:run` → `BackupRunResult`。成功含 `pushed/branch/itemCount`；失敗 `reason: 'not-bound' \| 'validation' \| 'remote'`，validation 可帶 `itemId`。selected whole items replace remote 同名 item，未選 remote content 不動 |
+| `compare()` | invoke `config-backup:compare` → `BackupComparisonResult`。抓取已設定的本機分支，回傳 live 清單與 `new / modified / unchanged / unknown`。已完成的比對附 process-local revision。 |
+| `preview({ direction, itemId, revision, … })` | invoke `config-backup:preview` → `BackupDiff`。Import 另帶 `remoteUrl` 與 `sourceRevision`。回傳以目的端為 before、來源端為 after 的有界檔案資料。MCP 內容在 Main 遮蔽。 |
+| `run(selectedIds, expected)` | invoke `config-backup:run` → `BackupRunResult`。帶每個勾選項目的 comparison revision。成功含 `pushed/branch/itemCount`，失敗可帶 `itemId`。以整個項目更新遠端同名項目。 |
 | `listSources(remoteUrl)` | invoke `config-backup:list-sources` → `BackupSource[]`（transient URL 的所有備份分支，own 優先）；每筆含 process-local opaque `sourceRevision`，pin 到本次 fetch 的 commit |
-| `listImportItems(remoteUrl, sourceRevision)` | invoke `config-backup:list-import-items` with object payload → `ImportListResult`（`items` 含 validity + `new/replace-local` impact；top-level category 問題在 `issues`）|
-| `applyImport(remoteUrl, sourceRevision, selectedIds)` | invoke `config-backup:apply-import` with object payload → `ImportApplyResult`。成功回 canonical changed counts/ids；失敗帶 `phase: source \| validation \| apply \| rollback`、optional `itemId`、`rollback` status |
+| `listImportItems(remoteUrl, sourceRevision)` | invoke `config-backup:list-import-items` with object payload → `ImportListResult`。`items` 含 validity 與 portable comparison，類別問題在 `issues`。 |
+| `applyImport(remoteUrl, sourceRevision, selectedIds, expected)` | invoke `config-backup:apply-import` with object payload → `ImportApplyResult`。帶每個勾選項目的 comparison revision。成功回 canonical changed counts/ids，失敗帶 phase、itemId（如有）和 rollback status。 |
 
 ## web (`shelfApi.web`)
 

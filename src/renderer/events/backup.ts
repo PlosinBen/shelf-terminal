@@ -1,11 +1,11 @@
-import type { ConfigBackupBinding } from '@shared/config-backup';
+import type { BackupExpectedRevisions, ConfigBackupBinding } from '@shared/config-backup';
 import { emit, on } from './bus';
 import type { BackupPanelRequestToken } from '../backup-panel-store';
 
 export interface BackupEventMap {
   'backup:load-local': BackupPanelRequestToken;
   'backup:save-settings': BackupPanelRequestToken & { settings: ConfigBackupBinding };
-  'backup:run': BackupPanelRequestToken & { selectedIds: string[] };
+  'backup:run': BackupPanelRequestToken & { selectedIds: string[]; expected: BackupExpectedRevisions };
   'backup:find-import-sources': BackupPanelRequestToken & { remoteUrl: string };
   'backup:load-import-source': BackupPanelRequestToken & {
     remoteUrl: string;
@@ -15,6 +15,7 @@ export interface BackupEventMap {
     remoteUrl: string;
     sourceRevision: string;
     selectedIds: string[];
+    expected: BackupExpectedRevisions;
   };
 }
 

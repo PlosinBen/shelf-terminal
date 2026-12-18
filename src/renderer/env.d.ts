@@ -210,8 +210,12 @@ interface ShelfApi {
       settings: import('../shared/config-backup').ConfigBackupBinding,
     ) => Promise<void>;
     list: () => Promise<import('../shared/config-backup').BackupListResult>;
+    compare: () => Promise<import('../shared/config-backup').BackupComparisonResult>;
+    preview: (request: import('../shared/config-backup').BackupPreviewRequest) =>
+      Promise<import('../shared/config-backup').BackupDiff>;
     run: (
       selectedIds: string[],
+      expected: import('../shared/config-backup').BackupExpectedRevisions,
     ) => Promise<import('../shared/config-backup').BackupRunResult>;
     listSources: (remoteUrl: string) => Promise<import('../shared/config-backup').BackupSource[]>;
     listImportItems: (
@@ -222,6 +226,7 @@ interface ShelfApi {
       remoteUrl: string,
       sourceRevision: string,
       selectedIds: string[],
+      expected: import('../shared/config-backup').BackupExpectedRevisions,
     ) => Promise<import('../shared/config-backup').ImportApplyResult>;
   };
   app: {

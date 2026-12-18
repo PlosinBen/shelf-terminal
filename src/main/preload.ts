@@ -362,12 +362,17 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
     saveSettings: (settings: { remoteUrl: string; machineLabel: string }) =>
       ipcRenderer.invoke(IPC.CONFIG_BACKUP_SAVE_SETTINGS, settings),
     list: () => ipcRenderer.invoke(IPC.CONFIG_BACKUP_LIST),
-    run: (selectedIds: string[]) => ipcRenderer.invoke(IPC.CONFIG_BACKUP_RUN, selectedIds),
+    compare: () => ipcRenderer.invoke(IPC.CONFIG_BACKUP_COMPARE),
+    preview: (request: import('@shared/config-backup').BackupPreviewRequest) =>
+      ipcRenderer.invoke(IPC.CONFIG_BACKUP_PREVIEW, request),
+    run: (selectedIds: string[], expected: import('@shared/config-backup').BackupExpectedRevisions) =>
+      ipcRenderer.invoke(IPC.CONFIG_BACKUP_RUN, { selectedIds, expected }),
     listSources: (remoteUrl: string) => ipcRenderer.invoke(IPC.CONFIG_BACKUP_LIST_SOURCES, remoteUrl),
     listImportItems: (remoteUrl: string, sourceRevision: string) =>
       ipcRenderer.invoke(IPC.CONFIG_BACKUP_LIST_IMPORT_ITEMS, { remoteUrl, sourceRevision }),
-    applyImport: (remoteUrl: string, sourceRevision: string, selectedIds: string[]) =>
-      ipcRenderer.invoke(IPC.CONFIG_BACKUP_APPLY_IMPORT, { remoteUrl, sourceRevision, selectedIds }),
+    applyImport: (remoteUrl: string, sourceRevision: string, selectedIds: string[],
+      expected: import('@shared/config-backup').BackupExpectedRevisions) =>
+      ipcRenderer.invoke(IPC.CONFIG_BACKUP_APPLY_IMPORT, { remoteUrl, sourceRevision, selectedIds, expected }),
   },
   app: {
     onExitPrepare: (callback: (request: import('../shared/app-exit').AppExitRequest) => void) => {

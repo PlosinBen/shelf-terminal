@@ -54,7 +54,7 @@ title: shelf-terminal — Intent → File Index
 | Skills 投影權限與清理 | `src/shared/skill-projection-fs.ts` | 本機發布時移除寫入位元，讓本機同步與 agent-server lease 清理可移除唯讀投影 |
 | App 層 MCP config store | `mcp-store.ts` | `<userData>/mcp-servers.json`（keyed object）的同步 CRUD + 驗證（web-grants 風格，opaque 不碰 secret） |
 | MCP 變更後處理（sibling pipeline） | `mcp-sync.ts` | `onMcpChanged()`：re-project + subscribers + `MCP_CHANGED`；**不**呼叫 `onSkillsChanged()` |
-| Config 備份/複製（App-Level Config Backup & Copy） | `config-backup/` (`binding-store`/`intent-store`/`side-car`/`enumerate`/`validation`/`operation-lock`/`source-revisions`/`backup`/`import`) | backup+copy 非 sync；Backup 以 selected whole-item scope 更新自己的 fetched branch head、未選 remote 不動；Import 將 transient remote 的 fetched commit pin 成 opaque revision，再 isolated export + prepare/swap/rollback 寫 live；兩者共用 side-car operation lock。見 `context/config-backup` |
+| Config 備份/複製（App-Level Config Backup & Copy） | `config-backup/` (`binding-store`/`intent-store`/`side-car`/`enumerate`/`validation`/`comparison`/`operation-lock`/`source-revisions`/`backup`/`import`) | backup+copy 非 sync；Backup 以 selected whole-item scope 更新自己的 fetched branch head、未選 remote 不動；Import 將 transient remote 的 fetched commit pin 成 opaque revision，再 isolated export + prepare/swap/rollback 寫 live；兩者共用 side-car operation lock。見 `context/config-backup` |
 | MCP 投影（local + hash） | `mcp-projection.ts` | `projectMcpLocal` 寫單一 `mcp-servers.json` 到 `~/.shelf/apps/<appId>/` + touch heartbeat + `hashMcpConfig` |
 | MCP 遠端同步 | `mcp-remote.ts` | `syncMcpForConnection`：client-side hash-gate + transport 放到 worker（local no-op） |
 | App-instance id | `app-instance-id.ts` | `getAppInstanceId()`：`<userData>/app-instance-id` 的 generate-once 穩定 UUID |
@@ -296,7 +296,7 @@ title: shelf-terminal — Intent → File Index
 | Read-only link preview | `components/LinkPreview.tsx` | 剪貼簿回饋、inert file content、行號與本機文件 Web tab 入口 |
 | Copy icon | `components/CopyIcon.tsx` | 連結預覽與 Agent 訊息共用的複製圖示 |
 | Web session/grant 管理 | `components/settings/WebSettingsTab.tsx` | Settings → Web 分頁：已登入 session 清單(刪) + grant whitelist(per-project 分組、revoke) |
-| Config 備份/複製 UI | `components/BackupView.tsx` + `backup-panel-store.ts` + `events/backup.ts` + `App.tsx` central handlers | Bottom bar 開同一個右側 operation panel，內含 Back up / Import tabs；Backup settings/清單/intent 與 transient Import URL/pinned source/選取分離；元件只 emit，store 管 session state，中央 handler 打 IPC |
+| Config 備份/複製 UI | `components/BackupView.tsx` + `components/BackupPreview.tsx` + `backup-panel-store.ts` + `events/backup.ts` + `App.tsx` central handlers | Back up 與 Import 共用右側面板，分別管理設定、固定來源、選取、內容比對和唯讀差異。 |
 | App 層 MCP server 管理 | `components/McpView.tsx` | 右側欄 view（BottomBar 插頭 icon 開、Skills 的姊妹）：list + per-transport 新增/編輯(stdio/http)、rename、`?` scope help。沿用 `.right-panel` 殼 |
 | 選擇面板 | `components/SelectionPanel.tsx` | Bottom-anchored 單題 N-way 選單，permission popup + config picker 共用 |
 | Picker 面板 | `components/PickerPanel.tsx` | Bottom-anchored 多題互動 form（AskUserQuestion / elicitation 共用） |

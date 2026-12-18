@@ -114,3 +114,25 @@ describe('config-backup side-car round-trip', () => {
     expect(remotes.find((r) => r.name === 'origin')?.refs.fetch).toBe(bareRemote);
   });
 });
+
+it('rejects a leased backup push after the fetched branch is deleted', async () => {
+  const sideCar = machine('lease-machine');
+  const branch = 'backup/lease-test';
+  await sideCar.ensureClone(bareRemote);
+  await sideCar.materializeCleanBase(null);
+  fs.writeFileSync(path.join(sideCar.dir, 'payload.txt'), 'first');
+  await sideCar.stagePathsAndCommit(['payload.txt'], 'seed');
+  await sideCar.pushHead(branch, null);
+
+  await sideCar.fetch();
+  const fetched = await sideCar.remoteBranchHead(branch);
+  expect(fetched).not.toBeNull();
+  await sideCar.materializeCleanBase(fetched);
+  fs.writeFileSync(path.join(sideCar.dir, 'payload.txt'), 'second');
+  await sideCar.stagePathsAndCommit(['payload.txt'], 'replace');
+
+  const remote = simpleGit(bareRemote);
+  await remote.raw(['update-ref', '-d', `refs/heads/${branch}`]);
+  await expect(sideCar.pushHead(branch, fetched)).rejects.toThrow(/stale info/);
+  expect((await remote.raw(['for-each-ref', `refs/heads/${branch}`])).trim()).toBe('');
+}, GIT_HEAVY_TIMEOUT);

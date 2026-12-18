@@ -94,7 +94,6 @@ describe('BackupView intents', () => {
     });
 
     expect(getBackupPanelSnapshot().selectedIds).toEqual(['skill:alpha']);
-    expect(getBackupPanelSnapshot().selectionExpanded).toBe(false);
 
     toggleBackupItemSelection('skill:beta');
     toggleBackupItemSelection('skill:broken');
@@ -105,12 +104,13 @@ describe('BackupView intents', () => {
     let received: unknown;
     const off = onBackup('backup:run', (payload) => { received = payload; });
 
-    requestBackupRun(['skill:alpha', 'mcp:fs']);
+    requestBackupRun(['skill:alpha', 'mcp:fs'], { 'skill:alpha': 'a', 'mcp:fs': 'b' });
 
     expect(received).toEqual({
       sessionRevision: getBackupPanelSnapshot().sessionRevision,
       requestRevision: 1,
       selectedIds: ['skill:alpha', 'mcp:fs'],
+      expected: { 'skill:alpha': 'a', 'mcp:fs': 'b' },
     });
     expect(getBackupPanelSnapshot().busy).toBe('run');
     off();
@@ -160,16 +160,15 @@ describe('BackupView intents', () => {
     acceptImportItems(token, {
       issues: [{ scope: 'mcp', message: 'broken MCP file' }],
       items: [
-        { id: 'skill:new', kind: 'skill', name: 'new', valid: true, impact: 'new' },
+        { id: 'skill:new', kind: 'skill', name: 'new', valid: true },
         {
           id: 'skill:broken',
           kind: 'skill',
           name: 'broken',
           valid: false,
           invalidReason: 'bad SKILL.md',
-          impact: 'new',
         },
-        { id: 'mcp:fs', kind: 'mcp', name: 'fs', valid: true, impact: 'replace-local' },
+        { id: 'mcp:fs', kind: 'mcp', name: 'fs', valid: true },
       ],
     });
     expect(getBackupPanelSnapshot().importSelectedIds).toEqual([]);
@@ -193,7 +192,7 @@ describe('BackupView intents', () => {
     }, {
       issues: [],
       items: [
-        { id: 'skill:alpha', kind: 'skill', name: 'alpha', valid: true, impact: 'new' },
+        { id: 'skill:alpha', kind: 'skill', name: 'alpha', valid: true, comparison: { status: 'new', revision: 'comparison' } },
       ],
     });
     toggleImportItemSelection('skill:alpha');
@@ -210,6 +209,7 @@ describe('BackupView intents', () => {
       remoteUrl: '/transient.git',
       sourceRevision: 'opaque-revision',
       selectedIds: ['skill:alpha'],
+      expected: { 'skill:alpha': 'comparison' },
     });
 
     expect(acceptImportApplyFailure(token, {
@@ -235,11 +235,11 @@ describe('BackupView intents', () => {
     }, {
       issues: [],
       items: [
-        { id: 'skill:alpha', kind: 'skill', name: 'alpha', valid: true, impact: 'replace-local' },
+        { id: 'skill:alpha', kind: 'skill', name: 'alpha', valid: true, comparison: { status: 'unchanged' } },
       ],
     }, 1)).toBe(true);
     expect(getBackupPanelSnapshot().importSelectedIds).toEqual([]);
-    expect(getBackupPanelSnapshot().importItems?.[0].impact).toBe('replace-local');
+    expect(getBackupPanelSnapshot().importItems?.[0].comparison?.status).toBe('unchanged');
     expect(getBackupPanelSnapshot().importStatus).toBe('Imported 1 item; 1 changed.');
     off();
   });

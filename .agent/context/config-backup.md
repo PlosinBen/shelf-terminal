@@ -47,13 +47,13 @@ Back up 與 Import 雖操作不同 refs，仍共用一個會切換 origin/workin
 - selected MCP：只 replace remote keyed object 中的同名 block。
 - unselected Skill、MCP 與其他 remote path：保持不動；取消勾選不代表刪除。
 
-`config-backup-intent.json` 只記錄最近一次成功動作的 selected ids，用來預勾下次 checklist；不是 remote inventory，也不產生刪除語意。list 只讀本機 live + intent，不碰網路。
+`config-backup-intent.json` 只記錄最近一次成功動作的 selected ids，用來預勾下次 checklist。本機 list 讀取 live + intent。開啟已設定面板與手動刷新各自觸發一次遠端比對。
 
 **Do not change casually because**：把 selection 當完整 inventory 會讓只想新增一個備份項目的使用者意外刪除 remote 其他內容。
 
 ## config-backup#6 — Import selection 已代表 source-wins whole-item replace  ·  [Decision]
 
-**Decision**：Import checklist 只顯示 `New` / `Replace local` impact，不提供 diff、keep 或逐檔 merge。使用者勾選並按 Import 就表示 canonical item 要成為來源版本：
+**Decision**：Import checklist 比對固定來源與本機項目的可攜內容。Modified 提供唯讀差異預覽。使用者勾選並按 Import 就表示 canonical item 要成為來源版本：
 
 - Skill：整個目錄替換，所以 source 沒有的 local stale files 會消失。
 - MCP：selected server block 替換；未選 local blocks 保留。
@@ -83,3 +83,11 @@ Back up tab 內的 remote URL + machine label 永遠可 Edit/Cancel/Save；非�
 **Decision**：`.locked` / `.disabled` 不屬於 portable Skill payload。Back up capture 排除它們；Import 忽略 source markers，替換既有 Skill 時保留 destination markers，新 Skill 則不憑空建立 markers。
 
 **Why**：lock/disabled 表達這台 app installation 的操作與 mount 狀態，不是 Skill 內容；跨機器複製它們會讓來源機器的控制狀態意外接管目的機器。
+
+## config-backup#11 — Comparison revisions guard the selected batch  ·  [Decision]
+
+**Decision:** Preview and write require revisions bound to the compared portable source and destination. Back up uses a lease on the fetched ref when pushing the commit built on that ref. Import retains its pinned source commit when reviewing changes to the local destination.
+
+**Reason:** Intent controls preselection. Portable content determines the displayed changes. Destination edits between review and confirmation can change which local files a whole-item replacement removes.
+
+**Do not change casually because:** An unavailable destination can be mistaken for a new item unless failed reads block writes. MCP can carry credentials in any authored field, so only masked preview data leaves Main.

@@ -10,7 +10,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => userDataDir },
 }));
 
-const { runBackup } = await import('./backup');
+const { compareBackup, runBackup } = await import('./backup');
 const { saveBinding, thisMachineBranchRef } = await import('./binding-store');
 const { loadIntent, saveIntent } = await import('./intent-store');
 const { createSideCar } = await import('./side-car');
@@ -276,3 +276,20 @@ describe('config-backup runBackup', () => {
     expect(snapshot.files).toContain('skills/beta/SKILL.md');
   }, GIT_HEAVY_TIMEOUT);
 });
+
+it.skipIf(process.platform === 'win32')('backs up a reviewed executable-bit change', async () => {
+  seedSkill('runner', { 'run.sh': '#!/bin/sh\n' });
+  const script = path.join(userDataDir, 'skills', 'skills', 'runner', 'run.sh');
+  fs.chmodSync(script, 0o644);
+  saveBinding({ remoteUrl: bareRemote, machineLabel: 'work' });
+  expect(await runBackup(['skill:runner'])).toMatchObject({ ok: true, pushed: true });
+
+  fs.chmodSync(script, 0o755);
+  const review = await compareBackup();
+  const comparison = review.comparisons?.['skill:runner'];
+  expect(comparison).toMatchObject({ status: 'modified', revision: expect.any(String) });
+  expect(await runBackup(['skill:runner'], undefined, { 'skill:runner': comparison!.revision! }))
+    .toMatchObject({ ok: true, pushed: true });
+  expect(await simpleGit(bareRemote).raw(['ls-tree', thisMachineBranchRef(), 'skills/runner/run.sh']))
+    .toMatch(/^100755 /);
+}, GIT_HEAVY_TIMEOUT);

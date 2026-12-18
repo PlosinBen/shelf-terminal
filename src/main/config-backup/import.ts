@@ -1,4 +1,4 @@
-import { SKILL_MAIN_FILE, SKILL_CONTROL_MARKERS } from '@shared/skill-files';
+import { SKILL_CONTROL_MARKERS } from '@shared/skill-files';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -10,6 +10,7 @@ import {
   REPO_MACHINE_MANIFEST,
   backupItemId,
   type BackupMachineManifest,
+  type BackupExpectedRevisions,
   type BackupSource,
   type ImportApplyResult,
   type ImportItemSummary,
@@ -18,17 +19,18 @@ import {
 import { log } from '@shared/logger';
 import { isSkillCommandControlPath } from '@shared/skill-commands';
 import { getAppInstanceId } from '../app-instance-id';
-import { parseSkillMeta, skillDirPath, skillsCollectionDir } from '../skills-store';
+import { isValidSkillName, skillDirPath, skillsCollectionDir } from '../skills-store';
 import { readSkillCommandCatalog } from '../skill-commands';
 import { withSkillsMutation, invalidateSkillInvocations } from '../skills-mutation';
-import { validateAuthoredMcpEntry, type McpServerBlock } from '@shared/mcp';
+import { isValidMcpServerName, type McpServerBlock } from '@shared/mcp';
 import { mcpConfigSourcePath } from '../mcp-projection';
 import { onSkillsChanged, notifyRendererSkillsChanged } from '../skills-sync';
 import { onMcpChanged } from '../mcp-sync';
-import { enumerateLiveItems } from './enumerate';
+import { inspectPortableSkills } from './enumerate';
 import { withConfigBackupOperation } from './operation-lock';
 import { createSideCar, type SideCar } from './side-car';
 import { pinImportSource, resolveImportSource } from './source-revisions';
+import { canonicalJson, compareItem, isExecutable, payloadReader, readKeyedMcpFile, STALE_COMPARISON, validatePortableMcp } from './comparison';
 import { validateSkillPayload } from './validation';
 
 /** Split `kind:name` into a kind + name (names carry no colon). */
@@ -86,77 +88,26 @@ export async function listBackupSources(remoteUrl: string): Promise<BackupSource
   });
 }
 
-function inspectImportItems(directory: string, liveIds: Set<string>): ImportListResult {
+function inspectImportItems(directory: string): ImportListResult {
   const items: ImportItemSummary[] = [];
   const issues: ImportListResult['issues'] = [];
-  const impact = (id: string) => liveIds.has(id) ? 'replace-local' as const : 'new' as const;
 
-  const skillsDirectory = path.join(directory, REPO_SKILLS_DIR);
-  if (pathExists(skillsDirectory)) {
-    const skillsStat = fs.lstatSync(skillsDirectory);
-    if (skillsStat.isSymbolicLink() || !skillsStat.isDirectory()) {
-      throw new Error('Source skills path must be a regular directory.');
-    }
-    for (const entry of fs.readdirSync(skillsDirectory, { withFileTypes: true })
-      .sort((a, b) => a.name.localeCompare(b.name))) {
-      const id = backupItemId('skill', entry.name);
-      const validation = validateSkillPayload(entry.name, path.join(skillsDirectory, entry.name));
-      if (!validation.valid) {
-        items.push({
-          id,
-          kind: 'skill',
-          name: entry.name,
-          valid: false,
-          invalidReason: validation.reason,
-          impact: impact(id),
-        });
-        continue;
-      }
-      const skillMarkdown = fs.readFileSync(path.join(skillsDirectory, entry.name, SKILL_MAIN_FILE), 'utf-8');
-      const detail = parseSkillMeta(skillMarkdown).description;
-      items.push({
-        id,
-        kind: 'skill',
-        name: entry.name,
-        ...(detail ? { detail } : {}),
-        valid: true,
-        impact: impact(id),
-      });
-    }
-  }
+  items.push(...inspectPortableSkills(path.join(directory, REPO_SKILLS_DIR)));
 
-  const mcpFile = path.join(directory, REPO_MCP_FILE);
-  if (pathExists(mcpFile)) {
-    const stat = fs.lstatSync(mcpFile);
-    if (stat.isSymbolicLink() || !stat.isFile()) {
-      issues.push({ scope: 'mcp', message: 'mcp-servers.json must be a regular file.' });
-    } else {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(fs.readFileSync(mcpFile, 'utf-8'));
-      } catch {
-        parsed = null;
-      }
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        issues.push({ scope: 'mcp', message: 'mcp-servers.json is not a keyed JSON object.' });
-      } else {
-        for (const [name, block] of Object.entries(parsed as Record<string, unknown>)
-          .sort(([a], [b]) => a.localeCompare(b))) {
-          const id = backupItemId('mcp', name);
-          const error = validateAuthoredMcpEntry(name, block);
-          items.push(error
-            ? { id, kind: 'mcp', name, valid: false, invalidReason: error, impact: impact(id) }
-            : {
-                id,
-                kind: 'mcp',
-                name,
-                detail: (block as { type: string }).type,
-                valid: true,
-                impact: impact(id),
-              });
-        }
-      }
+  try {
+    const { servers } = readKeyedMcpFile(path.join(directory, REPO_MCP_FILE), 'mcp-servers.json');
+    for (const [name, block] of Object.entries(servers).sort(([a], [b]) => a.localeCompare(b))) {
+      const id = backupItemId('mcp', name);
+      const error = validatePortableMcp(name, block, true);
+      items.push(error
+        ? { id, kind: 'mcp', name, valid: false, invalidReason: error }
+        : { id, kind: 'mcp', name, valid: true, detail: (block as { type: string }).type });
     }
+  } catch (error) {
+    const message = error instanceof Error && error.message.startsWith('mcp-servers.json')
+      ? error.message + '.'
+      : 'Could not read mcp-servers.json.';
+    issues.push({ scope: 'mcp', message });
   }
 
   return { items, issues };
@@ -176,8 +127,15 @@ export async function listImportItems(
     const operationDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-import-source-'));
     try {
       await sideCar.exportCommit(commit, operationDirectory);
-      const liveIds = new Set((await enumerateLiveItems()).map((item) => item.id));
-      return inspectImportItems(operationDirectory, liveIds);
+      return await withSkillsMutation(() => {
+        const result = inspectImportItems(operationDirectory);
+        const before = payloadReader(null);
+        const after = payloadReader(operationDirectory);
+        for (const item of result.items) {
+          if (item.valid) item.comparison = compareItem(item, before, after, sourceRevision).comparison;
+        }
+        return result;
+      });
     } finally {
       fs.rmSync(operationDirectory, { recursive: true, force: true });
     }
@@ -251,6 +209,8 @@ function parseSelectedIds(selectedIds: string[]): {
     if (!parsed || (parsed.kind !== 'skill' && parsed.kind !== 'mcp')) {
       return importFailure('validation', `Unknown Import item: ${id}`, 'not-needed', id);
     }
+    const validName = parsed.kind === 'skill' ? isValidSkillName(parsed.name) : isValidMcpServerName(parsed.name);
+    if (!validName) return importFailure('validation', `Invalid Import item name: ${id}`, 'not-needed', id);
     (parsed.kind === 'skill' ? skills : mcp).push({ id, name: parsed.name });
   }
   if (skills.length === 0 && mcp.length === 0) {
@@ -314,6 +274,7 @@ function treesEqual(left: string, right: string, excludeRootCommandSettings = fa
   }
   if (leftStat.isFile() || rightStat.isFile()) {
     return leftStat.isFile() && rightStat.isFile()
+      && isExecutable(leftStat) === isExecutable(rightStat)
       && fs.readFileSync(left).equals(fs.readFileSync(right));
   }
   if (!leftStat.isDirectory() || !rightStat.isDirectory()) return false;
@@ -335,26 +296,6 @@ function pathExists(file: string): boolean {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
   }
-}
-
-function readKeyedMcpFile(file: string, label: string): {
-  bytes: Buffer | null;
-  servers: Record<string, unknown>;
-} {
-  if (!pathExists(file)) return { bytes: null, servers: Object.create(null) };
-  const stat = fs.lstatSync(file);
-  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error(`${label} must be a regular file`);
-  const bytes = fs.readFileSync(file);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(bytes.toString('utf-8'));
-  } catch {
-    throw new Error(`${label} is not valid JSON`);
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error(`${label} is not a keyed JSON object`);
-  }
-  return { bytes, servers: parsed as Record<string, unknown> };
 }
 
 function stableMcpBytes(servers: Record<string, unknown>): Buffer {
@@ -432,11 +373,11 @@ function prepareImport(
         return importFailure('validation', `Import item ${id} is missing from the source`, 'not-needed', id);
       }
       const block = sourceMcp.servers[name];
-      const validationError = validateAuthoredMcpEntry(name, block);
+      const validationError = validatePortableMcp(name, block, true);
       if (validationError) {
         return importFailure('validation', `Cannot Import ${id}: ${validationError}`, 'not-needed', id);
       }
-      if (JSON.stringify(liveMcp.servers[name]) !== JSON.stringify(block)) changedIds.push(id);
+      if (canonicalJson(liveMcp.servers[name]) !== canonicalJson(block)) changedIds.push(id);
       next[name] = structuredClone(block) as McpServerBlock;
     }
     return {
@@ -576,6 +517,7 @@ export async function applyImport(
   sourceRevision: string,
   selectedIds: string[],
   dependencies: ImportApplyDependencies = DEFAULT_APPLY_DEPENDENCIES,
+  expected?: BackupExpectedRevisions,
 ): Promise<ImportApplyResult> {
   const selected = parseSelectedIds(selectedIds);
   if ('ok' in selected) return selected;
@@ -613,7 +555,24 @@ export async function applyImport(
 
       let consumptionChanged = false;
       const result = await withSkillsMutation(() => {
-        const prepared = prepareImport(sourceRoot, operationRoot, selected);
+        const unchanged = new Set<string>();
+        if (expected) {
+          const before = payloadReader(null);
+          const after = payloadReader(sourceRoot);
+          for (const kind of ['skill', 'mcp'] as const) {
+            for (const item of kind === 'skill' ? selected.skills : selected.mcp) {
+              const { comparison } = compareItem({ kind, name: item.name }, before, after, sourceRevision);
+              if (!comparison.revision || comparison.revision !== expected[item.id]) {
+                return importFailure('validation', STALE_COMPARISON, 'not-needed', item.id);
+              }
+              if (comparison.status === 'unchanged') unchanged.add(item.id);
+            }
+          }
+        }
+        const prepared = prepareImport(sourceRoot, operationRoot, {
+          skills: selected.skills.filter(item => !unchanged.has(item.id)),
+          mcp: selected.mcp.filter(item => !unchanged.has(item.id)),
+        });
         if ('ok' in prepared) return prepared;
         consumptionChanged = prepared.skills.some(item => item.changed && item.contentChanged);
         return commitPreparedImport(prepared, operationRoot, dependencies);
@@ -644,6 +603,28 @@ export async function applyImport(
       return result;
     } finally {
       if (!cleaned) cleanupOperationDirectory(operationRoot);
+    }
+  });
+}
+
+export async function previewImport(remoteUrl: string, sourceRevision: string, id: string, revision: string) {
+  return withConfigBackupOperation(async () => {
+    const commit = resolveImportSource(remoteUrl, sourceRevision);
+    if (!commit) throw new Error('This Import source is no longer available. Find backups again.');
+    const sideCar = createSideCar();
+    await sideCar.ensureClone(remoteUrl);
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-import-preview-'));
+    try {
+      await sideCar.exportCommit(commit, directory);
+      return await withSkillsMutation(() => {
+        const item = inspectImportItems(directory).items.find(item => item.id === id && item.valid);
+        if (!item) throw new Error(STALE_COMPARISON);
+        const { comparison, diff } = compareItem(item, payloadReader(null), payloadReader(directory), sourceRevision, true);
+        if (!diff || comparison.revision !== revision) throw new Error(STALE_COMPARISON);
+        return diff;
+      });
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
     }
   });
 }

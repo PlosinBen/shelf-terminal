@@ -7,19 +7,21 @@ import {
   REPO_MCP_FILE,
   REPO_SKILLS_DIR,
   type BackupItemSummary,
+  type BackupExpectedRevisions,
   type BackupMachineManifest,
   type BackupRunResult,
 } from '@shared/config-backup';
 import type { McpServerBlock, McpServersFile } from '@shared/mcp';
 import { getAppInstanceId } from '../app-instance-id';
-import { listMcpServers } from '../mcp-store';
+import { mcpConfigSourcePath } from '../mcp-projection';
 import { skillDirPath } from '../skills-store';
 import { withSkillsMutation } from '../skills-mutation';
 import { loadBinding, thisMachineBranchRef } from './binding-store';
-import { enumerateLiveItems } from './enumerate';
+import { enumerateLiveInventory, enumerateLiveItems } from './enumerate';
 import { saveIntent } from './intent-store';
 import { createSideCar, type SideCar } from './side-car';
 import { validateSkillPayload } from './validation';
+import { compareItem, payloadReader, readKeyedMcpFile, STALE_COMPARISON, validatePortableMcp } from './comparison';
 import { withConfigBackupOperation } from './operation-lock';
 
 interface BackupSnapshot {
@@ -113,7 +115,9 @@ async function captureSelected(
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-backup-capture-'));
   const mcp: McpServersFile = {};
   try {
-    const liveMcp = selected.some((item) => item.kind === 'mcp') ? listMcpServers() : {};
+    const liveMcp = selected.some((item) => item.kind === 'mcp')
+      ? readKeyedMcpFile(mcpConfigSourcePath(), 'Local mcp-servers.json').servers
+      : {};
     for (const item of selected) {
       if (item.kind === 'skill') {
         const failure = copyValidatedSkill(
@@ -126,11 +130,11 @@ async function captureSelected(
         }
       } else {
         const block = liveMcp[item.name];
-        if (!block) {
+        if (!Object.hasOwn(liveMcp, item.name) || validatePortableMcp(item.name, block, false)) {
           fs.rmSync(directory, { recursive: true, force: true });
           return validationFailure(`Backup item "${item.id}" no longer exists`, item.id);
         }
-        mcp[item.name] = structuredClone(block);
+        mcp[item.name] = structuredClone(block) as McpServerBlock;
       }
     }
   } catch (error) {
@@ -143,32 +147,15 @@ async function captureSelected(
   return { directory, selected, mcp };
 }
 
-function readRemoteMcp(repoDirectory: string): Record<string, unknown> {
-  const file = path.join(repoDirectory, REPO_MCP_FILE);
-  if (!pathEntryExists(file)) return {};
-  const stat = fs.lstatSync(file);
-  if (stat.isSymbolicLink() || !stat.isFile()) {
-    throw new Error('Remote mcp-servers.json must be a regular file; nothing was pushed.');
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
-  } catch {
-    throw new Error('Remote mcp-servers.json is not valid JSON; nothing was pushed.');
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Remote mcp-servers.json is not a keyed object; nothing was pushed.');
-  }
-  return parsed as Record<string, unknown>;
-}
-
 function applySelected(
   repoDirectory: string,
   snapshot: BackupSnapshot,
   machineLabel: string,
 ): string[] {
   const selectedMcp = snapshot.selected.filter((item) => item.kind === 'mcp');
-  const remoteMcp = selectedMcp.length > 0 ? readRemoteMcp(repoDirectory) : null;
+  const remoteMcp = selectedMcp.length > 0
+    ? readKeyedMcpFile(path.join(repoDirectory, REPO_MCP_FILE), 'Remote mcp-servers.json').servers
+    : null;
   const stagedPaths = [REPO_MACHINE_MANIFEST];
 
   const skillsRoot = path.join(repoDirectory, REPO_SKILLS_DIR);
@@ -200,7 +187,7 @@ function applySelected(
     for (const item of selectedMcp) {
       remoteMcp[item.name] = snapshot.mcp[item.name] as McpServerBlock;
     }
-    const stable: Record<string, unknown> = {};
+    const stable: Record<string, unknown> = Object.create(null);
     for (const name of Object.keys(remoteMcp).sort()) stable[name] = remoteMcp[name];
     fs.writeFileSync(
       path.join(repoDirectory, REPO_MCP_FILE),
@@ -227,6 +214,7 @@ function applySelected(
 export async function runBackup(
   selectedIdsInput: string[],
   dependencies: BackupDependencies = DEFAULT_DEPENDENCIES,
+  expected?: BackupExpectedRevisions,
 ): Promise<BackupRunResult> {
   const selectedIds = [...new Set(selectedIdsInput)];
   if (selectedIds.length === 0) {
@@ -251,12 +239,30 @@ export async function runBackup(
       await sideCar.fetch();
       const remoteHead = await sideCar.remoteBranchHead(branch);
       await sideCar.materializeCleanBase(remoteHead);
-      const stagedPaths = applySelected(sideCar.dir, snapshot, binding.machineLabel);
+      const unchanged = new Set<string>();
+      if (expected) {
+        const saved = loadBinding();
+        if (saved?.remoteUrl !== binding.remoteUrl || saved.machineLabel !== binding.machineLabel) {
+          throw new Error(STALE_COMPARISON);
+        }
+        const before = payloadReader(sideCar.dir);
+        const after = payloadReader(snapshot.directory, snapshot.mcp);
+        const context = backupComparisonContext(binding.remoteUrl, binding.machineLabel);
+        for (const item of snapshot.selected) {
+          const { comparison } = compareItem(item, before, after, context);
+          if (!comparison.revision || comparison.revision !== expected[item.id]) throw new Error(STALE_COMPARISON);
+          if (comparison.status === 'unchanged') unchanged.add(item.id);
+        }
+      }
+      const stagedPaths = applySelected(sideCar.dir, {
+        ...snapshot,
+        selected: snapshot.selected.filter(item => !unchanged.has(item.id)),
+      }, binding.machineLabel);
       const committed = await sideCar.stagePathsAndCommit(
         stagedPaths,
         `backup: ${snapshot.selected.length} selected item(s)`,
       );
-      if (committed) await sideCar.pushHead(branch);
+      if (committed) await sideCar.pushHead(branch, remoteHead);
       return committed;
     });
 
@@ -275,4 +281,49 @@ export async function runBackup(
   } finally {
     fs.rmSync(snapshot.directory, { recursive: true, force: true });
   }
+}
+
+export function backupComparisonContext(remoteUrl: string, machineLabel: string): string {
+  return JSON.stringify(['backup', remoteUrl, machineLabel, thisMachineBranchRef()]);
+}
+
+export async function compareBackup(itemId?: string, expectedRevision?: string) {
+  const binding = loadBinding();
+  if (!binding?.remoteUrl) throw new Error('Save a Backup remote URL first.');
+  return withConfigBackupOperation(async () => {
+    const sideCar = createSideCar();
+    await sideCar.ensureClone(binding.remoteUrl);
+    await sideCar.fetch();
+    const head = await sideCar.remoteBranchHead(thisMachineBranchRef());
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-backup-compare-'));
+    try {
+      const root = path.join(directory, 'remote');
+      if (head) await sideCar.exportCommit(head, root);
+      return await withSkillsMutation(async () => {
+        const current = loadBinding();
+        if (current?.remoteUrl !== binding.remoteUrl || current.machineLabel !== binding.machineLabel) {
+          throw new Error(STALE_COMPARISON);
+        }
+        const { items, issues } = await enumerateLiveInventory();
+        const before = payloadReader(root);
+        const after = payloadReader(null);
+        const context = backupComparisonContext(binding.remoteUrl, binding.machineLabel);
+        if (itemId !== undefined) {
+          const item = items.find(item => item.id === itemId && item.valid);
+          if (!item) throw new Error(STALE_COMPARISON);
+          const { comparison, diff } = compareItem(item, before, after, context, true);
+          if (!diff || comparison.revision !== expectedRevision) throw new Error(STALE_COMPARISON);
+          return { diff } as const;
+        }
+        return {
+          items,
+          issues,
+          comparisons: Object.fromEntries(items.filter(item => item.valid)
+            .map(item => [item.id, compareItem(item, before, after, context).comparison])),
+        } as const;
+      });
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
 }

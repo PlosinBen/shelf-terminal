@@ -5,7 +5,7 @@ import type {
   BackupSource,
   ConfigBackupBinding,
   ImportItemSummary,
-  ImportListIssue,
+  BackupCategoryIssue,
   ImportListResult,
   ImportApplyResult,
 } from '@shared/config-backup';
@@ -27,6 +27,7 @@ export interface BackupPanelRequestToken {
 interface BackupPanelState {
   sessionRevision: number;
   requestRevision: number;
+  inventoryRevision: number;
   activeTab: BackupPanelTab;
   loaded: boolean;
   busy: BackupPanelRequestKind | null;
@@ -35,9 +36,8 @@ interface BackupPanelState {
   configDraft: ConfigBackupBinding;
   configEditing: boolean;
   items: BackupItemSummary[];
-  intent: string[];
+  issues: BackupCategoryIssue[];
   selectedIds: string[];
-  selectionExpanded: boolean;
   status: string | null;
   error: string | null;
   importUrl: string;
@@ -45,7 +45,7 @@ interface BackupPanelState {
   importSources: BackupSource[] | null;
   importSourceRevision: string | null;
   importItems: ImportItemSummary[] | null;
-  importIssues: ImportListIssue[];
+  importIssues: BackupCategoryIssue[];
   importSelectedIds: string[];
   importError: string | null;
   importFailure: Extract<ImportApplyResult, { ok: false }> | null;
@@ -59,6 +59,7 @@ function initialState(sessionRevision: number): BackupPanelState {
   return {
     sessionRevision,
     requestRevision: 0,
+    inventoryRevision: 0,
     activeTab: 'backup',
     loaded: false,
     busy: null,
@@ -67,9 +68,8 @@ function initialState(sessionRevision: number): BackupPanelState {
     configDraft: { remoteUrl: '', machineLabel: '' },
     configEditing: false,
     items: [],
-    intent: [],
+    issues: [],
     selectedIds: [],
-    selectionExpanded: true,
     status: null,
     error: null,
     importUrl: '',
@@ -114,7 +114,17 @@ export function closeBackupPanelSession(): void {
 }
 
 export function setBackupActiveTab(activeTab: BackupPanelTab): void {
-  publish({ ...state, activeTab });
+  if (activeTab === state.activeTab) return;
+  const leavingPendingImport = state.busy === 'find-import-sources' || state.busy === 'load-import-source';
+  publish({
+    ...state,
+    activeTab,
+    ...(leavingPendingImport ? {
+      requestRevision: state.requestRevision + 1,
+      busy: null,
+      importSourceRevision: state.importItems ? state.importSourceRevision : null,
+    } : {}),
+  });
 }
 
 export function startBackupPanelRequest(kind: BackupPanelRequestKind): BackupPanelRequestToken {
@@ -145,18 +155,25 @@ export function acceptBackupPanelList(
     loaded: true,
     busy: null,
     binding: result.binding,
+    inventoryRevision: state.inventoryRevision + 1,
     suggestedLabel: result.suggestedLabel,
     configDraft,
     configEditing: false,
     items: result.items,
-    intent: result.intent,
+    issues: result.issues ?? [],
     selectedIds,
-    selectionExpanded: selectedIds.length === 0,
     status,
     error: null,
     importUrl: state.importUrlSeeded ? state.importUrl : (result.binding?.remoteUrl ?? ''),
     importUrlSeeded: true,
   });
+  return true;
+}
+
+export function acceptBackupComparison(sessionRevision: number, items: BackupItemSummary[], issues: BackupCategoryIssue[]): boolean {
+  if (sessionRevision !== state.sessionRevision || state.activeTab !== 'backup' || state.configEditing) return false;
+  const valid = new Set(items.filter(item => item.valid).map(item => item.id));
+  publish({ ...state, items, issues, error: null, selectedIds: state.selectedIds.filter(id => valid.has(id)) });
   return true;
 }
 
@@ -219,14 +236,14 @@ export function acceptImportSources(
   return true;
 }
 
-export function startImportSourceLoad(sourceRevision: string): BackupPanelRequestToken {
+export function startImportSourceLoad(sourceRevision: string, preserve = false): BackupPanelRequestToken {
   const token = startBackupPanelRequest('load-import-source');
   publish({
     ...state,
     importSourceRevision: sourceRevision || null,
-    importItems: null,
-    importIssues: [],
-    importSelectedIds: [],
+    importItems: preserve ? state.importItems : null,
+    importIssues: preserve ? state.importIssues : [],
+    importSelectedIds: preserve ? state.importSelectedIds : [],
     importError: null,
     importFailure: null,
     importStatus: null,
@@ -245,7 +262,7 @@ export function acceptImportItems(
     busy: null,
     importItems: result.items,
     importIssues: result.issues,
-    importSelectedIds: [],
+    importSelectedIds: state.importSelectedIds.filter(id => result.items.some(item => item.valid && item.id === id)),
     importError: null,
     importFailure: null,
     importStatus: null,
@@ -350,11 +367,6 @@ export function updateBackupConfigDraft(patch: Partial<ConfigBackupBinding>): vo
   publish({ ...state, configDraft: { ...state.configDraft, ...patch }, status: null, error: null });
 }
 
-export function setBackupSelectionExpanded(selectionExpanded: boolean): void {
-  if (!selectionExpanded && state.selectedIds.length === 0) return;
-  publish({ ...state, selectionExpanded, status: null, error: null });
-}
-
 export function toggleBackupItemSelection(id: string): void {
   const item = state.items.find((candidate) => candidate.id === id);
   if (!item?.valid || state.busy === 'run') return;
@@ -367,7 +379,6 @@ export function toggleBackupItemSelection(id: string): void {
   publish({
     ...state,
     selectedIds,
-    selectionExpanded: selectedIds.length === 0 ? true : state.selectionExpanded,
     status: null,
     error: null,
   });
