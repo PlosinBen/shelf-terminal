@@ -511,6 +511,65 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
   await expect(panel.getByRole('status')).toHaveText('This project is outside a Git worktree.');
 });
 
+test('Changes and Commits show lockfile patches in Unified and Split', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  const cwd = join(userDataDir, 'lockfile-review-repo');
+  const git = fixture(cwd);
+  const filename = 'package-lock.json';
+  const writeLockfile = (version: string) => {
+    const lockfile = {
+      name: 'fixture',
+      version,
+      lockfileVersion: 3,
+      packages: { '': { name: 'fixture', version } },
+    };
+    writeFileSync(join(cwd, filename), JSON.stringify(lockfile, null, 2) + '\n');
+  };
+  writeLockfile('3.0.0');
+  git('add', filename);
+  git('commit', '-m', 'Add fixture lockfile', '--', filename);
+  writeLockfile('3.1.0');
+  git('commit', '-m', 'Update fixture lockfile', '--', filename);
+  writeLockfile('3.2.0');
+
+  await addProject(page, 'Lockfile review', cwd);
+  await page.reload();
+  await select(page, 'Lockfile review');
+  await connectToProject(page);
+  await page.getByRole('button', { name: 'Git', exact: true }).click();
+  const panel = panelOf(page);
+  const dialog = dialogOf(page);
+  const file = panel.getByRole('button', { name: `${filename} M`, exact: true });
+  const unified = dialog.getByRole('button', { name: 'Unified' });
+  const split = dialog.getByRole('button', { name: 'Split' });
+  const rows = dialog.locator('.git-diff-pair:has(.git-diff-delete)');
+
+  for (const review of [
+    { tab: 'Changes', before: '3.1.0', after: '3.2.0' },
+    { tab: 'Commits', before: '3.0.0', after: '3.1.0' },
+  ]) {
+    await panel.getByRole('button', { name: review.tab, exact: true }).click();
+    if (review.tab === 'Commits') {
+      await panel.getByRole('button', { name: /Update fixture lockfile/ }).click();
+    }
+    await file.click();
+    const removedVersions = [`"version": "${review.before}",`, `"version": "${review.before}"`];
+    const addedVersions = [`"version": "${review.after}",`, `"version": "${review.after}"`];
+    await expect(unified).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.locator('.git-diff-delete code')).toHaveText(removedVersions);
+    await expect(dialog.locator('.git-diff-add code')).toHaveText(addedVersions);
+    await dialog.screenshot({ path: testInfo.outputPath(`lockfile-${review.tab.toLowerCase()}-unified.png`), animations: 'disabled' });
+
+    await split.click();
+    await expect(split).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.locator('.git-diff-delete code')).toHaveText(removedVersions);
+    await expect(rows.locator('.git-diff-add code')).toHaveText(addedVersions);
+    await dialog.screenshot({ path: testInfo.outputPath(`lockfile-${review.tab.toLowerCase()}-split.png`), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await expect(file).toBeFocused();
+  }
+});
+
 test('Commits uses Skills spacing and full-width dividers at 400px', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   const cwd = join(userDataDir, 'commit-layout-repo');
   const git = fixture(cwd);

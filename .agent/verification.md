@@ -596,6 +596,8 @@ Mocha 和 Latte 的 400px 欄寬案例核對 subject 提示向下展開時與整
 
 Changes 案例在同一 renderer 比對 Unified 與 Git 面板 Changes 的選取樣式，核對外框、按鈕邊線、分隔線、metadata 與新增行號色，並核對滑鼠和 Tab 聚焦時的外框差異。Changes 和提交詳情都覆蓋 Escape 與關閉鈕回到原列，再開啟另一檔案。Playwright test output 包含 Git 面板參照、Unified、帶鍵盤焦點的 Split 和窄版 overlay 的截圖。
 
+Lockfile E2E 以隔離的合成 `package-lock.json` 核對 Changes 和 Commits 的兩處版本變更，並保存各自的 Unified 與 Split Electron 截圖。`src/main/connector/git-review.test.ts` 驗證超過 256 KiB 的原檔仍能預覽兩行改動，也核對未追蹤的文字 lockfile，以及二進位、patch 位元組數和行數限制。
+
 `npm run test:e2e -- e2e/git-readonly-panel.spec.ts e2e/workspace-controls.spec.ts e2e/notes.spec.ts` 核對 Changes 的分區與 HEAD 到磁碟比較、初始和 merge commit、手動刷新、窄窗、Escape 回焦與延遲回應。加入 `SHELF_E2E_GIT_DOCKER=1` 可在 Docker 目標 checkout 驗證讀取、提交與過大 diff 提示，需要 Docker daemon 與可取得 `golang:1.26-bookworm`。加入 `SHELF_E2E_GIT_SSH=1` 可透過 Docker 內的 OpenSSH Server 核對未連線、認證後刷新及遠端路徑，需 Unix host、Docker、OpenSSH 及可在容器安裝 Git。`src/main/connector/git-review.test.ts` 使用隔離 Git worktree，另核對目標端的 stdout 上限及 transport 逾時。
 
 ## Detached project windows
