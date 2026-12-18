@@ -10,6 +10,7 @@ import {
   selectAllValidImportItems,
   setBackupActiveTab,
   acceptBackupComparison,
+  failImportPanelRequest,
   startImportSourceDiscovery,
   startImportSourceLoad,
   startImportApply,
@@ -24,7 +25,7 @@ import { emitBackup } from '../events';
 import { RightPanel, RightPanelIconButton } from './RightPanel';
 import { closeRightSidebar } from '../store';
 import { BackupPreview, type BackupPreviewState } from './BackupPreview';
-import { ChevronDownIcon, EditIcon, InfoIcon, RefreshIcon } from './icons';
+import { ChevronDownIcon, DiffIcon, EditIcon, InfoIcon, RefreshIcon } from './icons';
 
 export function requestBackupPanelLoad(): void {
   emitBackup('backup:load-local', startBackupPanelRequest('load'));
@@ -66,7 +67,7 @@ export function requestImportSourceLoad(sourceRevision: string, preserve = false
 
 export function requestImportApply(): void {
   const snapshot = getBackupPanelSnapshot();
-  if (!snapshot.importSourceRevision || snapshot.importSelectedIds.length === 0) return;
+  if (snapshot.importError || !snapshot.importSourceRevision || snapshot.importSelectedIds.length === 0) return;
   const expected = selectedRevisions(snapshot.importSelectedIds, snapshot.importItems ?? []);
   if (!expected) return;
   emitBackup('backup:apply-import', {
@@ -212,8 +213,15 @@ export function BackupView() {
             sourceRevision: panel.importSourceRevision! });
       if (previewRequest.sequence === seq) setPreview({ item, diff });
     } catch {
-      if (previewRequest.sequence === seq) setPreview({
-        item, error: 'Preview unavailable. Refresh the comparison and review the latest changes.',
+      if (previewRequest.sequence !== seq) return;
+      if (!backup) {
+        failImportPanelRequest(panel, 'Preview unavailable. Review current comparison to update the preview.');
+      }
+      setPreview({
+        item,
+        error: backup
+          ? 'Preview unavailable. Refresh the comparison and review the latest changes.'
+          : 'Preview unavailable. Close this preview and choose Review current comparison.',
       });
     }
   };
@@ -353,6 +361,7 @@ function ComparisonList({ direction, label, items, selectedIds, running, pending
   const backup = direction === 'backup';
   const selected = new Set(selectedIds);
   const expected = selectedRevisions(selectedIds, items);
+  const changesKnown = expected && (backup || (!pending && !error));
   const changes = items.filter(item => selected.has(item.id) && isChanged(item)).length;
   return (
     <section className="backup-config-summary">
@@ -385,7 +394,7 @@ function ComparisonList({ direction, label, items, selectedIds, running, pending
         <PanelButton className="backup-review" onClick={onReview}>Review current comparison</PanelButton>
       )}
       <PanelActionBar className="backup-actions">
-        <span className="backup-totals">{selected.size} selected{selected.size > 0 && (expected
+        <span className="backup-totals">{selected.size} selected{selected.size > 0 && (changesKnown
           ? ' · ' + changes + ' will change' : ' · Changes unknown')}</span>
         <PanelButton variant="primary" disabled={running || pending || !!comparisonError || !!error && !backup || !selected.size || !expected}
           onClick={() => { if (expected) onRun(expected); }}>
@@ -459,7 +468,9 @@ function ComparisonGroup({ title, items, selected, running, issue, onToggle, onP
               {!item.valid ? <StatusBadge tone="danger">Invalid</StatusBadge>
                 : item.comparison?.status === 'modified' ? (
                   <button type="button" className="backup-modified" disabled={running || comparing}
-                    aria-label={'Modified · View diff for ' + item.name} onClick={event => onPreview(item, event.currentTarget)}>Modified</button>
+                    aria-label={'Modified · View diff for ' + item.name} onClick={event => onPreview(item, event.currentTarget)}>
+                    <DiffIcon size={13} /> Modified
+                  </button>
                 ) : item.comparison?.status === 'new' ? <StatusBadge tone="success">New</StatusBadge>
                   : item.comparison?.status === 'unknown' ? <span className="backup-row-unknown">Unknown</span> : null}
               {item.valid && item.detail && (

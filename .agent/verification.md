@@ -64,6 +64,8 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 ## Config Backup 比對
 
+Import 過期預覽案例在來源固定後推進遠端分支、修改本機檔案，再開啟 Modified。測試核對 Review current comparison 可直接恢復，重試失敗後更改勾選仍可重試，成功預覽反映本機新內容與原固定來源，並另外保留送出後的過期寫入防護驗證。截圖涵蓋過期提示、重試失敗及恢復後的差異。
+
 `npm run test:e2e -- e2e/config-backup.spec.ts e2e/right-panel-resize.spec.ts` 使用隔離 Electron userData 與暫存 bare Git remote。案例核對開啟自動比對、手動更新、勾選及群組收合保留、失敗重試、兩個方向的唯讀 Diff、MCP 遮蔽、控制標記、過期資料擋寫及 whole-item 覆寫。Playwright test output 保存 Tokyo Night 400／340／280px、短窗、展開說明、匯入與備份差異、以及遠端失敗畫面。Main unit tests 另核對內容指紋、二進位與大型檔案預覽，以及本機 Git remote 的覆寫結果。
 
 ## UI 修正的截圖驗收

@@ -287,7 +287,6 @@ export function toggleImportItemSelection(id: string): void {
     importSelectedIds: (state.importItems ?? [])
       .map((candidate) => candidate.id)
       .filter((candidateId) => selected.has(candidateId)),
-    importError: null,
     importFailure: null,
     importStatus: null,
   });
@@ -299,7 +298,6 @@ export function selectAllValidImportItems(): void {
     importSelectedIds: (state.importItems ?? [])
       .filter((item) => item.valid)
       .map((item) => item.id),
-    importError: null,
     importFailure: null,
     importStatus: null,
   });

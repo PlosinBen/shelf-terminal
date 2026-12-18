@@ -270,6 +270,10 @@ export function RefreshIcon({ size }: IconProps) {
   return <Svg size={size}><path d="M20 10a8 8 0 1 0-1 7m1-12v5h-5" /></Svg>;
 }
 
+export function DiffIcon({ size }: IconProps) {
+  return <Svg size={size}><path d="M4 3h16v18H4zM9 6v6m-3-3h6m0 7h6" /></Svg>;
+}
+
 export function CheckboxIcon({ size, checked }: IconProps & { checked: boolean }) {
   return <Svg size={size}><rect x="3" y="3" width="18" height="18" rx="2" />{checked && <path d="m7 12 3 3 7-7" />}</Svg>;
 }

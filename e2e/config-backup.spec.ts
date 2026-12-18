@@ -412,6 +412,7 @@ test.describe('custom command restore', () => {
 test('Backup A compares on open, previews both directions and retries without losing selection', async ({
   shelfApp: { page, app, userDataDir },
 }, testInfo) => {
+  test.setTimeout(60_000);
   await selectTheme(page, 'tokyo-night');
   const remote = path.join(userDataDir, 'comparison.git');
   const source = path.join(userDataDir, 'comparison-source');
@@ -457,11 +458,16 @@ test('Backup A compares on open, previews both directions and retries without lo
   const sameCheck = panel.getByRole('checkbox', { name: 'same', exact: true });
   const backupRun = panel.getByRole('button', { name: 'Back up now' });
   const backupDiff = panel.getByRole('button', { name: 'Modified · View diff for alpha' });
-  await expect(backupDiff).toBeVisible();
+  await expect(backupDiff).toBeVisible({ timeout: 15_000 });
   await expect(panel.locator('.backup-totals')).toHaveText('2 selected · 1 will change');
   const resize = panel.getByRole('separator', { name: 'Resize Backup' });
   await expect(panel).toHaveCSS('width', '400px');
+  await expect(backupDiff.locator('svg[aria-hidden="true"]')).toBeVisible();
   await screenshot('backup-400');
+  const modifiedBackground = await backupDiff.evaluate(button => getComputedStyle(button).backgroundColor);
+  await backupDiff.hover();
+  await expect(backupDiff).not.toHaveCSS('background-color', modifiedBackground);
+  await page.mouse.move(0, 0);
   await resize.dispatchEvent('mousedown', { button: 0, clientX: 400 });
   await page.dispatchEvent('body', 'mousemove', { clientX: 460 });
   await page.dispatchEvent('body', 'mouseup', { clientX: 460 });
@@ -502,6 +508,7 @@ test('Backup A compares on open, previews both directions and retries without lo
   const mcpGroup = panel.getByRole('button', { name: /MCP servers/ });
   await mcpGroup.click();
   await refresh.click();
+  await expect(refresh).toBeEnabled({ timeout: 15_000 });
   await expect(panel.getByRole('checkbox', { name: 'added-during-refresh', exact: true })).not.toBeChecked();
   await expect(alphaCheck).not.toBeChecked();
   await expect(sameCheck).toBeChecked();
@@ -532,8 +539,52 @@ test('Backup A compares on open, previews both directions and retries without lo
   await expect(alphaCheck).not.toBeChecked();
   await screenshot('import-280');
   const importDiff = panel.getByRole('button', { name: 'Modified · View diff for alpha' });
+  await expect(importDiff.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await alphaCheck.check();
+  const localOnly = path.join(alpha, 'local-only.txt');
+  fs.writeFileSync(localOnly, 'Local edit before preview\n');
+  fs.writeFileSync(remoteSkill, skill('alpha', 'Remote revision after choosing source'));
+  await git.add(['-A']);
+  await git.commit('advance pinned source branch');
+  await git.push(['origin', branch]);
+
   await importDiff.click();
   dialog = page.getByRole('dialog', { name: 'Diff for alpha' });
+  await expect(dialog.getByRole('alert')).toContainText('Preview unavailable');
+  await screenshot('import-preview-stale', dialog);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  const review = panel.getByRole('button', { name: 'Review current comparison' });
+  await expect(review).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Import 1 item' })).toBeDisabled();
+
+  const cacheConfig = path.join(userDataDir, 'config-backup-repo', '.git', 'config');
+  const savedConfig = fs.readFileSync(cacheConfig);
+  fs.writeFileSync(cacheConfig, '[broken git config');
+  try {
+    await review.click();
+    await expect(panel.getByRole('alert')).toBeVisible();
+    await expect(panel.getByRole('alert')).not.toContainText('Preview unavailable');
+    await expect(review).toBeEnabled();
+    await alphaCheck.uncheck();
+    await alphaCheck.check();
+    await expect(review).toBeEnabled();
+    await expect(panel.getByRole('button', { name: 'Import 1 item' })).toBeDisabled();
+    await expect(panel.locator('.backup-totals')).toHaveText('1 selected · Changes unknown');
+    await screenshot('import-review-failed');
+  } finally {
+    fs.writeFileSync(cacheConfig, savedConfig);
+  }
+
+  await review.click();
+  await expect(review).toBeHidden();
+  await expect(alphaCheck).toBeChecked();
+  await expect(importDiff).toBeEnabled();
+  expect(fs.readFileSync(localOnly, 'utf8')).toBe('Local edit before preview\n');
+  await importDiff.press('Enter');
+  await expect(dialog).toContainText('Local edit before preview');
+  await expect(dialog).toContainText('Remote workflow changed during review');
+  await expect(dialog).not.toContainText('Remote revision after choosing source');
+  await screenshot('import-review-recovered', dialog);
   await expect(dialog).toContainText('Local before');
   await expect(dialog.getByRole('heading', { name: /local-only.txt removed/ })).toBeVisible();
   await dialog.getByRole('button', { name: 'Split', exact: true }).click();
