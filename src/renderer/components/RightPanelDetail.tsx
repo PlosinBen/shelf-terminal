@@ -4,8 +4,9 @@ import { dismissOnEscape, moveMenuFocus } from '../utils/renderer-overlay';
 import { PanelActionBar } from './PanelContent';
 import { RightPanelHeaderContext, RightPanelIconButton } from './RightPanel';
 import { InfoIcon } from './icons';
+import { showNavigationArrival } from '../work-note-navigation';
 
-export function RightPanelDetail({ title, identity, metadata, subtitle, children, actions, editing, inert }: {
+export function RightPanelDetail({ title, identity, metadata, subtitle, children, actions, editing, inert, arrival }: {
   title: string;
   identity?: string;
   metadata: ReactNode;
@@ -14,11 +15,18 @@ export function RightPanelDetail({ title, identity, metadata, subtitle, children
   actions?: ReactNode;
   editing?: boolean;
   inert?: boolean;
+  arrival?: { changed: boolean };
 }) {
   const header = useContext(RightPanelHeaderContext);
   const scroll = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const viewport = scroll.current;
+    if (!arrival || !viewport) return;
+    (heading.current ?? viewport).focus({ preventScroll: true });
+    showNavigationArrival(viewport.closest('.right-panel'), viewport, arrival.changed);
+  }, [arrival]);
   useLayoutEffect(() => {
     const viewport = scroll.current;
     const target = heading.current;
@@ -46,7 +54,7 @@ export function RightPanelDetail({ title, identity, metadata, subtitle, children
         }}>{shortTitle}</button>}
       <DetailPopover label="Details" icon={InfoIcon}>{metadata}</DetailPopover>
     </>, header)}
-    <div ref={scroll} inert={inert} tabIndex={editing ? undefined : 0}
+    <div ref={scroll} inert={inert} tabIndex={editing ? -1 : 0}
       className={`right-detail-scroll${editing ? ' right-detail-editor' : ''}`}>
       {!editing && <div className="right-detail-heading">
         <h2 ref={heading} tabIndex={-1}>{title}</h2>
@@ -58,11 +66,12 @@ export function RightPanelDetail({ title, identity, metadata, subtitle, children
   </>;
 }
 
-export function DetailPopover({ label, icon, children, trigger }: {
+export function DetailPopover({ label, icon, children, trigger, focusFirst }: {
   label: string;
   icon?: typeof InfoIcon;
   children: ReactNode | ((close: () => void) => ReactNode);
   trigger?: ReactNode;
+  focusFirst?: boolean;
 }) {
   const id = useId();
   const popup = useRef<HTMLDivElement>(null);
@@ -76,6 +85,11 @@ export function DetailPopover({ label, icon, children, trigger }: {
       ? <RightPanelIconButton label={label} ref={button} icon={icon} popoverTarget={id} />
       : <button type="button" className="right-detail-picker" aria-label={label} ref={button} popoverTarget={id}>{trigger}</button>}
     <div ref={popup} id={id} className="right-detail-popover" popover="auto" role="dialog" aria-label={label}
+      onToggle={event => {
+        if (focusFirst && event.newState === 'open') {
+          event.currentTarget.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+        }
+      }}
       onBeforeToggle={event => {
         if (event.newState !== 'open' || !button.current) return;
         const bounds = button.current.getBoundingClientRect();

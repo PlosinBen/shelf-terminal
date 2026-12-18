@@ -1,11 +1,13 @@
 import { useNoteAssignments } from './note-assignments';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import type { RootMarkdownNoteSummary } from '@shared/markdown-note';
 import type { NoteTrashTarget } from '@shared/notes-trash';
 import { NotesTrashView } from './NotesTrashView';
 import { NotesImportDialog } from './NotesImportDialog';
 import { BOARD_SCOPE, type BoardRecord, type BoardSummary } from '@shared/agent-message-board';
-import { useStore, closeRightSidebar, registerRightPanelExit } from '../store';
+import { useStore, closeRightSidebar, openNotesSidebar, registerRightPanelExit } from '../store';
+import { registerNoteNavigation, type NoteDestination } from '../work-note-navigation';
 import { NoteDetails, NotesList, NotesRows, type NotesRow } from './NotesList';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 import type { Filter } from './notes-types';
@@ -21,20 +23,55 @@ import { notePreview } from '../utils/note-preview';
 import { renderMarkdown } from '../utils/markdown';
 
 type Selection = { id: string; scope?: BoardRecord['scope']; isNew?: boolean };
+type NoteArrival = NoteDestination & { changed: boolean };
+type PrepareNavigation = (noteId?: string) => Promise<boolean | null>;
 
 export function NotesView() {
-  const { projects, activeProjectIndex } = useStore();
+  const { projects, activeProjectIndex, notesVisible } = useStore();
   const [editingProjectId, setEditingProjectId] = useState<string>();
+  const [arrival, setArrival] = useState<NoteArrival>();
+  const consumeArrival = useCallback((handled: NoteArrival) => {
+    setArrival(current => current === handled ? undefined : current);
+  }, []);
+  const prepare = useRef<PrepareNavigation>(null);
+  const navigating = useRef(false);
   const projectId = editingProjectId ?? projects[activeProjectIndex]?.id;
   const project = projects.find(item => item.id === projectId);
+  const rootId = project?.parentProjectId ?? projectId;
+  useLayoutEffect(() => registerNoteNavigation(async (destination, verify) => {
+    if (navigating.current) return;
+    navigating.current = true;
+    try {
+      const sameRoot = rootId === destination.rootId;
+      const current = prepare.current;
+      const changed = current ? await current(sameRoot ? destination.noteId : undefined) : true;
+      if (changed === null) return;
+      if (changed && current && verify) await verify();
+      flushSync(() => {
+        setEditingProjectId(sameRoot && projectId ? projectId : destination.projectId);
+        setArrival({ ...destination, changed });
+        openNotesSidebar();
+      });
+    } finally {
+      navigating.current = false;
+    }
+  }), [projectId, rootId]);
+  useLayoutEffect(() => {
+    if (!notesVisible) {
+      setEditingProjectId(undefined);
+      setArrival(undefined);
+    }
+  }, [notesVisible]);
+  if (!notesVisible) return null;
   return <ProjectNotes key={projectId} projectId={projectId} remote={!!project && project.connection.type !== 'local'}
-    onEditingChange={setEditingProjectId} />;
+    arrival={arrival} onArrivalHandled={consumeArrival} prepare={prepare} onEditingChange={setEditingProjectId} />;
 }
 
 function ProjectNotes({
-  projectId, remote, onEditingChange,
-}: { projectId?: string; remote: boolean; onEditingChange: (projectId: string | undefined) => void }) {
-  const { projects } = useStore();
+  projectId, remote, onEditingChange, arrival, onArrivalHandled, prepare,
+}: { projectId?: string; remote: boolean; onEditingChange: (projectId: string | undefined) => void;
+  arrival?: NoteArrival; onArrivalHandled: (arrival: NoteArrival) => void; prepare: RefObject<PrepareNavigation | null> }) {
+  const { projects, activeProjectIndex } = useStore();
   const assignmentState = useNoteAssignments(projectId);
   const statusBlocked = assignmentState.pending || !!assignmentState.error;
   const [notes, setNotes] = useState<RootMarkdownNoteSummary[] | null>(null);
@@ -43,6 +80,7 @@ function ProjectNotes({
   const [source, setSource] = useState('');
   const [category, setCategory] = useState('');
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [selectionArrival, setSelectionArrival] = useState<NoteArrival>();
   const [view, setView] = useState<'project' | 'legacy' | 'trash'>('project');
   const [importMode, setImportMode] = useState<'local' | 'remote' | null>(null);
   const [newMenu, setNewMenu] = useState(false);
@@ -146,12 +184,28 @@ function ProjectNotes({
 
   const canLeave = useCallback(async () => editorRef.current?.close() ?? true, []);
   useLayoutEffect(() => registerRightPanelExit('notes', canLeave), [canLeave]);
+  useLayoutEffect(() => {
+    prepare.current = async noteId => {
+      if (creating || movingBatch || importMode || newMenu) return null;
+      if (noteId && view === 'project' && selection?.id === noteId && !selection.scope) return false;
+      return await canLeave() ? true : null;
+    };
+    return () => { prepare.current = null; };
+  }, [prepare, creating, movingBatch, importMode, newMenu, view, selection, canLeave]);
+  useLayoutEffect(() => {
+    if (!arrival) return;
+    setView('project');
+    setSelection(previous => !previous?.scope && previous?.id === arrival.noteId ? previous : { id: arrival.noteId });
+    setSelectionArrival(arrival);
+    onArrivalHandled(arrival);
+  }, [arrival, onArrivalHandled]);
 
   const handleBack = async () => {
     if (selection) {
       if (!(await canLeave())) return;
       setRestoreFocus(selection.id);
       setSelection(null);
+      setSelectionArrival(undefined);
       onEditingChange(undefined);
       void refreshList();
     } else {
@@ -173,6 +227,10 @@ function ProjectNotes({
   const back = selection || view !== 'project';
   const appRecord = selection?.scope === BOARD_SCOPE.APP && legacyApp.find(note => note.id === selection.id);
   const selectedRow = appRecord ? toRow(appRecord) : rows.find(note => note.id === selection?.id);
+  const activeProject = projects[activeProjectIndex];
+  const noteRoot = projects.find(project => project.id === (selectionArrival?.rootId ?? projectId));
+  const crossProjectName = selectionArrival && (activeProject?.parentProjectId ?? activeProject?.id) !== selectionArrival.rootId
+    ? noteRoot?.name ?? projects.find(project => project.id === projectId)?.name : undefined;
 
   return (
     <RightPanel
@@ -215,13 +273,15 @@ function ProjectNotes({
             projectId={projectId}
             noteId={selection.id}
             isNew={selection.isNew}
-            assignment={selectedRow?.assignment}
+            assignment={assignmentState.assignments.find(item => item.noteId === selection.id)}
+            arrival={selectionArrival?.noteId === selection.id ? selectionArrival : undefined}
+            workNoteProjectName={crossProjectName}
             statusBlocked={statusBlocked}
             onAssignmentChanged={assignmentState.refresh}
             author={selectedRow?.author}
             sourceProject={selectedRow?.sourceProject}
             onAfterSave={refreshList}
-            onRemoved={() => { setSelection(null); onEditingChange(undefined); changed(); }}
+            onRemoved={() => { setSelection(null); setSelectionArrival(undefined); onEditingChange(undefined); changed(); }}
             onRequestBack={handleBack}
           />
         ) : view === 'legacy' ? (

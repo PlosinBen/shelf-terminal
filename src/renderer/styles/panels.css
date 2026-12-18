@@ -1765,10 +1765,6 @@ button.git-line-number:hover {
   font-size: var(--text-sm);
 }
 
-.autopilot-note-heading {
-  margin: 0;
-}
-
 .autopilot-note-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

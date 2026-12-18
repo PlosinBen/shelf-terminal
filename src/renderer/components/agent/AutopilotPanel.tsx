@@ -4,24 +4,27 @@ import { flushSync } from 'react-dom';
 import { useId, useRef, useState } from 'react';
 import { StopDelegationDialog } from './StopDelegationDialog';
 import { tabFieldScope } from '../../utils/workspace-tab';
-import { DELEGATION as D, sameAgentView, type DelegationSnapshot } from '@shared/agent-delegation';
+import { DELEGATION as D, sameAgentView, type AgentViewRef, type DelegationSnapshot } from '@shared/agent-delegation';
 import { AUTOPILOT as A, type AutopilotParent, type AutopilotPermissions, type ReleaseWorker, type TaskControl } from '@shared/autopilot';
 import { isAgentProvider, providerLabel } from '@shared/agent-providers';
 import { useDelegations, setWorkerError } from '../../delegationStore';
 import { emitAgent } from '../../events';
-import { GearIcon, PauseIcon, PlayIcon } from '../icons';
+import { InfoIcon, PauseIcon, PlayIcon } from '../icons';
 import { AutopilotGrants } from './AutopilotGrants';
 import { getProjectById } from '../../store';
 import { AUTOPILOT_OWNER_ATTRIBUTES } from '../../attention-navigation';
 import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './autopilot-branches';
+import { DetailPopover } from '../RightPanelDetail';
+import { useWorkNoteSummaries } from '../WorkNoteLinks';
+import { openReferenceNote, openWorker } from '../../work-note-navigation';
 
 type WorkerRowData = {
   id: string;
-  registration?: { label: string; release: ReleaseWorker; awaiting?: { goal: string; workerCount: number } };
+  registration?: { label: string; view: AgentViewRef; release: ReleaseWorker; awaiting?: { goal: string; workerCount: number } };
   entry?: DelegationSnapshot;
 };
 
-function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, resumePending, operationError, resumeError, noteDetails }: {
+function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, resumePending, operationError, resumeError, noteDetails, references }: {
   worker: WorkerRowData;
   busy: boolean;
   parentUnavailable: boolean;
@@ -31,6 +34,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, r
   operationError?: string;
   resumeError?: string;
   noteDetails?: React.ReactNode;
+  references: { projectId: string; rootId: string; noteId: string; title: string }[];
 }) {
   const [expanded, setExpanded] = useState(false);
   const details = useId();
@@ -38,6 +42,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, r
   const [stopWorker, setStopWorker] = useState<{ name: string; release: ReleaseWorker } | null>(null);
   const { id, registration, entry } = worker;
   const { spike, autopilot, delivery } = entry ?? {};
+  const destination = registration?.view ?? (!autopilot?.ended ? spike : undefined);
   const name = spike?.projectName ?? registration?.label;
   const awaiting = registration?.awaiting;
   const { reports = [], ended, waiting, initError, noticeError } = autopilot ?? {};
@@ -77,18 +82,30 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, r
   return <section className="autopilot-worker" data-delegation-id={id}>
     {stopWorker && <StopDelegationDialog worker={stopWorker.name} resolve={resolveStop} />}
     <div className="autopilot-worker-summary">
-      {hasDetails ? <button type="button" className="autopilot-worker-line autopilot-worker-toggle"
-        aria-label={'Details for ' + name + (count ? ', ' + count : '')}
-        aria-expanded={expanded} aria-controls={details} onClick={() => setExpanded(!expanded)}>
-        <span aria-hidden="true" className="autopilot-chevron">›</span>
-        {title}
+      <div className="autopilot-worker-line">
+        {hasDetails && <button type="button" className="autopilot-worker-toggle"
+          aria-label={'Details for ' + name + (count ? ', ' + count : '')} title={count || undefined}
+          aria-expanded={expanded} aria-controls={details} onClick={() => setExpanded(!expanded)}>
+          <span aria-hidden="true" className="autopilot-chevron">›</span>
+        </button>}
+        {destination ? <button type="button" className="autopilot-worker-jump" title={name}
+          onClick={() => openWorker(destination, id)}>{title}</button> : title}
         {count && <span className="autopilot-report-count">{count}</span>}
-      </button> : <div className="autopilot-worker-line">{title}</div>}
-      <div className="autopilot-worker-meta">
-        {spike && <span className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</span>}
-        {canIntervene && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
-          onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
-        {!reportsOnly && <span className={'autopilot-worker-status' + (status === 'Error' ? ' autopilot-worker-error' : '')}>{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike?.running ? 'running' : 'idle')}>●</span>} {status}</span>}
+        <div className="autopilot-worker-meta">
+          {canIntervene && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
+            aria-label={entry.intervening ? 'End intervention' : 'Intervene'} title={entry.intervening ? 'End intervention' : 'Intervene'}
+            onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? <PlayIcon size={13} /> : <PauseIcon size={13} />}</button>}
+          {!reportsOnly && <span className={'autopilot-worker-status' + (status === 'Error' ? ' autopilot-worker-error' : '')}>{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike?.running ? 'running' : 'idle')}>●</span>} <span>{status}</span></span>}
+        </div>
+        <div className="autopilot-worker-info">{(spike || references.length > 0) && <DetailPopover label={'Worker information · ' + name} icon={InfoIcon}>{close => <>
+          <strong>{name}</strong>
+          {spike && <div className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</div>}
+          {!!references.length && <div className="autopilot-reference-notes">
+            <strong>Reference Notes</strong>
+            {references.map(reference => <button type="button" className="work-note-choice" key={reference.noteId}
+              onClick={() => { close(); void openReferenceNote(reference.projectId, reference.rootId, reference.noteId); }}>{reference.title} ↗</button>)}
+          </div>}
+        </>}</DetailPopover>}</div>
       </div>
       {registration && <button type="button" ref={opener} className="autopilot-row-action autopilot-worker-stop"
         aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
@@ -132,14 +149,15 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
 }) {
   const { tasks, entries, busy, workerErrors } = useDelegations();
   const noteState = useNoteAssignments(owner.parent.projectId, true);
+  const summaries = useWorkNoteSummaries(owner.parent.projectId);
   const compact = !owner.parentAvailable;
   const name = projectName + ' / ' + (owner.displayName ?? 'Saved Agent View');
   const owned = tasks.filter(t => sameAgentView(t.parent, owner.parent));
   const rows = new Map<string, WorkerRowData>();
   for (const task of owned) {
-    for (const { delegationId, label } of task.workers) {
+    for (const { delegationId, label, projectId, agentViewId } of task.workers) {
       rows.set(delegationId, { id: delegationId, registration: {
-        label, awaiting: task.active ? undefined : { goal: task.goal, workerCount: task.workers.length },
+        label, view: { projectId, agentViewId }, awaiting: task.active ? undefined : { goal: task.goal, workerCount: task.workers.length },
         release: { kind: A.CONTROL.RELEASE_WORKER, parent: task.parent, taskId: task.id, delegationId },
       } });
     }
@@ -228,17 +246,18 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
           {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
         </button><span role="tooltip">{reportAction}</span></span>
         <span className="autopilot-tool"><button ref={gear} className="autopilot-row-action" aria-label="Autopilot permissions" aria-controls={editor} aria-expanded={!!draft} aria-disabled={saving}
-          onClick={() => { if (saving) return; if (draft) close(); else changeDraft(owner.grants); }}><GearIcon size={16} /></button>
+          onClick={() => { if (saving) return; if (draft) close(); else changeDraft(owner.grants); }}><InfoIcon size={16} /></button>
           {!draft && <span role="tooltip">Autopilot permissions</span>}</span>
       </span>}
-      {!compact && <small className="autopilot-facts">
-        <span>Fast-forward merge <b>{owner.grants.merge ? owner.grants.target : 'Off'}</b></span>
-        <span>Worktree cleanup <b>{owner.grants.close ? 'On · ' + owner.grants.target : 'Off'}</b></span>
-      </small>}
     </header>
     {noteState.error && <div className="delegation-error" role="alert">{noteState.error} <button className="delegation-button" onClick={noteState.refresh}>Retry</button></div>}
+    {summaries?.error && <div className="delegation-error" role="alert">{summaries.error}</div>}
     {reportError && <div className="delegation-error" role="alert">{reportError}</div>}
     {!compact && <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" {...tabFieldScope} onSubmit={e => { e.preventDefault(); if (!saving && !targetIssue) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
+      <small className="autopilot-facts">
+        <span>Fast-forward merge <b>{owner.grants.merge ? owner.grants.target : 'Off'}</b></span>
+        <span>Worktree cleanup <b>{owner.grants.close ? 'On · ' + owner.grants.target : 'Off'}</b></span>
+      </small>
       <AutopilotGrants value={draft} change={changeDraft} disabled={saving} lookup={lookup} retry={loadBranches} />
       {permissionError && <div className="delegation-error" role="alert">{permissionError}</div>}
       <div className="autopilot-editor-actions">
@@ -251,11 +270,19 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
         const resumeError = worker.registration && resumeErrors[worker.registration.release.taskId];
         const assignments = noteState.assignments.filter(item => item.delegationId === worker.id);
         const rounds = noteState.rounds.filter(item => item.delegationId === worker.id);
+        const references = new Map<string, { projectId: string; rootId: string; noteId: string; title: string }>();
+        for (const round of rounds) {
+          for (const reference of round.referenceNotes) {
+            const note = summaries?.notes.find(item => item.id === reference.id);
+            if (note) references.set(note.id, { projectId: owner.parent.projectId, rootId: round.rootId, noteId: note.id, title: note.title || 'Untitled note' });
+          }
+        }
         return <WorkerRow key={worker.id} worker={worker} busy={busy.includes(worker.id)} parentUnavailable={compact}
           onConfirmStop={onConfirmStop} onResume={resume} resumePending={resuming}
           operationError={workerErrors[worker.id]}
           noteDetails={assignments.length ? <WorkerNoteDetails projectId={owner.parent.projectId}
-            assignments={assignments} rounds={rounds} refresh={noteState.refresh} /> : undefined}
+            assignments={assignments} notes={summaries?.notes ?? []} refresh={noteState.refresh} /> : undefined}
+          references={[...references.values()]}
           resumeError={resumeError?.delegationId === worker.id ? resumeError.message : undefined} />;
       })}
     </div>}

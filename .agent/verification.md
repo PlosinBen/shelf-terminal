@@ -46,6 +46,8 @@ Autopilot worker 授權由 `e2e/agent-delegation.spec.ts` 核對選擇、取消�
 
 `e2e/agent-delegation.spec.ts` 在隔離 Electron profile 和 HOME 驗證 Parent 建立含附件的根 Notes、child 經 app-tool 讀寫、重啟後讀回及預覽。結構化派工案例確認同一 Worker 同時保有多份工作 Note，參考 Note 不成為指派，重啟後可收回離線 Worker 的工作並驗收另一份。Autopilot task store unit test 涵蓋跨重啟保存、指派互斥、接手與確定未送達的回復。
 
+`e2e/agent-delegation.spec.ts` 的 Worker ↔ Note 導覽案例使用隔離的本機專案與 fake provider。案例從 Delegation active、Worker 右鍵和 Autopilot 開啟指派，核對鍵盤焦點、跨專案保留工作區、失敗的草稿保存、重複點擊捲動、減少動態效果，以及導覽前後的指派和介入狀態。Tokyo Night 截圖包含 280、340 和 400 CSS px 的右側欄。
+
 同一 E2E 結構化派工案例經正式 app-tool 橋接驗證 Assigned 查詢、Parent 追加、拒絕舊輪次與過期 revision、Worker 重讀後回報、退回再派後的最新 round 及離線驗收。Root Notes service unit test 在同一佇列覆蓋追加排先於提交、提交排隊後換手、根專案移除的最後重驗，以及驗收意圖、Markdown、解除指派三個落盤階段的失敗復原。
 
 `e2e/agent-delegation.spec.ts` 核對 parent 的回報提醒與直接回報卡、LLM 喚醒及 worker 任務氣泡。`e2e/worktree-manual-create.spec.ts` 的手動接續案例核對 parent 的 task resume 卡。`e2e/agent-consultation.spec.ts` 核對結論卡的 provider 標籤、摘要、收合與持久化。三個 spec 均保存對應的 Electron 截圖。

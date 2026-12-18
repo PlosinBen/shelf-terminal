@@ -177,6 +177,10 @@ export function closeRightSidebar(feature: RightSidebarFeature) {
   if (rightSidebarVisibility()[feature]) toggleRightSidebar(feature);
 }
 
+export function openNotesSidebar() {
+  if (!notesVisible) toggleRightSidebar('notes');
+}
+
 export function toggleRightSidebar(feature: RightSidebarFeature) {
   if ((feature === 'notes' || feature === 'skills') && rightSidebarVisibility()[feature]) {
     if (pendingPanelExits.has(feature)) return;
