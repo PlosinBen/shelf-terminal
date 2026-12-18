@@ -545,7 +545,8 @@ test('local Markdown width follows both handles and belongs to the current docum
   await tab.locator('.tab-close').click();
   await document.dispose();
   await notesToggle.click();
-  await shell.locator('.notes-list-item', { hasText: 'Reading fixture' }).click();
+  await shell.getByRole('complementary', { name: 'Notes', exact: true })
+    .getByRole('button', { name: 'Reading fixture', exact: true }).click();
   await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
   await open();
   document = await guest();
