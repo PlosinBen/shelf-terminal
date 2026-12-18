@@ -454,7 +454,7 @@ const REGISTRY: Record<string, AppToolDef> = {
     safe: false,
     run: async (args, ctx) => {
       const projectId = ctx.projectId;
-      if (!projectId) throw new Error('worktree.propose_create requires a project context');
+      if (!projectId) throw new Error(`${WORKTREE_PROPOSE_CREATE_OP} requires a project context`);
       const project = getProjectsRepository().get(projectId);
       if (!project) throw new Error(`project not found: ${projectId}`);
       if (project.parentProjectId) throw new Error(NESTED_WORKTREE_CREATE_ERROR);

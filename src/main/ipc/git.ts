@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { WorktreeBranchCleanup, WorktreeSource } from '@shared/worktree';
+import { WORKTREE_BRANCH_CLEANUP, type WorktreeBranchCleanup, type WorktreeSource } from '@shared/worktree';
 import { deleteConfirmedBranch, requireIntegratedSource } from '../worktree/delete-confirmed-branch';
 import { requireProjectAgentProvider } from '@shared/agent-providers';
 import { canAccessProjectFrame } from './main-frame';
@@ -109,9 +109,9 @@ export function registerGitHandlers(): void {
         if (project.longTermWorktree) throw new Error('Turn off Long-term worktree before removing this checkout.');
         const initial = await inspectRegisteredCheckout(projectId);
         if (!isDeepStrictEqual(initial.source, expected)) throw new Error('Worktree source changed before deletion. Review the checkout and retry.');
-        if (cleanup && (cleanup.kind === 'finish' ? typeof cleanup.target !== 'string' || !cleanup.target || cleanup.target === expected.branch
-          : cleanup.kind !== 'abandon' || typeof cleanup.force !== 'boolean')) throw new Error('Invalid worktree branch cleanup');
-        if (cleanup?.kind === 'finish') await requireIntegratedSource(initial.probe, parent.cwd, expected, cleanup.target);
+        if (cleanup && (cleanup.kind === WORKTREE_BRANCH_CLEANUP.FINISH ? typeof cleanup.target !== 'string' || !cleanup.target || cleanup.target === expected.branch
+          : cleanup.kind !== WORKTREE_BRANCH_CLEANUP.ABANDON || typeof cleanup.force !== 'boolean')) throw new Error('Invalid worktree branch cleanup');
+        if (cleanup?.kind === WORKTREE_BRANCH_CLEANUP.FINISH) await requireIntegratedSource(initial.probe, parent.cwd, expected, cleanup.target);
         await requireLegacyCheckoutFilesHandled(project, discardedPaths);
         const latest = await inspectRegisteredCheckout(projectId);
         if (!authorized() || latest.project.longTermWorktree

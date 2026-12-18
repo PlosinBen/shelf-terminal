@@ -1,4 +1,4 @@
-import type { WorktreeBranchCleanup, WorktreeSource } from '@shared/worktree';
+import { WORKTREE_BRANCH_CLEANUP, type WorktreeBranchCleanup, type WorktreeSource } from '@shared/worktree';
 import type { WorktreeProbe } from '../connector/worktree-probe';
 import { parseWorktreeList } from './inspect';
 
@@ -23,7 +23,7 @@ export async function deleteConfirmedBranch(
   await probe.git(cwd, 'check-ref-format', ref);
   const checkedOut = parseWorktreeList(await probe.git(cwd, 'worktree', 'list', '--porcelain', '-z'));
   if (checkedOut.some(tree => tree.branch === source.branch)) throw new Error('The source branch is checked out in another worktree.');
-  if (cleanup.kind === 'finish') {
+  if (cleanup.kind === WORKTREE_BRANCH_CLEANUP.FINISH) {
     await requireIntegratedSource(probe, cwd, source, cleanup.target);
   } else if (!cleanup.force) {
     const upstream = (await probe.git(cwd, 'for-each-ref', '--format=%(upstream)', ref)).trim();

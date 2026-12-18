@@ -26,6 +26,7 @@ export interface WorktreeSource {
   readonly identity: WorktreeIdentity;
 }
 
+export const WORKTREE_BRANCH_CLEANUP = { FINISH: 'finish', ABANDON: 'abandon' } as const;
 export type WorktreeBranchCleanup =
-  | { kind: 'finish'; target: string }
-  | { kind: 'abandon'; force: boolean };
+  | { kind: typeof WORKTREE_BRANCH_CLEANUP.FINISH; target: string }
+  | { kind: typeof WORKTREE_BRANCH_CLEANUP.ABANDON; force: boolean };

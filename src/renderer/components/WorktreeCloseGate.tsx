@@ -1,5 +1,5 @@
 import { reportWorktreeError } from '../worktree-agent-input';
-import { isWorktreeUnavailable } from '@shared/worktree';
+import { isWorktreeUnavailable, WORKTREE_BRANCH_CLEANUP } from '@shared/worktree';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { projectDisplayLabel, useStore } from '../store';
 import { on, emit, Events } from '../events';
@@ -248,8 +248,8 @@ export function WorktreeCloseGate() {
     // Teardown: remove the worktree dir, then delete the (now unchecked-out) branch.
     if (!await prepareDelegationClose(sub.tabs.filter(tab => tab.type === 'agent').map(tab => tab.id))) return;
     const cleanup = isAbandon
-      ? (deleteBranch ? { kind: 'abandon', force: !(mergeInfo?.merged ?? false) } as const : undefined)
-      : { kind: 'finish', target } as const;
+      ? (deleteBranch ? { kind: WORKTREE_BRANCH_CLEANUP.ABANDON, force: !(mergeInfo?.merged ?? false) } as const : undefined)
+      : { kind: WORKTREE_BRANCH_CLEANUP.FINISH, target } as const;
     const rm = await window.shelfApi.git.worktreeRemove(sub.id, source, discard, cleanup);
     if (!rm.ok) {
       const msg = rm.error ?? 'failed to remove worktree';

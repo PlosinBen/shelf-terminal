@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { WorktreeSource } from '@shared/worktree';
+import { WORKTREE_BRANCH_CLEANUP, type WorktreeSource } from '@shared/worktree';
 import { WorktreeProbe } from '../connector/worktree-probe';
 import { deleteConfirmedBranch } from './delete-confirmed-branch';
 
@@ -38,13 +38,13 @@ describe.skipIf(process.platform === 'win32')('confirmed branch deletion with re
     commit();
     const advanced = git('rev-parse', 'HEAD');
     const probe = connect(() => { git('update-ref', 'refs/heads/feature', advanced, source.commit); });
-    await expect(deleteConfirmedBranch(probe, root, source, { kind: 'finish', target: 'main' })).rejects.toThrow('A changed tip is preserved');
+    await expect(deleteConfirmedBranch(probe, root, source, { kind: WORKTREE_BRANCH_CLEANUP.FINISH, target: 'main' })).rejects.toThrow('A changed tip is preserved');
     expect(git('rev-parse', 'refs/heads/feature')).toBe(advanced);
   });
 
   it('keeps a branch checked out elsewhere even when the user confirmed discard', async () => {
     git('worktree', 'add', 'existing', 'feature');
-    await expect(deleteConfirmedBranch(connect(), root, source, { kind: 'abandon', force: true })).rejects.toThrow('checked out');
+    await expect(deleteConfirmedBranch(connect(), root, source, { kind: WORKTREE_BRANCH_CLEANUP.ABANDON, force: true })).rejects.toThrow('checked out');
     expect(git('rev-parse', 'refs/heads/feature')).toBe(source.commit);
   });
 
@@ -53,9 +53,9 @@ describe.skipIf(process.platform === 'win32')('confirmed branch deletion with re
     commit();
     source = { ...source, commit: git('rev-parse', 'HEAD') };
     git('switch', '-q', 'main');
-    await expect(deleteConfirmedBranch(connect(), root, source, { kind: 'finish', target: 'main' })).rejects.toThrow('no longer integrated');
-    await expect(deleteConfirmedBranch(connect(), root, source, { kind: 'abandon', force: false })).rejects.toThrow('not merged');
-    await deleteConfirmedBranch(connect(), root, source, { kind: 'abandon', force: true });
+    await expect(deleteConfirmedBranch(connect(), root, source, { kind: WORKTREE_BRANCH_CLEANUP.FINISH, target: 'main' })).rejects.toThrow('no longer integrated');
+    await expect(deleteConfirmedBranch(connect(), root, source, { kind: WORKTREE_BRANCH_CLEANUP.ABANDON, force: false })).rejects.toThrow('not merged');
+    await deleteConfirmedBranch(connect(), root, source, { kind: WORKTREE_BRANCH_CLEANUP.ABANDON, force: true });
     expect(git('branch', '--list', 'feature')).toBe('');
   });
 });
