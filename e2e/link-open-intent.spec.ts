@@ -7,8 +7,12 @@ import path from 'node:path';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 
-// These cases own no home-directory fixture and can run beside other checkouts.
-test.use({ homeProjectDirectories: false });
+test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
+
+async function openBlankNote(page: import('@playwright/test').Page) {
+  await page.getByRole('complementary', { name: 'Notes' }).getByRole('button', { name: 'New note', exact: true }).click();
+  await page.getByRole('dialog', { name: 'New note' }).getByRole('button', { name: 'Blank note' }).click();
+}
 
 test('Agent image links open isolated Web tabs directly and return to the conversation', async ({ shelfApp: { app, page: shell, userDataDir } }, testInfo) => {
   const dir = fs.mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'shelf-link-images-'));
@@ -180,7 +184,7 @@ test('saved tab limits apply immediately to local document previews and the tab 
   await expect(page.getByRole('group', { name: 'New tab types' })).toHaveCount(0);
 
   await shell.getByRole('button', { name: 'Notes', exact: true }).click();
-  await shell.locator('.notes-new-btn').click();
+  await openBlankNote(shell);
   await shell.locator('.notes-textarea').fill('[Demo](./limit.html)');
   await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
   const demo = shell.locator('.notes-preview').getByRole('link', { name: 'Demo' });
@@ -242,7 +246,7 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   const elsewhere = page.locator('.sidebar-item', { hasText: 'Other project' });
   await source.click();
   await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
-  await page.locator('.notes-new-btn').click();
+  await openBlankNote(page);
   await page.locator('.notes-textarea').fill('[Demo](./demo%20page.html) [Markdown](./intro.md) [Plain](./notes.txt)');
   await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
   const notes = page.locator('.notes-preview');
@@ -322,8 +326,6 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter(item => item.getType() === 'webview').length)).toBe(0);
   await expect.poll(protocolState).toEqual([false, false]);
 
-  await page.getByRole('button', { name: /\(untitled\)/ }).click();
-  await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
   await notes.getByRole('link', { name: 'Markdown' }).click();
   const markdownPreview = await shelfModalPanel(page, '.link-preview-panel');
   const openMarkdown = markdownPreview.getByRole('button', { name: 'Open in Web tab' });
@@ -349,7 +351,7 @@ for (const [theme, extension] of [['catppuccin-mocha', 'md'], ['catppuccin-latte
     await shell.locator('.sidebar-item', { hasText: 'Markdown project' }).click();
     const page = await connectToProject(shell);
     await shell.getByRole('button', { name: 'Notes', exact: true }).click();
-    await shell.locator('.notes-new-btn').click();
+    await openBlankNote(shell);
     await shell.locator('.notes-textarea').fill(`[Markdown](./${filename})`);
     await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
     await shell.locator('.notes-preview').getByRole('link', { name: 'Markdown' }).click();
@@ -413,7 +415,7 @@ test('local Markdown width follows both handles and belongs to the current docum
   await win.evaluate(window => window.setContentSize(1500, 820));
   const notesToggle = shell.getByRole('button', { name: 'Notes', exact: true });
   await notesToggle.click();
-  await shell.locator('.notes-new-btn').click();
+  await openBlankNote(shell);
   await shell.getByPlaceholder('Title', { exact: true }).fill('Reading fixture');
   await shell.locator('.notes-textarea').fill(`[Reading](./${filename})`);
   await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
@@ -607,8 +609,6 @@ test('a host document tab in a remote project shows the Local marker', async ({ 
   await expect(web.locator('.web-tab-identity')).toHaveAttribute('title', /stored on your machine/);
 });
 
-const isolatedHomeTest = test.extend({ homeProjectDirectories: false, isolatedLocalHome: true });
-
 async function openSkillsPreview(page: import('@playwright/test').Page) {
   await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
   await page.locator('.skills-view .notes-new-btn').click();
@@ -618,7 +618,7 @@ async function openSkillsPreview(page: import('@playwright/test').Page) {
   await page.locator('.skills-view .notes-mode-btn', { hasText: 'Preview' }).click();
 }
 
-isolatedHomeTest('Skills Preview without an active project shows a copyable missing-destination error', async ({ shelfApp: { app, page } }) => {
+test('Skills Preview without an active project shows a copyable missing-destination error', async ({ shelfApp: { app, page } }) => {
   await openSkillsPreview(page);
   await page.locator('.skills-view .notes-preview a').click();
   const preview = page.getByRole('dialog', { name: 'Link preview' });
@@ -630,7 +630,7 @@ isolatedHomeTest('Skills Preview without an active project shows a copyable miss
   await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
 });
 
-isolatedHomeTest('Skills Preview keeps Skills source and fixes destination at click time across a project switch', async ({ shelfApp: { app, page, userDataDir } }) => {
+test('Skills Preview keeps Skills source and fixes destination at click time across a project switch', async ({ shelfApp: { app, page, userDataDir } }) => {
   const ids: string[] = [];
   for (const name of ['Skills Target A', 'Skills Target B']) {
     const cwd = path.join(userDataDir, name);
@@ -851,7 +851,7 @@ test('project links preview inert text and open web tabs without external fallba
       ?.executeJavaScript('window.previewExecuted'), LOCAL_DOCUMENT_SCHEME)).toBe(true);
   await runtime.locator('.tab-bar .tab', { hasText: 'source.html' }).locator('.tab-close').click();
   await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
-  await page.locator('.notes-new-btn').click();
+  await openBlankNote(page);
   await page.locator('.notes-textarea').fill('[Note source](./source.html#L2)');
   await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
   await page.locator('.notes-preview a', { hasText: 'Note source' }).click();

@@ -13,6 +13,8 @@ import { NOTES_TRASH_MCP } from '../src/shared/notes-trash';
  * the fake renders the result. See .agent/features/app-level-capabilities.md.
  */
 
+test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
+
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 async function setupProject(page: Page) {
@@ -190,7 +192,7 @@ test.describe('app-tool bridge via fake provider', () => {
     await expect(notes.getByRole('button', { name: /^Hidden Agent/ })).toBeVisible();
   });
 
-  test('app_skill.list round-trips agent-server → main → skills-store → reply', async ({ shelfApp: { page: shell } }) => {
+  test('app_skill.list round-trips agent-server → main → skills-store → reply', async ({ shelfApp: { page: shell, userDataDir } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page);
 
@@ -203,6 +205,11 @@ test.describe('app-tool bridge via fake provider', () => {
     await expect(reply).toContainText('apptool app_skill.list', { timeout: 8_000 });
     await expect(reply).toContainText('"ok":true');
     await expect(reply).toContainText('"skills":');
+
+    // Agent-server startup reclaims expired App projections under its HOME.
+    // Even a read-only Skills tool case must launch into the fixture's HOME.
+    await sendAgentPrompt(page, 'env:HOME');
+    await expect(reply.locator('.agent-msg-reply').last()).toHaveText(`env HOME=${path.join(userDataDir, 'home')}`);
   });
 
   test('unknown op comes back as ok:false (handler never throws)', async ({ shelfApp: { page: shell } }) => {
@@ -218,8 +225,6 @@ test.describe('app-tool bridge via fake provider', () => {
 });
 
 test.describe('Skill MCP writes with an isolated local HOME', () => {
-  test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
-
   test('validation errors leave source and projection untouched while warnings save verbatim', async ({ shelfApp: { page: shell, userDataDir } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page);
@@ -329,8 +334,6 @@ test.describe('Skill MCP writes with an isolated local HOME', () => {
  * in that tab's agent view.
  */
 test.describe('skill reload feedback via fake provider', () => {
-  test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
-
   test('a skill change surfaces a "Skills reloaded" line in the live agent view', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page);

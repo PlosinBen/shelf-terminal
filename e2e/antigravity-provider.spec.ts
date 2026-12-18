@@ -15,10 +15,9 @@ import { ANTIGRAVITY_TEST_PLAN_PROMPT } from '../src/agent-server/providers/anti
 import { UPDATE_STEPS_TITLE } from '../src/agent-server/providers/antigravity/plan';
 import { AGENT_STREAM_LOG_TAG } from '../src/shared/agent-stream-diagnostics';
 
-test.use({ homeProjectDirectories: false });
-const isolatedHomeTest = test.extend({ isolatedLocalHome: true });
+test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
 
-isolatedHomeTest('Antigravity correlates ACP, wire and renderer stream decisions in the log file', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+test('Antigravity correlates ACP, wire and renderer stream decisions in the log file', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'stream-diagnostics');
   fs.mkdirSync(cwd);
@@ -165,7 +164,7 @@ isolatedHomeTest('Antigravity correlates ACP, wire and renderer stream decisions
   await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
 });
 
-isolatedHomeTest('Antigravity copies the manual sign-in URL and verifies the original View after code submission', async ({ shelfApp: { app, page, userDataDir } }) => {
+test('Antigravity copies the manual sign-in URL and verifies the original View after code submission', async ({ shelfApp: { app, page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'manual-login');
   fs.mkdirSync(cwd);
@@ -240,7 +239,7 @@ isolatedHomeTest('Antigravity copies the manual sign-in URL and verifies the ori
   expect(await app.evaluate(() => (globalThis as any).__manualLoginExternalRequests)).toBe(0);
 });
 
-isolatedHomeTest('Antigravity Gemini quota loads before the first turn and reaches other Views', async ({ shelfApp: { page, userDataDir } }) => {
+test('Antigravity Gemini quota loads before the first turn and reaches other Views', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'quota-workspace');
   fs.mkdirSync(cwd);
@@ -293,7 +292,7 @@ isolatedHomeTest('Antigravity Gemini quota loads before the first turn and reach
   await expect(status).not.toContainText('ctx: 42%');
 });
 
-isolatedHomeTest('Antigravity requests quota after login and keeps the composer usable on failure', async ({ shelfApp: { page, userDataDir } }) => {
+test('Antigravity requests quota after login and keeps the composer usable on failure', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'quota-login-workspace');
   fs.mkdirSync(cwd);
@@ -330,7 +329,7 @@ isolatedHomeTest('Antigravity requests quota after login and keeps the composer 
   await expect(runtime.locator('.agent-msg-user:visible')).toHaveCount(0);
 });
 
-isolatedHomeTest('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {
+test('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const projects = ['First MCP project', 'Second MCP project'].map((name, index) => {
     const cwd = path.join(userDataDir, `mcp-${index}`);
@@ -372,7 +371,7 @@ isolatedHomeTest('Antigravity calls the same App MCP with each Project environme
     await expect(runtime.locator('.agent-msg-reply:visible').last()).toContainText('Permission outcome: yes');
   }
 });
-isolatedHomeTest('Antigravity reads the uploaded file from the composer through ACP', async ({ shelfApp: { page, userDataDir } }) => {
+test('Antigravity reads the uploaded file from the composer through ACP', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'attachment-workspace');
   fs.mkdirSync(cwd);
@@ -398,7 +397,7 @@ isolatedHomeTest('Antigravity reads the uploaded file from the composer through 
 });
 
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
-isolatedHomeTest('Antigravity manual View streams, shows the plan, restores Shelf MCP, discovers native skills and clears context', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+test('Antigravity manual View streams, shows the plan, restores Shelf MCP, discovers native skills and clears context', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'workspace');
   const otherCwd = path.join(userDataDir, 'other-workspace');
@@ -795,7 +794,7 @@ for (const selection of ['omitted', 'same', 'cross', 'profile'] as const) {
 
 for (const failure of ['sign-in', 'capabilities'] as const) {
   const capsFail = failure === 'capabilities';
-  const recoveryTest = isolatedHomeTest.extend({ capsFail });
+  const recoveryTest = test.extend({ capsFail });
   recoveryTest(`Shelf MCP reports saved worker recovery failure with Autopilot evidence (${failure})`, async ({ shelfApp: { page, userDataDir } }, info) => {
     info.setTimeout(90_000);
     test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);

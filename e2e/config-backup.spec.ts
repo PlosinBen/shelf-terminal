@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { simpleGit } from 'simple-git';
 
-const isolatedHomeTest = test.extend({ homeProjectDirectories: false, isolatedLocalHome: true });
+test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -297,7 +297,7 @@ test('Import discovers pinned sources from an unsaved URL and labels selectable 
   await expect(panel.locator('.import-item-selection')).toHaveCount(0);
 });
 
-isolatedHomeTest('Import replaces selected whole items, refreshes impact, and preserves failed selection', async ({ shelfApp }) => {
+test('Import replaces selected whole items, refreshes impact, and preserves failed selection', async ({ shelfApp }) => {
   const { page, userDataDir } = shelfApp;
   const remote = path.join(userDataDir, 'apply-import-remote.git');
   await simpleGit().raw(['init', '--bare', remote]);
@@ -383,8 +383,6 @@ isolatedHomeTest('Import replaces selected whole items, refreshes impact, and pr
 });
 
 test.describe('custom command restore', () => {
-  test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
-
   test('Import restores legacy skill command identity and editable instructions', async ({ shelfApp: { page, userDataDir } }) => {
     const remote = path.join(userDataDir, 'command-restore.git');
     await simpleGit().raw(['init', '--bare', remote]);

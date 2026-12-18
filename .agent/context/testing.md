@@ -148,14 +148,20 @@ Markdown Expanded 與 File Diff Collapsed 的獨立設定、每檔收合、多 h
 
 ## testing#4 — E2E fixtures own local Skills projections · [Gotcha]
 
-Local E2E cases that create, edit or import Skills through the app use
-`test.use({ isolatedLocalHome: true })` or the equivalent extended fixture.
+Specs covering local Skills changes or consumption set
+`test.use({ isolatedLocalHome: true, homeProjectDirectories: false })` at
+file scope when their projects can use fixture-owned directories. The scope
+also covers cases that only read Skills or start a local Agent. On startup the
+agent-server sweeps App directories without a current heartbeat in its HOME.
+That sweep can run before a test makes any Skills changes.
+
 The source lives under `userDataDir`, while the app publishes its read-only
-projection under its HOME at `.shelf/apps/<appId>/skills`. When asserting the
-projected tree, use the app's fixture HOME at `userDataDir/home`.
+projection under its HOME at `.shelf/apps/<appId>/skills`. Assert the projected
+tree under `userDataDir/home`. The App-tool Skills list case also checks the
+HOME reported by the fake agent-server after the request.
 
 The shared fixture closes Electron, removes the owned projections with
 `removeAppSkillProjections`, then removes the temporary profile, including
-when a case fails. With the inherited HOME, projected directories fall outside
-that teardown and can prevent recursive deletion of the test environment.
-Keep cleanup scoped to the fixture-owned tree.
+when a case fails. Keep cleanup scoped to the fixture-owned tree. An outer
+read-only App without a heartbeat serves as a regression sentinel for both
+fixture teardown and the agent-server startup sweep.

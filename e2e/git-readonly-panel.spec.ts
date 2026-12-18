@@ -7,8 +7,7 @@ import { IPC } from '../src/shared/ipc-channels';
 import { GIT_COMMIT_DETAIL, type GitReviewRequest } from '../src/shared/git-review';
 import type { Connection } from '../src/shared/types';
 
-test.use({ homeProjectDirectories: false });
-const isolatedHomeTest = test.extend({ isolatedLocalHome: true });
+test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
 
 function fixture(cwd: string) {
   mkdirSync(cwd);
@@ -40,7 +39,7 @@ const panelOf = (page: Page) => page.getByRole('complementary', { name: 'Git', e
 const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Git diff' });
 
 for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
-  isolatedHomeTest(`Renderer typography at the default panel width in ${theme}`, async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  test(`Renderer typography at the default panel width in ${theme}`, async ({ shelfApp: { page, userDataDir } }, testInfo) => {
     const cwd = join(userDataDir, 'typography-repo');
     const gitFixture = fixture(cwd);
     const subject = 'docs(ui): preserve the full commit subject when it exceeds the width of the Git panel';

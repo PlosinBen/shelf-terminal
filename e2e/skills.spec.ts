@@ -7,7 +7,7 @@ import { asset, license, rawSkillUrl, skillBlob, skillResponses, skillTreeUrl, s
 import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
 
 // Skills tests own app-scoped data and never select the shared home projects.
-test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
 
 for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
   test(`Skills import keeps long previews readable at minimum width in ${theme}`, async ({ shelfApp: { app, page } }, testInfo) => {

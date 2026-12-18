@@ -21,6 +21,8 @@ import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview
  * Scenarios documented in `src/agent-server/providers/fake/index.ts`.
  */
 
+test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
+
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 async function setupProject(page: Page) {
@@ -437,8 +439,6 @@ test.describe('agent flows via fake provider', () => {
   });
 
   test.describe('command result reading', () => {
-    test.use({ homeProjectDirectories: false });
-
     test('Codex MCP arguments and text results wrap at the available width', async ({ shelfApp: { app, page: shell } }) => {
       const page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
@@ -1388,15 +1388,24 @@ test.describe('agent flows via fake provider', () => {
     await openAgentTab(page);
     await shell.locator('.right-tab-btn', { hasText: 'Notes' }).click();
     await shell.locator('.notes-new-btn').click();
+    await shell.getByRole('dialog', { name: 'New note' }).getByRole('button', { name: 'Blank note' }).click();
     const note = shell.locator('.notes-textarea');
     await expect(note).toBeFocused();
     await note.fill('text:pasted note');
-    await note.evaluate(target => {
+    await shell.getByRole('button', { name: '‹ Back', exact: true }).click();
+    // Seed a detached image on the saved note. The editor now inserts inline
+    // Markdown for pasted images, while this case checks image-only staging
+    // alongside the unchanged plain-text note body.
+    await shell.evaluate(async () => {
+      const [project] = await window.shelfApi.project.getAll();
+      const [summary] = await window.shelfApi.notes.listRoot(project.id);
+      const saved = await window.shelfApi.notes.getRoot(project.id, summary.id);
+      if (!saved) throw new Error('Expected the saved note');
       const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
-      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+      const filename = await window.shelfApi.notes.saveImage(project.id, saved.id, bytes.buffer, 'png');
+      await window.shelfApi.notes.update(project.id, saved.id, { expectedRevision: saved.revision, images: [filename] });
     });
+    await shell.getByRole('button', { name: /text:pasted note/ }).click();
     await expect(shell.locator('.notes-images .notes-image-wrap')).toHaveCount(1);
     await app.evaluate(({ ipcMain }, channel) => {
       const original = (ipcMain as any)._invokeHandlers.get(channel);
@@ -1406,7 +1415,7 @@ test.describe('agent flows via fake provider', () => {
         return original(event, payload);
       });
     }, IPC.FILE_UPLOAD);
-    await shell.getByRole('button', { name: 'Send to Chat', exact: true }).click();
+    await shell.getByRole('button', { name: 'Send to Agent', exact: true }).click();
     await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseStagedImage)).toBe('function');
     const pane = page.locator('.agent-view:visible');
     const staging = pane.getByRole('status').filter({ hasText: 'Adding images from Notes…' });
@@ -1552,7 +1561,7 @@ test.describe('agent flows via fake provider', () => {
   });
 
   test.describe('provider-native permission controls', () => {
-    test.use({ nativePermissions: true, homeProjectDirectories: false });
+    test.use({ nativePermissions: true });
     test.afterEach(async ({ shelfApp: { userDataDir } }, info) => {
       const root = path.join(userDataDir, 'logs');
       if (info.status !== info.expectedStatus && fs.existsSync(root)) {
@@ -2087,7 +2096,6 @@ test.describe('agent flows via fake provider', () => {
   });
 
   test.describe('session persistence', () => {
-    test.use({ homeProjectDirectories: false });
     test('shows a late save failure while retaining the completed response and idle state', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell);
       await openAgentTab(page);
@@ -2100,7 +2108,6 @@ test.describe('agent flows via fake provider', () => {
   });
 
   test.describe('permission', () => {
-    test.use({ homeProjectDirectories: false });
     test('restricted permission defaults to deny and allows only explicit once approval', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell);
       await openAgentTab(page);
@@ -4405,8 +4412,6 @@ test('exact native slash completion waits for a fresh Enter to send', async ({ s
 });
 
 test.describe('skill-name slash commands', () => {
-  test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
-
   test('slash menu keeps full prefix matches and adopts the keyboard selection', async ({ shelfApp: { page: shell } }) => {
     // Use App skills here to verify selection survives a catalog refresh.
     for (const name of ['review-notes', 'review-notes-pr']) {
