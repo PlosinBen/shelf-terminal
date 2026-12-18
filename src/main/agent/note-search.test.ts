@@ -35,6 +35,21 @@ describe('Note search snippets', () => {
     }
   });
 
+  it.each([
+    ['start', 'a'.repeat(50) + '🙂' + 'a'.repeat(31) + 'test' + 'x'.repeat(500)],
+    ['end', 'test' + 'x'.repeat(315) + '🙂' + 'b'.repeat(200)],
+  ])('keeps a Unicode surrogate pair whole at the snippet %s', (_boundary, source) => {
+    const { body } = createNoteMatcher('test')('', `First line\r\n${source}`);
+    expect(body).toHaveLength(1);
+    const [{ line, text }] = body;
+    expect(line).toBe(2);
+    // In Unicode mode this range matches only unpaired surrogate code units.
+    expect(text).not.toMatch(/[\uD800-\uDFFF]/u);
+    expect(text).toContain('test');
+    expect(source).toContain(text);
+    expect(text.length).toBeLessThanOrEqual(320);
+  });
+
   it('preserves query whitespace and locates a multiline phrase at its starting line', () => {
     const match = createNoteMatcher(' Shared\r\nNote ');
     expect(match('', '\n Shared\r\nNote \n')).toEqual({ titleMatched: false, body: [{ line: 2, text: ' Shared' }] });

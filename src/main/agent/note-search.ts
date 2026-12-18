@@ -1,6 +1,10 @@
 const MAX_MATCH_LINES = 3;
 const MAX_SNIPPET_LENGTH = 320;
 
+function splitsSurrogatePair(text: string, boundary: number): boolean {
+  return (text.codePointAt(boundary - 1) ?? 0) > 0xffff;
+}
+
 export function createNoteMatcher(phrase: string) {
   // Escape every pattern metacharacter. Match offsets refer to the original text,
   // including when case-insensitive matching pairs different Unicode characters.
@@ -26,9 +30,12 @@ export function createNoteMatcher(phrase: string) {
       const lineEnd = nextBreak === -1 ? markdown.length : nextBreak;
       const contentEnd = nextBreak !== -1 && markdown[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd;
       const matchEnd = Math.min(contentEnd, match.index + match[0].length);
-      const snippetStart = Math.max(lineStart, matchEnd - MAX_SNIPPET_LENGTH,
+      let snippetStart = Math.max(lineStart, matchEnd - MAX_SNIPPET_LENGTH,
         Math.min(match.index - 32, contentEnd - MAX_SNIPPET_LENGTH));
-      body.push({ line, text: markdown.slice(snippetStart, Math.min(contentEnd, snippetStart + MAX_SNIPPET_LENGTH)) });
+      let snippetEnd = Math.min(contentEnd, snippetStart + MAX_SNIPPET_LENGTH);
+      if (splitsSurrogatePair(markdown, snippetStart)) snippetStart++;
+      if (splitsSurrogatePair(markdown, snippetEnd)) snippetEnd--;
+      body.push({ line, text: markdown.slice(snippetStart, snippetEnd) });
       if (nextBreak === -1) break;
       search.lastIndex = nextBreak + 1;
     }
