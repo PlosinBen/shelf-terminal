@@ -71,7 +71,7 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
     return values;
   });
   await expect(panel.locator('.settings-section-title')).toHaveText([
-    'Terminal Shell', 'Init Script', 'Allowed Agent Providers', 'Feature Note Directory', 'Environment Variables',
+    'Terminal Shell', 'Init Script', 'Allowed Agent Providers', 'Environment Variables',
     'Tabs on Connect', 'Quick Commands', 'Uploaded Files',
   ]);
   for (const title of await panel.locator('.settings-section-title').all()) {
@@ -80,14 +80,14 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
     await expect(title).toHaveCSS('font-weight', '600');
   }
   await expect(panel.locator('label[for="project-edit-name"]')).toHaveCSS('width', '140px');
-  const featureTitle = panel.getByText('Feature Note Directory', { exact: true });
-  const featureTitleLayout = await featureTitle.evaluate(el => {
+  const environmentTitle = panel.getByRole('heading', { name: 'Environment Variables' });
+  const environmentTitleLayout = await environmentTitle.evaluate(el => {
     const range = document.createRange();
     range.selectNodeContents(el);
     return { width: el.clientWidth, lines: range.getClientRects().length };
   });
-  expect(featureTitleLayout.width).toBeGreaterThan(140);
-  expect(featureTitleLayout.lines).toBe(1);
+  expect(environmentTitleLayout.width).toBeGreaterThan(140);
+  expect(environmentTitleLayout.lines).toBe(1);
   const dividers = panel.locator('.settings-divider');
   const initScript = panel.getByRole('textbox', { name: 'Init Script', exact: true });
   const initField = initScript.locator('..');
@@ -104,7 +104,7 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
     };
   });
   expect(initSpacing).toEqual({ afterTitle: 4, beforeInput: 12 });
-  await expect(dividers).toHaveCount(9);
+  await expect(dividers).toHaveCount(8);
   const shellInput = panel.getByRole('textbox', { name: 'Terminal Shell' });
   await expect(shellInput.locator('..')).toHaveCSS('row-gap', '12px');
   await expect(shellInput).toHaveAccessibleDescription(/Leave blank to use the default/);
@@ -131,7 +131,7 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
   await expect(clear).toHaveCSS('border-top-color', theme.border);
   await expect(panel.getByRole('button', { name: 'Cancel', exact: true })).toHaveCSS('border-top-width', '0px');
   await body.evaluate(el => { el.scrollTop = 0; });
-  await expect(panel.getByRole('textbox', { name: 'Feature Note Directory' })).toBeInViewport({ ratio: 1 });
+  await expect(environmentTitle).toBeInViewport({ ratio: 1 });
   await panel.screenshot({ path: testInfo.outputPath('project-edit-top.png') });
 
   await page.setViewportSize({ width: 260, height: 1250 });
