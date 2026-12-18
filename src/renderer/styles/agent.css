@@ -983,6 +983,61 @@ button.fold-header:focus-visible,
   font-size: var(--text-sm);
 }
 
+.agent-markdown .reply-inline-copy {
+  padding-right: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  cursor: text;
+}
+
+.reply-inline-copy-tail {
+  white-space: nowrap;
+}
+
+.reply-inline-copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -2px;
+  width: 17px;
+  height: 14px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: .72;
+  user-select: none;
+}
+
+.reply-inline-copy-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.reply-inline-copy:hover .reply-inline-copy-button,
+.reply-inline-copy-button:focus-visible {
+  opacity: 1;
+}
+
+.reply-inline-copy-button:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.reply-inline-copy-button:focus-visible {
+  outline: 1px solid var(--text-muted);
+}
+
+.reply-inline-copy-button[data-copied="true"] {
+  color: var(--agent-success);
+  opacity: 1;
+}
+
 .agent-markdown pre {
   background: var(--surface);
   border-radius: var(--radius-control);

@@ -109,7 +109,10 @@ function FoldHeader({ label, subtitle, isExpanded, onToggle, summary, tabIndex }
   );
 }
 
-function CopyButton({ target, onCopy }: { target: 'details' | 'output' | 'code block'; onCopy: () => Promise<boolean> }) {
+function CopyButton({ target, onCopy }: {
+  target: 'details' | 'output' | 'code block' | 'inline code';
+  onCopy: () => Promise<boolean>;
+}) {
   const [copied, setCopied] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
@@ -120,7 +123,8 @@ function CopyButton({ target, onCopy }: { target: 'details' | 'output' | 'code b
     if (success) resetTimer.current = setTimeout(() => setCopied(false), 1500);
   };
   const label = `Copy ${target}`;
-  return <button type="button" className="fold-copy-button" aria-label={label} title={copied ? 'Copied' : label}
+  const className = target === 'inline code' ? 'reply-inline-copy-button' : 'fold-copy-button';
+  return <button type="button" className={className} aria-label={label} title={copied ? 'Copied' : label}
     data-copied={copied} onClick={() => void handleCopy()}>
     <CopyIcon copied={copied} />
   </button>;
@@ -322,14 +326,16 @@ function McpToolMarkdown({ content }: { content: string }) {
   </div>;
 }
 
-function MessageMarkdown({ content, streaming, codeControls = true, replyImageTabId }: {
+function MessageMarkdown({ content, streaming, codeControls = true, inlineCopy = false, replyImageTabId }: {
   content: string;
   streaming?: boolean;
   codeControls?: boolean;
+  inlineCopy?: boolean;
   replyImageTabId?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [targets, setTargets] = useState<Array<{ wrapper: HTMLElement; code: HTMLElement }>>([]);
+  const [inlineTargets, setInlineTargets] = useState<Array<{ code: HTMLElement; tail: HTMLElement; text: string }>>([]);
   const [images, setImages] = useState<Array<{ host: HTMLElement; alt: string; reference: string }>>([]);
   const [failed, setFailed] = useState(false);
   const replyImages = !!replyImageTabId && !streaming;
@@ -375,19 +381,54 @@ function MessageMarkdown({ content, streaming, codeControls = true, replyImageTa
     };
   }, [body, streaming, codeControls]);
 
+  useLayoutEffect(() => {
+    if (!inlineCopy || streaming || !root.current) {
+      setInlineTargets(current => current.length ? [] : current);
+      return;
+    }
+    const next: typeof inlineTargets = [];
+    for (const code of root.current.querySelectorAll('code')) {
+      if (code.closest('pre, a, button, code code')) continue;
+      const text = code.textContent ?? '';
+      if (!text) continue;
+      // Keep a short suffix with the icon while letting longer paths wrap.
+      const tailText = text.match(/[^\s./-]{1,9}\s*$/u)?.[0] ?? text.match(/.$/su)![0];
+      const tail = document.createElement('span');
+      tail.className = 'reply-inline-copy-tail';
+      tail.textContent = tailText;
+      code.classList.add('reply-inline-copy');
+      const prefix = text.slice(0, -tailText.length);
+      if (prefix) code.replaceChildren(prefix, document.createElement('wbr'), tail);
+      else code.replaceChildren(tail);
+      next.push({ code, tail, text });
+    }
+    setInlineTargets(current => current.length || next.length ? next : current);
+    return () => {
+      for (const { code, text } of next) {
+        code.classList.remove('reply-inline-copy');
+        code.textContent = text;
+      }
+    };
+  }, [body, inlineCopy, streaming]);
+
+  const copyCode = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFailed(false);
+      return true;
+    } catch {
+      setFailed(true);
+      return false;
+    }
+  };
+
   return <>{body}{replyImageTabId && images.map(({ host, alt, reference }, index) => createPortal(
     <ReplyImage host={host} tabId={replyImageTabId} alt={alt} reference={reference} />, host, String(index)))}
+    {inlineTargets.map(({ tail, text }) => createPortal(
+      <CopyButton target="inline code" onCopy={() => copyCode(text)} />, tail))}
     {targets.map(({ wrapper, code }, index) => createPortal(
-    <><CopyButton target="code block" onCopy={async () => {
-      try {
-        await navigator.clipboard.writeText(code.textContent ?? '');
-        setFailed(false);
-        return true;
-      } catch {
-        setFailed(true);
-        return false;
-      }
-    }} /><CodeBlockPreview code={code} /></>, wrapper, String(index)))}
+    <><CopyButton target="code block" onCopy={() => copyCode(code.textContent ?? '')} />
+      <CodeBlockPreview code={code} /></>, wrapper, String(index)))}
     {failed && <div className="fold-copy-status" role="status">Could not copy code. Please select and copy the text manually.</div>}
   </>;
 }
@@ -433,7 +474,7 @@ export const AgentMessage = React.memo(function AgentMessage({ message, nested, 
     case 'reply':
       return (
         <div className="agent-msg agent-msg-reply">
-          <MessageMarkdown content={message.content} streaming={message.streaming} replyImageTabId={replyImageTabId} />
+          <MessageMarkdown content={message.content} streaming={message.streaming} inlineCopy replyImageTabId={replyImageTabId} />
           {message.streaming === true && <span className="agent-cursor" />}
           {message.exitInterrupted && <div className="agent-msg-system">{AGENT_EXIT_INTERRUPTED_LABEL}</div>}
         </div>

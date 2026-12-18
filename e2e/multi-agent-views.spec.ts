@@ -300,7 +300,8 @@ test('Project editor preserves View bindings and background preferences', async 
 
 test('saved same-provider Views restore after app restart', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
   const page = await setup(shell);
-  await openAgentTab(page); await sendAgentPrompt(page, 'text:restart-alpha'); await save(page, 1);
+  const alphaReply = 'restart-alpha with `--check`';
+  await openAgentTab(page); await sendAgentPrompt(page, 'text:' + alphaReply); await save(page, 1);
   await openAgentTab(page); await sendAgentPrompt(page, 'text:restart-beta'); await save(page, 2);
   await expect(page.locator('.tab-agent .tab-label')).toHaveText(['Claude', 'Claude 2']);
   await expect(page.locator('.agent-msg:visible').last()).toContainText('restart-beta');
@@ -308,7 +309,7 @@ test('saved same-provider Views restore after app restart', async ({ shelfApp: {
   // Restore is independent of the existing five-second history-save throttle.
   // Establish durable input before exiting; quit/flush policy is a separate scope.
   await expect.poll(async () => (await readAgentHistory(app))
-    .filter(row => row.type === 'reply' && ['restart-alpha', 'restart-beta'].includes(row.content)).length,
+    .filter(row => row.type === 'reply' && [alphaReply, 'restart-beta'].includes(row.content)).length,
   { timeout: 10_000 }).toBe(2);
   await openAgentTab(page); await sendAgentPrompt(page, 'text:restart-temporary');
   await expect.poll(async () => (await readAgentHistory(app)).filter(row => row.content === 'restart-temporary').length, { timeout: 10_000 }).toBeGreaterThan(0);
@@ -325,7 +326,10 @@ test('saved same-provider Views restore after app restart', async ({ shelfApp: {
     await expect(next.locator('.tab-agent .tab-label')).toHaveText(['Claude', 'Claude 2']);
     expect(namesBySession((await next.evaluate(() => window.shelfApi.project.getAll()))[0])).toEqual(namesBySession(before));
     await next.locator('.tab-bar .tab').nth(1).click();
-    await expect(next.locator('.agent-msg:visible', { hasText: 'restart-alpha' }).last()).toBeVisible();
+    const restored = next.locator('.agent-msg-reply:visible', { hasText: 'restart-alpha' });
+    await expect(restored.getByRole('button', { name: 'Copy inline code' })).toHaveCount(1);
+    await restored.getByRole('button', { name: 'Copy inline code' }).click();
+    await expect.poll(() => restarted.evaluate(({ clipboard }) => clipboard.readText())).toBe('--check');
     await next.locator('.tab-bar .tab').nth(2).click();
     await expect(next.locator('.agent-msg:visible', { hasText: 'restart-beta' }).last()).toBeVisible();
     expect((await next.evaluate(() => window.shelfApi.project.getAll()))[0].defaultTabs).toEqual(before.defaultTabs);

@@ -432,7 +432,7 @@ Claude 結構化檔案結果可用 `npm run test:unit -- src/agent-server/provid
 
 Command execution 狀態另由 `codex-command` warning 記錄未知／矛盾的原始 status 與 exitCode（含 itemId）；renderer 的 `agent-execution` debugLog 記錄保留舊結果或 idle 缺最終結果的 msgId/context。main／builder／history 對 malformed execution metadata 留警告並顯示 unknown。`e2e/agent-flows.spec.ts --grep 'command result reading'` 透過 IPC 注入驗證狀態、完整輸出、複製與 history reload；它不證明真實 provider 會發出 interrupted，provider 來源能力需另看 adapter unit 與 pinned 契約。
 
-`e2e/agent-flows.spec.ts` 在 Electron 檢查回覆的行內程式碼樣式、滑鼠選取及 Tab 跳過行內程式碼，並在串流結束後用鍵盤複製單行程式碼區塊，核對換行與縮排。也檢查一般回覆和 Markdown 卡片的區塊預覽、MCP Arguments／Result 的長短對調與各自展開、窄 pane 重新換行、完整原文複製、卡片收合，以及 diff 卡片的預覽與水平捲動。另透過 fake provider 保持一回合執行中，核對排隊的純圖片和純檔案各有內容。短 pane 案例使用長 Plan 及多個背景工作檢查訊息區高度和 composer 可見性。
+`e2e/agent-flows.spec.ts` 在 Electron 核對回覆行內程式碼的串流時機、滑鼠選取、行內連結、滑鼠與鍵盤複製、焦點、失敗提示，以及窄欄下長路徑換行時圖示跟隨文字。Playwright output 保存 Tokyo Night 一般、窄欄、滑鼠移入與複製成功的畫面。`e2e/multi-agent-views.spec.ts` 核對重啟後可複製歷史回覆的行內程式碼。Agent Flows spec 也驗證單行 fenced block 鍵盤複製保留縮排與換行，並檢查一般回覆和 Markdown 卡片的區塊預覽、MCP Arguments／Result 的長短對調與各自展開、窄 pane 重新換行、完整原文複製、卡片收合，以及 diff 卡片的預覽與水平捲動。另透過 fake provider 保持一回合執行中，核對排隊的純圖片和純檔案各有內容。短 pane 案例使用長 Plan 及多個背景工作檢查訊息區高度和 composer 可見性。
 
 Debug level 的 `codex-plan` tag 記錄 `turn/plan/updated` 的 `received`、`output`、`rejected` 或 `dropped: no output sink`，帶 threadId、turnId、entryCount；成功輸出另帶 contentLength。Malformed snapshot 另有 `codex-app-server` warning。內容長度 0 表示清空；這些紀錄不包含待辦文字。`output` 表示已呼叫 provider 輸出接收端，不代表 UI 已顯示。
 

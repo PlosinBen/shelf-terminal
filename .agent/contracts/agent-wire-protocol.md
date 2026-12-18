@@ -72,7 +72,7 @@ Pure inline content, single `content` field.
 
 Rendering (per agent-ui#5): `reply` = assistant markdown reply (streams); `note` = one-line dim italic, renderer draws the leading `▸` marker (provider sends pure content); `system` = framework/SDK inline notice (config-edit dividers land here); `error` = inline red provider-business-layer error.
 
-In `reply` and `fold_markdown`, inline code stays selectable and has no copy control or Tab stop. A standalone `pre > code` block has a keyboard-accessible **Copy code block** button even when it contains a single line. For replies, the button becomes available when the Markdown stops streaming.
+Completed `reply` Markdown, including restored replies, presents a persistent **Copy inline code** button at the end of each unlinked inline snippet. The button copies the rendered snippet's full plain text. The text remains selectable, links retain their own behavior, and workspace Tab handling still applies. Streaming replies and other Markdown surfaces omit this inline control. A standalone `pre > code` block retains its **Copy code block** button and preview behavior, including copy for single-line blocks. In replies, these controls become available when streaming ends.
 
 ```jsonc
 { "type": "message", "msgId": "msg_07", "msgType": "note", "content": "Reading config files" }

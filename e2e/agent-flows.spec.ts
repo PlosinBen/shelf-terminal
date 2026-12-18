@@ -536,7 +536,8 @@ test.describe('agent flows via fake provider', () => {
       await expect.poll(() => output.evaluate(measure)).toEqual(wide);
     });
 
-    test('reply Markdown keeps inline code selectable and copies a single-line fenced block by keyboard', async ({ shelfApp: { app, page: shell } }) => {
+    test('completed reply Markdown copies inline code and preserves selection, links and fenced controls', async ({ shelfApp: { app, page: shell } }, testInfo) => {
+      await selectTheme(shell, 'tokyo-night');
       const page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
@@ -547,18 +548,39 @@ test.describe('agent flows via fake provider', () => {
         });
       }, IPC.AGENT_INIT);
       await openAgentTab(page);
+      await expect(page.locator('.agent-view:visible .agent-conn-overlay')).toBeHidden();
       const body = '  - Preserve <tags> & indentation';
-      await (await projectContents(app, page)).evaluate((target, { status, stream, body }) => {
+      const window = await app.browserWindow(shell);
+      const resize = async (width: number) => {
+        const actualWidth = await window.evaluate((win, value) => {
+          win.setContentSize(value, 800);
+          return win.getContentSize()[0];
+        }, width);
+        await expect.poll(() => shell.evaluate(() => innerWidth)).toBe(actualWidth);
+      };
+      await resize(1068);
+      const codeText = 'fix: <A>  & B';
+      const longPath = 'src/renderer/components/agent/' + 'Workspace'.repeat(13) + '/AgentMessage.tsx';
+      const content = [
+        '我會沿用原樣稿的字級、配色和間距，搭配 `frontend-design` 做兩個變化。',
+        '先比較 `Notes` 和 `Skills` 的詳情頁。兩邊都用 `--space-3`，再檢查窄欄時標題有沒有換行。',
+        '要確認按鈕位置，可以先看 `src/renderer/components/AgentMessage.tsx`，再到 `src/renderer/styles/agent.css` 對照樣式。',
+        '長路徑 `' + longPath + '` 也會換行。',
+        '最後執行 `npm run check`，或點 [`PR Title`](mailto:agent@example.invalid)。',
+        'Exact copy `' + codeText + '`.',
+        ['```markdown', body, '```'].join('\n'),
+      ].join('\n\n');
+      await (await projectContents(app, page)).evaluate((target, { status, stream, content }) => {
         const tabId = (globalThis as any).__replyCopyTab;
         target.send(status, tabId, { state: 'streaming' });
-        target.send(stream, tabId, {
-          type: 'text', msgId: 'pr-copy', content: ['[PR Title](https://example.com): `fix: A & B`.', '', '```markdown', body, '```'].join('\n'),
-        });
-      }, { status: IPC.AGENT_STATUS, stream: IPC.AGENT_STREAM, body });
-      const reply = page.locator('.agent-msg-reply').filter({ hasText: 'fix: A & B' });
+        target.send(stream, tabId, { type: 'text', msgId: 'pr-copy', content });
+      }, { status: IPC.AGENT_STATUS, stream: IPC.AGENT_STREAM, content });
+      const reply = page.locator('.agent-msg-reply').filter({ hasText: 'Exact copy' });
       await expect(reply.locator('.agent-cursor')).toBeVisible();
       await expect(reply.locator('pre code')).toHaveText(body);
       await expect(reply.locator('button')).toHaveCount(0);
+      const firstParagraphHeight = () => reply.locator('p').first().evaluate(el => el.getBoundingClientRect().height);
+      const streamingHeight = await firstParagraphHeight();
       await (await projectContents(app, page)).evaluate((target, channel) => {
         target.send(channel, (globalThis as any).__replyCopyTab, { state: 'idle' });
       }, IPC.AGENT_STATUS);
@@ -568,31 +590,112 @@ test.describe('agent flows via fake provider', () => {
         getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim());
       await expect(reply.locator('p').first()).toHaveCSS('font-family', uiFamily);
       await expect(reply.locator('pre code')).toHaveCSS('font-family', monoFamily);
-      const inlineCode = reply.locator('p code');
-      await inlineCode.hover();
-      await expect(reply.locator('p button')).toHaveCount(0);
+      const inlineButtons = reply.getByRole('button', { name: 'Copy inline code' });
+      await expect(inlineButtons).toHaveCount(9);
+      expect(await firstParagraphHeight()).toBe(streamingHeight);
+      const screenshot = (state = '') => reply.screenshot({
+        animations: 'disabled',
+        path: testInfo.outputPath(`inline-copy-tokyo-night${state}.png`),
+      });
+      const inlineCode = reply.locator('p code').filter({ hasText: 'fix:' });
+      const inlineCopy = inlineCode.getByRole('button', { name: 'Copy inline code' });
+      const frontendCopy = inlineButtons.first();
       await expect(inlineCode).toHaveCSS('font-family', monoFamily);
-      expect(await inlineCode.evaluate(code => {
-        const range = document.createRange();
-        range.selectNodeContents(code.nextSibling!);
-        return range.getBoundingClientRect().left - code.getBoundingClientRect().right;
-      })).toBeLessThan(1);
-      const box = (await inlineCode.boundingBox())!;
-      await page.mouse.move(box.x + 1, box.y + box.height / 2);
+      const readClipboard = () => app.evaluate(({ clipboard }) => clipboard.readText());
+      await app.evaluate(({ clipboard }) => clipboard.writeText('clipboard sentinel'));
+      await page.mouse.move(1, 1);
+      await expect(frontendCopy).toHaveCSS('opacity', '0.72');
+      const normal = await frontendCopy.boundingBox();
+      await screenshot();
+      await frontendCopy.hover();
+      await expect(frontendCopy).toHaveCSS('opacity', '1');
+      expect(await frontendCopy.boundingBox()).toEqual(normal);
+      await screenshot('-hover');
+      const composer = page.locator('.agent-view:visible .agent-textarea');
+      await composer.focus();
+      await composer.press('Tab');
+      await expect(composer).toBeFocused();
+      await frontendCopy.click();
+      await expect(composer).toBeFocused();
+      await expect(frontendCopy).toHaveAttribute('data-copied', 'true');
+      await expect.poll(readClipboard).toBe('frontend-design');
+      expect(await frontendCopy.boundingBox()).toEqual(normal);
+      await screenshot('-success');
+      await expect(frontendCopy).toHaveAttribute('data-copied', 'false');
+
+      await inlineCode.click({ position: { x: 6, y: 6 } });
+      await expect.poll(readClipboard).toBe('frontend-design');
+      const range = await inlineCode.evaluate(code => {
+        const text = document.createRange();
+        text.setStart(code, 0);
+        text.setEndBefore(code.querySelector('button')!);
+        return text.getBoundingClientRect().toJSON();
+      });
+      await page.mouse.move(range.left + 1, range.top + range.height / 2);
       await page.mouse.down();
-      await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 8 });
+      await page.mouse.move(range.right - 1, range.top + range.height / 2, { steps: 8 });
       await page.mouse.up();
-      await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('fix: A & B');
+      await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('fix: <A> & B');
+      await expect.poll(readClipboard).toBe('frontend-design');
+      await page.evaluate(() => window.getSelection()?.removeAllRanges());
+      await inlineCopy.focus();
+      await page.keyboard.press('Space');
+      await expect(inlineCopy).toBeFocused();
+      await expect(inlineCopy).toHaveCSS('opacity', '1');
+      await expect.poll(readClipboard).toBe(codeText);
+      await page.evaluate(() => {
+        Object.defineProperty(navigator.clipboard, 'writeText', {
+          configurable: true,
+          value: () => Promise.reject(new Error('Clipboard unavailable')),
+        });
+      });
+      try {
+        await page.keyboard.press('Enter');
+        await expect(reply.getByRole('status')).toContainText('Could not copy code');
+        await expect(inlineCopy).toHaveAttribute('data-copied', 'false');
+        await expect.poll(readClipboard).toBe(codeText);
+      } finally {
+        await page.evaluate(() => Reflect.deleteProperty(navigator.clipboard, 'writeText'));
+      }
       const copy = reply.getByRole('button', { name: 'Copy code block', exact: true });
       const link = reply.getByRole('link', { name: 'PR Title' });
+      await expect(link.locator('code')).toHaveText('PR Title');
+      await expect(link.locator('button')).toHaveCount(0);
       await link.focus();
       await page.keyboard.press('Tab');
       await expect(link).toBeFocused();
+      await link.click();
+      await expect(page.getByRole('dialog', { name: 'Link preview' })).toBeVisible();
+      await page.keyboard.press('Escape');
       await copy.focus();
       await expect(copy).toBeFocused();
       await expect(copy).toHaveCSS('opacity', '1');
       await page.keyboard.press('Enter');
-      await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(body + '\n');
+      await expect.poll(readClipboard).toBe(body + '\n');
+      await expect(reply.getByRole('status')).toHaveCount(0);
+
+      await composer.focus();
+      await page.mouse.move(1, 1);
+      await resize(560);
+      const wrappedCode = reply.locator('p code').filter({ hasText: longPath });
+      expect(await wrappedCode.evaluate(code => {
+        const tail = code.querySelector('.reply-inline-copy-tail')!;
+        const button = tail.querySelector('button')!;
+        const text = document.createRange();
+        text.selectNode(tail.firstChild!);
+        const suffix = text.getBoundingClientRect();
+        const icon = button.getBoundingClientRect();
+        const messages = code.closest('.agent-messages')!;
+        return {
+          wraps: code.getClientRects().length > 1,
+          iconFollowsText: icon.left >= suffix.right && icon.top < suffix.bottom && icon.right <= messages.getBoundingClientRect().right,
+          noHorizontalScroll: messages.scrollWidth === messages.clientWidth,
+        };
+      })).toEqual({ wraps: true, iconFollowsText: true, noHorizontalScroll: true });
+      await expect(inlineButtons).toHaveCount(9);
+      await screenshot('-narrow');
+      await wrappedCode.getByRole('button').click();
+      await expect.poll(readClipboard).toBe(longPath);
     });
 
     test('Markdown code blocks preview independently and diff cards retain full reading', async ({ shelfApp: { app, page: shell } }) => {
@@ -614,7 +717,7 @@ test.describe('agent flows via fake provider', () => {
       await (await projectContents(app, page)).evaluate((target, { channel, code, long, longJson, wrapped, prose, mcpLabel, table }) => {
         const send = (message: object) => target.send(channel, (globalThis as any).__readingTab, message);
         send({ type: 'fold_markdown', msgId: 'long-markdown', label: 'Long Markdown',
-          body: { content: ['```text', code, '```', '', prose, '', '```text', long, '```'].join('\n') } });
+          body: { content: ['Tool input `--check`', '', '```text', code, '```', '', prose, '', '```text', long, '```'].join('\n') } });
         send({ type: 'reply', msgId: 'preview-reply', content: [table, '', '```text', long, '```'].join('\n') });
         for (const [subtitle, args, result] of [
           ['Long arguments', longJson, code], ['Long result', '{}', long],
@@ -640,6 +743,8 @@ test.describe('agent flows via fake provider', () => {
       const mdBody = markdown.locator('.fold-body-markdown');
       const diffBody = diff.locator('.fold-body-diff');
       await expect(mdBody).toBeVisible();
+      await expect(mdBody.locator('p code')).toHaveText('--check');
+      await expect(mdBody.getByRole('button', { name: 'Copy inline code' })).toHaveCount(0);
       const markdownHeight = await mdBody.evaluate(metrics);
       expect(markdownHeight.height).toBe(markdownHeight.total);
       await expect(mdBody).toHaveCSS('overflow-y', 'visible');

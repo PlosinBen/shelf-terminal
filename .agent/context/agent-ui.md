@@ -147,7 +147,7 @@ InputZone ──enqueuePendingSend──────▶ agentTabStore (per-tab)
 - 純 inline：`reply` / `note` / `system` / `error` / `user`
 - 訊息列表已有內容時，只要分頁仍在執行或有待送訊息，列表底部就會顯示執行提示，回覆與 Thinking 串流期間也會保留。
 - Provider 的 `status.runningDetail` 可在執行提示後顯示暫時文字。新字串取代上一段，省略欄位保留，傳 `null` 或回到 idle 時清除。此文字只存在目前分頁的執行狀態。
-- Agent 回覆的 Markdown 行內程式碼保留樣式與文字選取。回覆完成後，獨立的 `pre > code` 區塊提供複製按鈕，單行區塊也適用。按鈕在滑鼠移入或鍵盤聚焦時顯示，觸控環境直接顯示。剪貼簿保留區塊文字的換行與縮排。
+- Agent 回覆完成後，行內程式碼底色右側常駐低對比的複製圖示，圖示隨文字末段換行。滑鼠移入或鍵盤聚焦時加亮，成功時短暫顯示綠色勾號。文字可選取，連結內的行內程式碼保留連結操作。歷史回覆使用相同的顯示入口。獨立的 `pre > code` 區塊（含單行）仍在滑鼠移入或鍵盤聚焦時顯示複製按鈕，觸控環境直接顯示。剪貼簿保留程式碼的空白與換行。
 - 可收合卡片（共用 `FoldBase` interface）：`fold_text` / `fold_code` / `fold_markdown` / `fold_diff`
 - **`plan` 不在 union 內** — 走獨立 `AgentEvent::plan` + `AGENT_PLAN` IPC channel → 直接寫 `agentTabStore.currentPlan`，永遠不進 timeline
 
