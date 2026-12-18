@@ -1051,7 +1051,7 @@ test('Notes offers creation only after a project is selected', async ({ shelfApp
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   const notes = page.locator('.notes-view');
   await expect(notes).toContainText('No project selected');
-  await expect(notes.getByTitle('New note')).toHaveCount(0);
+  await expect(notes.getByRole('button', { name: 'New note', exact: true })).toHaveCount(0);
 });
 
 test('Notes stages a draft in the first Agent tab in the same project', async ({ shelfApp: { page } }) => {

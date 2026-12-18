@@ -3,8 +3,8 @@ import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, for
 import { closeRightSidebar, registerRightPanelExit } from '../store';
 import { renderMarkdown } from '../utils/markdown';
 import { dismissOnEscape, hasRendererOverlay, moveMenuFocus } from '../utils/renderer-overlay';
-import { LockIcon, UnlockIcon, PowerIcon } from './icons';
-import { RightPanel } from './RightPanel';
+import { ArrowLeftIcon, ImportIcon, LockIcon, PlusIcon, UnlockIcon, PowerIcon } from './icons';
+import { RightPanel, RightPanelIconButton } from './RightPanel';
 import { SKILL_MAIN_FILE as SKILL_MD } from '@shared/skill-files';
 import { LINK_OPEN } from '@shared/link-open-intent';
 import type { GitHubSkillPreview } from '@shared/skill-github-import';
@@ -75,21 +75,15 @@ export function SkillsView() {
       onRequestClose={() => closeRightSidebar('skills')}
       header={(
         <>
-          {inEditor ? (
-            <PanelButton className="notes-back" onClick={handleBack}>‹ Back</PanelButton>
-          ) : importing ? (
-            <span className="right-panel-title">Import from GitHub</span>
-          ) : (
-            <span className="right-panel-title">Skills</span>
+          {inEditor && <RightPanelIconButton back className="notes-back" label="Back to Skills"
+            icon={ArrowLeftIcon} onClick={handleBack} />}
+          <span className="right-panel-title">{importing ? 'Import from GitHub' : 'Skills'}</span>
+          {!inEditor && !importing && (
+            <>
+              <RightPanelIconButton ref={importButton} label="Import from GitHub" icon={ImportIcon} onClick={() => setImporting(true)} />
+              <RightPanelIconButton label="New skill" icon={PlusIcon} className="notes-new-btn" onClick={handleNew} />
+            </>
           )}
-          <PanelActionBar>
-            {!inEditor && !importing && (
-              <>
-                <PanelButton ref={importButton} onClick={() => setImporting(true)}>Import from GitHub</PanelButton>
-                <PanelButton variant="icon" className="notes-new-btn" onClick={handleNew} title="New skill">+</PanelButton>
-              </>
-            )}
-          </PanelActionBar>
         </>
       )}
     >

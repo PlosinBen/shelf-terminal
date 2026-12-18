@@ -150,7 +150,7 @@ test.describe('app-tool bridge via fake provider', () => {
     await expect.poll(() => shell.evaluate(id => window.shelfApi.notesTrash.list(id), owner))
       .toMatchObject([{ id: user }]);
 
-    await notes.getByRole('button', { name: 'Trash', exact: true }).click();
+    await notes.getByRole('button', { name: 'Open Trash', exact: true }).click();
     await notes.getByRole('button', { name: /^Visible User/ }).click();
     await notes.getByRole('button', { name: 'Restore', exact: true }).click();
     await expect(notes.getByText('Trash is empty.')).toBeVisible();

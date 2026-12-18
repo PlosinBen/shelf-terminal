@@ -235,7 +235,7 @@ test.describe('Notes panel', () => {
     await clickPanel('Autopilot');
     await expect(autopilotPanel).toBeVisible();
     await clickPanel('Skills');
-    await page.getByTitle('New skill').click();
+    await page.getByRole('button', { name: 'New skill', exact: true }).click();
     const skillDraft = skillsPanel.locator('.notes-textarea');
     await skillDraft.fill('Unsaved skill without frontmatter');
     await clickPanel('MCP');
@@ -510,7 +510,7 @@ test.describe('Notes panel', () => {
       await page.getByRole('button', { name: panelName, exact: true }).click();
       const panel = page.getByRole('complementary', { name: panelName });
       if (panelName === 'Notes') await openBlankNote(page);
-      else await panel.getByTitle('New skill', { exact: true }).click();
+      else await panel.getByRole('button', { name: 'New skill', exact: true }).click();
       const body = panel.locator('.notes-textarea');
       await body.click();
       await expect(body).toBeFocused();
@@ -724,7 +724,7 @@ test.describe('Notes panel', () => {
     const [trashed] = await page.evaluate(id => window.shelfApi.notesTrash.list(id), PROJECT_ID);
     expect(trashed.images).toHaveLength(1);
     expect(trashed.body).toContain(`Latest draft text\n\n![](./images/${trashed.images[0]})`);
-    await page.getByRole('button', { name: 'Trash', exact: true }).click();
+    await page.getByRole('button', { name: 'Open Trash', exact: true }).click();
     await page.getByRole('button', { name: /^Restorable image draft/ }).click();
     await expect(page.getByRole('region', { name: 'Trashed note' }).locator('img')).toBeVisible();
     await page.getByRole('button', { name: 'Restore', exact: true }).click();

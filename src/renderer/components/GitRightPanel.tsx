@@ -4,9 +4,9 @@ import { createPortal } from 'react-dom';
 import { GIT_CHANGE_SECTIONS, GIT_COMMIT_DETAIL, type GitReviewCommit, type GitReviewFile, type GitReviewRequest, type GitReviewResult } from '@shared/git-review';
 import { closeRightSidebar } from '../store';
 import { dismissOnEscape, useDialogFocus } from '../utils/renderer-overlay';
-import { RightPanel } from './RightPanel';
+import { RightPanel, RightPanelIconButton } from './RightPanel';
 import { ShelfModalSurface } from './ShelfModalSurface';
-import { CloseIcon, RefreshIcon } from './icons';
+import { ArrowLeftIcon, CloseIcon, RefreshIcon } from './icons';
 
 type ReviewSelection = { file: GitReviewFile; untracked?: boolean; commit?: string };
 type OpenFile = (selection: ReviewSelection) => void;
@@ -282,10 +282,12 @@ export function GitRightPanel({ projectId }: { projectId?: string }) {
     }
   }, [commit]);
   return <RightPanel aria-label="Git" onRequestClose={() => closeRightSidebar('git')}
-    header={commit ? <PanelButton ref={back} type="button" onClick={() => setCommit(undefined)}>‹ Back</PanelButton>
-      : <><span className="right-panel-title">Git</span>
-      <PanelButton variant="icon" type="button" aria-label="Refresh Git" title="Refresh Git"
-        disabled={!projectId} onClick={() => setRevision(revision + 1)}><RefreshIcon size={14} /></PanelButton></>}>
+    header={<>
+      {commit && <RightPanelIconButton back ref={back} label="Back to commits" icon={ArrowLeftIcon} onClick={() => setCommit(undefined)} />}
+      <span className="right-panel-title">Git</span>
+      {!commit && <RightPanelIconButton label="Refresh Git" icon={RefreshIcon} disabled={!projectId}
+        onClick={() => setRevision(revision + 1)} />}
+    </>}>
     {!commit && <PanelFilterBar as="nav" aria-label="Git views">
       <PanelButton type="button"
         aria-pressed={kind === 'changes'} onClick={() => setKind('changes')}>Changes</PanelButton>

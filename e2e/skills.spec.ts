@@ -13,7 +13,7 @@ test('Skills Preview styles Markdown tables and contains wide tables', async ({ 
   await selectTheme(page, 'tokyo-night');
   await page.getByRole('button', { name: 'Skills', exact: true }).click();
   const panel = page.getByRole('complementary', { name: 'Skills' });
-  await panel.getByTitle('New skill').click();
+  await panel.getByRole('button', { name: 'New skill', exact: true }).click();
   const editor = panel.locator('.notes-textarea');
   await expect(editor).toHaveValue(/name: my-skill/);
   const body = `${await editor.inputValue()}\n\n${markdownTable}\n\n${wideMarkdownTable}`;
@@ -208,7 +208,7 @@ test('skills: previews and imports a GitHub directory into the editable local st
   await expect(mount).toHaveText('Enabled');
   await expect.poll(() => fs.existsSync(projected)).toBe(true);
 
-  await panel.getByRole('button', { name: '‹ Back' }).click();
+  await panel.getByRole('button', { name: 'Back to Skills' }).click();
   await openImport.click();
   await url.fill(skillUrl);
   await preview.click();
@@ -220,7 +220,7 @@ test('skills: previews and imports a GitHub directory into the editable local st
 test('skills: opens a skill from the list by keyboard', async ({ shelfApp: { page } }) => {
   await page.getByRole('button', { name: 'Skills', exact: true }).click();
   const panel = page.getByRole('complementary', { name: 'Skills' });
-  const newSkill = panel.getByTitle('New skill');
+  const newSkill = panel.getByRole('button', { name: 'New skill', exact: true });
   await newSkill.click();
   const editor = panel.locator('.notes-textarea');
   await expect(editor).toHaveValue(/name: my-skill/);
@@ -499,7 +499,7 @@ test('editing a skill preserves its legacy slash alias and hides command setting
 
 test('skills: opening MCP preserves the draft until Skills closes', async ({ shelfApp: { page, userDataDir } }) => {
   await page.getByRole('button', { name: 'Skills', exact: true }).click();
-  await page.getByTitle('New skill').click();
+  await page.getByRole('button', { name: 'New skill', exact: true }).click();
   const editor = page.locator('.skills-view .notes-textarea');
   const draft = '---\nname: my-skill\ndescription: exit test\n---\n\nlast character';
   await editor.fill(draft);
@@ -534,7 +534,7 @@ test('skills: validation failure keeps the draft and retry joins an in-flight re
   const writes = () => app.evaluate(() => (globalThis as ProbeGlobal).skillExitProbe.contents);
   const footer = page.getByRole('button', { name: 'Skills', exact: true });
   await footer.click();
-  await page.getByTitle('New skill').click();
+  await page.getByRole('button', { name: 'New skill', exact: true }).click();
   const editor = page.locator('.skills-view .notes-textarea');
   const invalid = 'Draft without a name';
   await editor.fill(invalid);
@@ -574,7 +574,7 @@ test('skills: retry reads back a committed save after a lost acknowledgement', a
   }, IPC.SKILLS_EDITOR_SAVE);
 
   await page.getByRole('button', { name: 'Skills', exact: true }).click();
-  await page.getByTitle('New skill').click();
+  await page.getByRole('button', { name: 'New skill', exact: true }).click();
   const editor = page.locator('.skills-view .notes-textarea');
   const draft = '---\nname: my-skill\ndescription: readback test\n---\n\nsaved content';
   await editor.fill(draft);
@@ -590,7 +590,7 @@ test('skills: retry reads back a committed save after a lost acknowledgement', a
 test('Skills error and disabled controls meet theme contrast thresholds', async ({ shelfApp: { page } }) => {
   const footer = page.getByRole('button', { name: 'Skills', exact: true });
   await footer.click();
-  await page.getByTitle('New skill').click();
+  await page.getByRole('button', { name: 'New skill', exact: true }).click();
   const editor = page.locator('.skills-view .notes-textarea');
   const disabled = page.locator('.skills-enable-btn');
   await disabled.click();

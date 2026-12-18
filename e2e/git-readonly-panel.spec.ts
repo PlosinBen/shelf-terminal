@@ -89,7 +89,7 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
       await expect(panel.locator('.notes-list-title').first()).toHaveCSS('font-size', '14px');
       await expect(panel.locator('.notes-list-time').first()).toHaveCSS('font-size', '12px');
       await expect(panel.getByRole('button', { name: /^Active\b/ })).toHaveCSS('font-size', '12px');
-      await expect(panel.getByRole('button', { name: 'New note', exact: true })).toHaveCSS('font-size', '12px');
+      await expect(panel.getByRole('button', { name: 'New note', exact: true })).toHaveCSS('width', '26px');
     });
     await notes.getByRole('button', { name: 'Close Notes', exact: true }).click();
     const skills = await capture('Skills', async panel => {
@@ -137,6 +137,178 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     });
   });
 }
+
+test('Right Sidebar headers in Tokyo Night', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  const cwd = join(userDataDir, 'header-repo');
+  fixture(cwd);
+  await page.evaluate(async folder => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, themeName: 'tokyo-night' });
+    const project = await window.shelfApi.project.add({
+      name: 'Header review', cwd: folder, connection: { type: 'local' }, maxTabs: 5,
+    });
+    await window.shelfApi.notes.quickCreate(project.id, 'Header fixture note');
+  }, cwd);
+  await page.reload();
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await select(page, 'Header review');
+
+  const toggle = (name: string) => page.getByRole('button', { name, exact: true });
+  const panel = (name: string) => page.getByRole('complementary', { name, exact: true });
+  const header = (name: string) => panel(name).locator('.right-panel-header');
+  const action = (name: string, label: string) => header(name).getByRole('button', { name: label, exact: true });
+  const close = async (name: string) => {
+    await action(name, `Close ${name}`).click();
+    await expect(panel(name)).toBeHidden();
+  };
+  const screenshot = (name: string, area: Locator = page.locator('body')) =>
+    area.screenshot({ path: testInfo.outputPath(`${name}.png`), scale: 'css', animations: 'disabled' });
+  const themeColor = (button: Locator, token: string) => button.evaluate((node, token) => {
+    const reference = document.createElement('span');
+    node.append(reference);
+    reference.style.color = `var(${token})`;
+    const color = getComputedStyle(reference).color;
+    reference.remove();
+    return color;
+  }, token);
+  const checkHeader = async (name: string, labels: string[]) => {
+    const row = header(name);
+    await expect(row).toHaveCSS('height', '43px');
+    await expect(row.locator('.right-panel-title')).toHaveText(name);
+    const buttons = row.getByRole('button');
+    await expect(buttons).toHaveCount(labels.length);
+    for (const [index, label] of labels.entries()) {
+      const button = buttons.nth(index);
+      await expect(button).toHaveAccessibleName(label);
+      await expect(button).toHaveCSS('width', '26px');
+      await expect(button).toHaveCSS('height', '26px');
+      await expect(button.locator('svg')).toHaveCSS('width', '16px');
+      await expect(button.locator('svg')).toHaveCSS('height', '16px');
+      await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(button).toHaveCSS('color', await themeColor(button, '--text-muted'));
+    }
+    const closeBox = (await buttons.last().boundingBox())!;
+    const rowBox = (await row.boundingBox())!;
+    expect(rowBox.x + rowBox.width - closeBox.x - closeBox.width).toBeCloseTo(16);
+  };
+  const checkTooltip = async (name: string, label: string) => {
+    const tip = header(name).getByRole('tooltip');
+    await expect(tip).toHaveText(label);
+    await expect(tip).toBeInViewport({ ratio: 1 });
+    const box = (await tip.boundingBox())!;
+    const anchor = (await action(name, label).boundingBox())!;
+    expect(box.y).toBeGreaterThan(anchor.y + anchor.height);
+    expect(await tip.evaluate(node => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [x + 1, x + width - 1].every(px => document.elementsFromPoint(px, y + height / 2)
+        .some(element => element.closest('.right-panel') === node.closest('.right-panel')));
+    })).toBe(true);
+  };
+  const checkHoverTooltip = async (name: string, label: string) => {
+    const button = action(name, label);
+    expect(await button.getAttribute('title')).toBeNull();
+    await button.hover();
+    await checkTooltip(name, label);
+    await expect(button).toHaveCSS('background-color', await themeColor(button, '--surface'));
+    await expect(button).toHaveCSS('color', await themeColor(button, '--text'));
+    await page.mouse.move(5, 5);
+  };
+
+  for (const [name, labels] of [
+    ['Notes', ['Open Trash', 'New note']],
+    ['Git', ['Refresh Git']],
+    ['Skills', ['Import from GitHub', 'New skill']],
+  ] as const) {
+    await toggle(name).click();
+    await expect(panel(name)).toHaveCSS('width', '400px');
+    await checkHeader(name, [...labels, `Close ${name}`]);
+    await screenshot(`${name.toLowerCase()}-400`, panel(name));
+    const resize = panel(name).getByRole('separator');
+    await resize.press('Home');
+    await expect(panel(name)).toHaveCSS('width', '280px');
+    for (const label of labels) await checkHoverTooltip(name, label);
+    await screenshot(`${name.toLowerCase()}-280`, panel(name));
+    const handle = (await resize.boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2 - 60, handle.y + 24);
+    await page.mouse.up();
+    await resize.blur();
+    await expect(panel(name)).toHaveCSS('width', '340px');
+  }
+  await screenshot('notes-git-skills-340');
+  await action('Skills', 'Import from GitHub').hover();
+  await checkTooltip('Skills', 'Import from GitHub');
+  await screenshot('mouse-tooltip');
+  await page.mouse.move(5, 5);
+
+  const notesResize = panel('Notes').getByRole('separator');
+  await notesResize.focus();
+  await page.keyboard.press('Tab');
+  await expect(action('Notes', 'Open Trash')).toBeFocused();
+  await checkTooltip('Notes', 'Open Trash');
+  await page.keyboard.press('Tab');
+  await expect(action('Notes', 'New note')).toBeFocused();
+  await expect(action('Notes', 'New note')).toHaveCSS('outline-style', 'solid');
+  await checkTooltip('Notes', 'New note');
+  await screenshot('keyboard-tooltip');
+  await page.keyboard.press('Enter');
+  const newNote = page.getByRole('dialog', { name: 'New note' });
+  await expect(newNote.getByRole('button', { name: 'Blank note' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(newNote).toBeHidden();
+  await action('Notes', 'Open Trash').click();
+  await expect(panel('Notes').getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+  await panel('Notes').getByRole('button', { name: 'Back', exact: true }).click();
+  const note = panel('Notes').getByRole('button', { name: /Header fixture note/ });
+  await note.click();
+  await expect(action('Notes', 'Back to Notes')).toBeVisible();
+  await action('Notes', 'Back to Notes').hover();
+  await checkTooltip('Notes', 'Back to Notes');
+  await screenshot('notes-detail', panel('Notes'));
+  await action('Notes', 'Back to Notes').press('Enter');
+  await expect(note).toBeFocused();
+
+  await action('Git', 'Refresh Git').press('Enter');
+  await panel('Git').getByRole('button', { name: 'Commits' }).click();
+  const commit = panel('Git').getByRole('button', { name: /Initial checkout/ });
+  await commit.press('Enter');
+  await expect(action('Git', 'Back to commits')).toBeFocused();
+  await screenshot('git-detail', panel('Git'));
+  await action('Git', 'Back to commits').press('Enter');
+  await expect(commit).toBeFocused();
+
+  await action('Skills', 'Import from GitHub').click();
+  await expect(header('Skills').locator('.right-panel-title')).toHaveText('Import from GitHub');
+  await panel('Skills').getByRole('button', { name: 'Cancel' }).click();
+  await expect(action('Skills', 'Import from GitHub')).toBeFocused();
+  await action('Skills', 'New skill').click();
+  await expect(panel('Skills').locator('.notes-textarea')).toBeVisible();
+  await action('Skills', 'Back to Skills').hover();
+  await checkTooltip('Skills', 'Back to Skills');
+  await screenshot('skills-editor', panel('Skills'));
+  await action('Skills', 'Back to Skills').press('Enter');
+  for (const name of ['Notes', 'Git', 'Skills']) await close(name);
+
+  for (const [name, labels] of [
+    ['MCP', ['Show MCP help']], ['Autopilot', []], ['Backup', []], ['Dev Tools', []],
+  ] as const) {
+    await toggle(name).click();
+    await checkHeader(name, [...labels, `Close ${name}`]);
+    if (name === 'Autopilot') await expect(header(name).getByText('0 workers')).toBeVisible();
+    if (name === 'MCP') {
+      await action(name, 'Show MCP help').click();
+      await expect(action(name, 'Hide MCP help')).toHaveAttribute('aria-pressed', 'true');
+      await expect(panel(name).locator('.mcp-help')).toBeVisible();
+      await expect(header(name).getByRole('tooltip')).toHaveText('Hide MCP help');
+      await action(name, 'Hide MCP help').click();
+      await expect(panel(name).locator('.mcp-help')).toBeHidden();
+    }
+    await checkHoverTooltip(name, `Close ${name}`);
+    await screenshot(name.toLowerCase().replace(' ', '-'), panel(name));
+    await close(name);
+  }
+});
 
 test('Git uses the same compact header, filters and empty state as Notes', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   const cwd = join(userDataDir, 'clean-repo');

@@ -566,6 +566,8 @@ The Settings layout spec checks the Agent tab’s separate Worker Permissions co
 
 ## Git RightPanel
 
+`e2e/git-readonly-panel.spec.ts` 的 Right Sidebar headers 案例以 Tokyo Night 核對七個頂列、操作尺寸與主題色、hover 與鍵盤提示、既有動作及返回。Playwright output 保存 Notes／Git／Skills 於 280px、400px 及 340px 並排的 Electron 截圖，以及子頁、其餘面板和鍵盤提示。
+
 `e2e/git-readonly-panel.spec.ts` 在同一 Electron 視窗比對 Git 與 Notes 的標題字級與字重、標頭高度、所選分頁的字級與間距及選取色、空狀態的色彩與對齊。Agent Board 提供精簡 Refresh 字級與空狀態色的參考。案例驗證鍵盤刷新及切換 Changes／Commits，截圖存於 Playwright test output。
 
 窄欄案例核對 30 筆摘要、截斷 subject 的滑鼠及鍵盤提示、按需查詢與延遲結果、完整訊息換行與 trailer、檔案狀態和檔名／目錄。關閉 diff 後焦點回原檔案，返回 Commits 後還原原列焦點與捲動位置。清單與詳情截圖由同一 Electron 視窗擷取。

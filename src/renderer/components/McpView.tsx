@@ -3,7 +3,8 @@ import { useEffect, useState, useCallback, useId } from 'react';
 import { tabFieldScope } from '../utils/workspace-tab';
 import { closeRightSidebar } from '../store';
 import type { McpServerBlock, McpStdioBlock, McpHttpBlock } from '@shared/mcp';
-import { RightPanel } from './RightPanel';
+import { RightPanel, RightPanelIconButton } from './RightPanel';
+import { HelpIcon } from './icons';
 
 // App-level MCP servers manager (right sidebar — sibling to the Skills panel:
 // both are App-layer, Shelf-managed, fed to the agent). Set once → every project,
@@ -155,9 +156,8 @@ export function McpView() {
       header={(
         <>
           <span className="right-panel-title">MCP</span>
-          <PanelActionBar>
-            <PanelButton variant="icon" className="mcp-help-btn" onClick={() => setShowHelp((v) => !v)} title="What is this?">?</PanelButton>
-          </PanelActionBar>
+          <RightPanelIconButton label={showHelp ? 'Hide MCP help' : 'Show MCP help'} icon={HelpIcon}
+            aria-pressed={showHelp} onClick={() => setShowHelp(v => !v)} />
         </>
       )}
     >

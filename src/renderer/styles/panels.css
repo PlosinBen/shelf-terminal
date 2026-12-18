@@ -1,19 +1,5 @@
 /* ── Notes panel ─────────────────────────────────────────── */
 
-.right-panel-close {
-  flex-shrink: 0;
-  font-size: var(--text-lg);
-  color: var(--text-muted);
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  background: transparent;
-}
-
-.right-panel-close:hover {
-  color: var(--text);
-}
-
 .notes-body {
   flex: 1;
   overflow-y: auto;
@@ -582,11 +568,6 @@
 
 .skills-editor-action-spacer {
   flex: 1;
-}
-
-.skills-view [title="New skill"] {
-  font-size: var(--text-lg);
-  line-height: 1;
 }
 
 /* ── Quick Note overlay ── */

@@ -1395,7 +1395,7 @@ test.describe('agent flows via fake provider', () => {
     const note = shell.locator('.notes-textarea');
     await expect(note).toBeFocused();
     await note.fill('text:pasted note');
-    await shell.getByRole('button', { name: '‹ Back', exact: true }).click();
+    await shell.getByRole('button', { name: 'Back to Notes', exact: true }).click();
     // Seed a detached image on the saved note. The editor now inserts inline
     // Markdown for pasted images, while this case checks image-only staging
     // alongside the unchanged plain-text note body.

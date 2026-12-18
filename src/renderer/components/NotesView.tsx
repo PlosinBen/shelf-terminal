@@ -9,7 +9,8 @@ import { useStore, closeRightSidebar, registerRightPanelExit } from '../store';
 import { NoteDetails, NotesList, NotesRows, type NotesRow } from './NotesList';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 import type { Filter } from './notes-types';
-import { RightPanel } from './RightPanel';
+import { RightPanel, RightPanelIconButton } from './RightPanel';
+import { ArrowLeftIcon, PlusIcon, TrashIcon } from './icons';
 import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
 import { ShelfModalSurface } from './ShelfModalSurface';
 import { legacyBoardNote, legacyBoardNotes, noteSourceDetails } from './notes-data';
@@ -186,13 +187,16 @@ function ProjectNotes({
       }}
       onRequestClose={() => closeRightSidebar('notes')}
       header={<>
-        {back && view !== 'trash' && <PanelButton ref={backRef} className="notes-back" onClick={handleBack}>‹ Back</PanelButton>}
+        {back && view !== 'trash' && <RightPanelIconButton back ref={backRef} className="notes-back"
+          label={selection && view === 'legacy' ? 'Back to Legacy App notes' : 'Back to Notes'}
+          icon={ArrowLeftIcon} onClick={handleBack} />}
         <span className="right-panel-title notes-title">{view === 'legacy' ? 'Legacy App notes' : 'Notes'}</span>
         {projectId && !back && (
-          <PanelActionBar>
-            <PanelButton onClick={() => setView('trash')}>Trash</PanelButton>
-            <PanelButton variant="primary" className="notes-new-btn" disabled={creating} onClick={() => setNewMenu(true)} aria-label="New note" title="New note">+ New</PanelButton>
-          </PanelActionBar>
+          <>
+            <RightPanelIconButton label="Open Trash" icon={TrashIcon} onClick={() => setView('trash')} />
+            <RightPanelIconButton label="New note" icon={PlusIcon} className="notes-new-btn"
+              disabled={creating} onClick={() => setNewMenu(true)} />
+          </>
         )}
       </>}
     >

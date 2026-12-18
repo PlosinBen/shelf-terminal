@@ -1,4 +1,5 @@
 import { ResizeSeparator } from './ResizeSeparator';
+import { CloseIcon } from './icons';
 import {
   useCallback,
   useEffect,
@@ -15,6 +16,24 @@ const RIGHT_PANEL_WIDTH = {
   max: 700,
   initial: 400,
 } as const;
+
+type RightPanelIconButtonProps = Pick<ComponentPropsWithoutRef<'button'>,
+  'disabled' | 'onClick' | 'aria-pressed'> & {
+  label: string;
+  icon: typeof CloseIcon;
+  className?: string;
+  ref?: Ref<HTMLButtonElement>;
+  back?: boolean;
+};
+
+export function RightPanelIconButton({ label, icon: Icon, className, ref, back, ...props }: RightPanelIconButtonProps) {
+  return <span className={back ? 'right-panel-action right-panel-back' : 'right-panel-action'}>
+    <button {...props} type="button" ref={ref} className={['right-panel-icon', className].filter(Boolean).join(' ')} aria-label={label}>
+      <Icon size={16} />
+    </button>
+    <span className="right-panel-tooltip" role="tooltip">{label}</span>
+  </span>;
+}
 
 type RightPanelProps = Omit<ComponentPropsWithoutRef<'aside'>, 'style' | 'children'> & {
   header: ReactNode;
@@ -99,8 +118,8 @@ export function RightPanel({
         }} />
       <div className="right-panel-header">
         <div className="right-panel-header-content">{header}</div>
-        <button type="button" ref={closeButtonRef} className="right-panel-close notes-close" aria-label={closeLabel}
-          title={closeLabel} onClick={onRequestClose}>×</button>
+        <RightPanelIconButton ref={closeButtonRef} className="notes-close" label={closeLabel}
+          icon={CloseIcon} onClick={onRequestClose} />
       </div>
       {children}
     </aside>
