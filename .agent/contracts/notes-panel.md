@@ -26,7 +26,7 @@ Each row shows the stored title and local update time, or the Worker label for a
 
 ## 內頁預覽
 
-既有 Notes 先開啟預覽。完整標題與指派狀態隨正文捲動。來源與更新資訊在標頭 Details。編輯或預覽只影響當前模式。預覽解析文件起首有效的 YAML mapping，對以 Markdown 檔名作為儲存標題的 Note 優先顯示 metadata title 或起首 H1。與預覽標題相同的起首 H1 只顯示一次。標題欄、原始 Markdown 和檔名留在編輯資料及既有儲存契約。
+既有 Notes 先開啟預覽。完整標題與指派狀態隨正文捲動。來源與更新資訊在標頭 Details。編輯或預覽只影響當前模式。預覽解析文件起首有效的 YAML mapping，對以 Markdown 檔名作為儲存標題的 Note 優先顯示 metadata title 或純文字起首 H1。只有明確為純文字且與預覽標題相同的起首 H1 才去重。含連結、格式或其他 Markdown 語意的標題留在正文，由原有 Markdown renderer 及連結流程處理。標題欄、原始 Markdown 和檔名留在編輯資料及既有儲存契約。 編輯時標題維持單行高度，正文使用剩餘空間。附圖、警示與衝突處理保留在同一個可捲動內頁。
 
 ## Attachments
 
@@ -35,6 +35,8 @@ The editor loads images through the note-scoped reader and displays their Blob U
 ## Work Note assignments
 
 The Notes list and editor read the active assignment projection by project. An Assigned work Note stays in Active and shows the Worker label. The editor keeps its ordinary content and image save path. Assigned rows exclude ordinary Done and Trash actions, including Done batch selection. Explicit acceptance waits for the latest draft and image saves before opening the confirmation. It sends the resulting note revision, assignment ID, delegation ID and the work ID captured for confirmation. A reservation for this Note disables acceptance in Notes and Autopilot until settlement. Editing, attachment handling and reclaim remain available during the round. Main checks the current revision, assignment and authorization and applies the transition. A rejected acceptance leaves the editor and its draft available. An acceptance intent offers Retry acceptance in Notes and Worker details. A Done write with a pending intent stays visible under Active until the release succeeds. The retry completes release at the existing revision.
+
+The Notes detail shows the Worker and current status under the reading title and in Details. Details stays available during editing and when the title collapses. The acceptance control exposes its unavailable reason on focus and hover. The Trash menu keeps its unavailable reason beside the action. Unknown round status and acceptance recovery surface an inline message.
 
 The list uses a solid blue dot during an active round and an outlined green dot for an assigned Note with a known, ended round pending review. The latter describes round activity only. An assignment with unavailable round information keeps its Worker label and an empty status mark. Unassigned Active rows also leave the mark empty, and unassigned Done rows show a muted check.
 

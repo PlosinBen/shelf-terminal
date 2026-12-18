@@ -1063,7 +1063,7 @@ test('Notes stages a draft in the first Agent tab in the same project', async ({
   await notes.getByRole('button', { name: 'New note' }).click();
   await notes.getByRole('dialog', { name: 'New note' }).getByRole('button', { name: 'Blank note' }).click();
   await notes.locator('.notes-textarea').fill('Review the local project changes');
-  await notes.getByTitle('Send note to agent chat').click();
+  await notes.getByRole('button', { name: 'Send to Agent', exact: true }).click();
   await expect(page.locator('.tab-bar .tab.active')).toContainText('Claude');
   await expect(page.locator('.agent-textarea:visible')).toHaveValue('Review the local project changes');
   await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);

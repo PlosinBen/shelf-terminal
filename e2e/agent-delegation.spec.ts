@@ -485,7 +485,7 @@ test.describe('unified Autopilot takeover', () => {
   test('protects acceptance by Note and work round', async ({}, info) => {
     const { first, second } = await page.evaluate(async () => {
       const create = async (title: string) => {
-        const note = (await window.shelfApi.notes.quickCreate('base', '# ' + title))!;
+        const note = (await window.shelfApi.notes.quickCreate('base', '# ' + title + '\n\n' + 'Review the terminal width after resizing the sidebar.\n\n'.repeat(20)))!;
         return { id: note.id, revision: note.revision };
       };
       return { first: await create('Running Work'), second: await create('Other Work') };
@@ -523,8 +523,39 @@ test.describe('unified Autopilot takeover', () => {
       await notes.getByRole('button', { name: /^Running Work/ }).click();
       await notes.getByRole('separator', { name: 'Resize Notes' }).press('Home');
       await expect(notes.getByRole('button', { name: 'Accept & mark done' })).toBeDisabled();
-      await expect(notes.getByText(NOTE_ASSIGNMENT.ERROR.ROUND_ACTIVE, { exact: true })).toBeVisible();
+      const accept = notes.getByRole('button', { name: 'Accept & mark done' });
+      await expect(accept).toHaveAccessibleDescription(NOTE_ASSIGNMENT.ERROR.ROUND_ACTIVE);
+      await expect(notes.locator('.right-detail-scroll')).not.toContainText(NOTE_ASSIGNMENT.ERROR.ROUND_ACTIVE);
+      await expect(notes.locator('.right-detail-scroll')).not.toContainText('Move to Trash becomes available');
+      await expect(notes.locator('.notes-preview')).toContainText('Review the terminal width');
+      await notes.getByRole('button', { name: 'Edit', exact: true }).press('Tab');
+      await expect(accept).toBeFocused();
+      await expect(notes.getByRole('tooltip')).toHaveText(NOTE_ASSIGNMENT.ERROR.ROUND_ACTIVE);
+      await notes.getByRole('heading', { name: 'Running Work' }).focus();
+      await notes.getByRole('button', { name: 'More actions' }).press('Enter');
+      const trash = notes.getByRole('button', { name: 'Move to Trash' });
+      await page.keyboard.press('Tab');
+      await expect(trash).toBeFocused();
+      await expect(trash).toHaveAccessibleDescription('Move to Trash becomes available after the assignment ends.');
+      await page.keyboard.press('Escape');
+      await page.mouse.move(1, 1);
+      await notes.getByRole('button', { name: 'More actions' }).evaluate(node => node.blur());
       await notes.screenshot({ path: info.outputPath('assigned-running-280.png'), scale: 'css', animations: 'disabled' });
+      const scroll = notes.locator('.right-detail-scroll');
+      await scroll.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await expect(notes.getByRole('button', { name: 'Back to top: Running Work' })).toBeVisible();
+      const showDetails = notes.getByRole('button', { name: 'Details' });
+      const detailsPopover = notes.getByRole('dialog', { name: 'Details' });
+      await showDetails.press('Enter');
+      await expect(detailsPopover).toContainText('spike · Running');
+      await page.screenshot({ path: info.outputPath('assigned-running-compact-info-280.png'), scale: 'css' });
+      await page.keyboard.press('Escape');
+      await notes.getByRole('button', { name: 'Edit', exact: true }).click();
+      await showDetails.press('Enter');
+      await expect(detailsPopover).toContainText('spike · Running');
+      await page.screenshot({ path: info.outputPath('assigned-running-edit-info-280.png'), scale: 'css' });
+      await page.keyboard.press('Escape');
+      await notes.getByRole('button', { name: 'Preview', exact: true }).click();
       fs.writeFileSync(gate, '');
       await expect(notes.getByRole('button', { name: 'Accept & mark done' })).toBeEnabled();
       await notes.screenshot({ path: info.outputPath('assigned-ready-280.png'), scale: 'css', animations: 'disabled' });

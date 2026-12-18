@@ -1,3 +1,4 @@
+import { NOTE_ASSIGNMENT } from '../src/shared/note-assignment';
 import { captureRightPanelDetail } from './fixtures/right-panel-detail';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { closeTestApp, connectToProject, openAgentFromProject, selectTheme, test as shelfTest } from './helpers';
@@ -192,7 +193,7 @@ test.describe('Notes panel', () => {
     await openNotesPanel(page);
     const panel = page.getByRole('complementary', { name: 'Notes' });
     await page.evaluate(async ({ projectId, body, malformed }) => {
-      for (const [title, text] of [['legacy.md', body], ['malformed.md', malformed]]) {
+      for (const [title, text] of [['legacy.md', body], ['malformed.md', malformed], ['linked.md', '# [Guide](https://example.com/guide)\n\nBody']]) {
         const note = await window.shelfApi.notes.create(projectId);
         await window.shelfApi.notes.update(projectId, note.id, { title, body: text, expectedRevision: note.revision });
       }
@@ -220,6 +221,44 @@ test.describe('Notes panel', () => {
     await expect(row).toBeFocused();
     await panel.getByRole('button', { name: 'malformed.md', exact: true }).click();
     await expect(panel.locator('.notes-preview')).toContainText('title: [unclosed');
+    await panel.getByRole('button', { name: 'Back to Notes' }).click();
+    await panel.getByRole('button', { name: 'linked.md', exact: true }).click();
+    await expect(panel.getByRole('heading', { name: 'linked.md', exact: true })).toBeVisible();
+    await expect(panel.getByRole('link', { name: 'Guide', exact: true })).toHaveAttribute('href', 'https://example.com/guide');
+
+  });
+
+  test('Notes editor gives the body the available height at standard and short sizes', async ({}, testInfo) => {
+    await selectTheme(page, 'tokyo-night');
+    await openNotesPanel(page);
+    await openBlankNote(page);
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    const title = panel.getByRole('textbox', { name: 'Note title' });
+    const body = panel.getByRole('textbox', { name: 'Markdown body' });
+    await title.fill('Review terminal layout');
+    await body.fill('## Reproduce\n\nOpen two panes and verify the right margin.\n\n## Verify\n\nResize the sidebar and compare the final column.');
+    for (const short of [false, true]) {
+      if (short) {
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 400));
+        await panel.getByRole('separator').press('Home');
+      }
+      const scroll = panel.locator('.right-detail-editor');
+      const available = (await scroll.boundingBox())!.height;
+      const titleBox = (await title.boundingBox())!;
+      const bodyBox = (await body.boundingBox())!;
+      expect(titleBox.height).toBeGreaterThanOrEqual(22);
+      expect(titleBox.height).toBeLessThanOrEqual(36);
+      expect(bodyBox.height).toBeGreaterThan(available - 90);
+      expect(bodyBox.y - titleBox.y - titleBox.height).toBeLessThanOrEqual(12);
+      expect(bodyBox.x).toBeCloseTo(titleBox.x);
+      await testInfo.attach(short ? 'short editor dimensions' : 'standard editor dimensions', {
+        body: JSON.stringify({ viewportHeight: available, titleHeight: titleBox.height, bodyHeight: bodyBox.height }),
+        contentType: 'application/json',
+      });
+      expect(await body.evaluate(node => getComputedStyle(node).paddingInlineStart)).toBe('0px');
+      await expect(body).toBeInViewport({ ratio: 1 });
+      await panel.screenshot({ path: testInfo.outputPath(short ? 'notes-editor-short-280.png' : 'notes-editor-standard-400.png'), scale: 'css' });
+    }
   });
 
   test('root Notes groups compact rows and exposes full metadata at narrow widths', async ({}, testInfo) => {
@@ -334,6 +373,12 @@ test.describe('Notes panel', () => {
     await expect(panel.locator('.notes-project-row')).toHaveCount(1);
     await panel.getByRole('button', { name: 'Active', exact: true }).click();
     await expect(panel.locator('.notes-project-row')).toHaveCount(4);
+    await panel.getByRole('button', { name: 'Check the south entrance display', exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'Accept & mark done' })).toBeDisabled();
+    await expect(panel.getByRole('status')).toContainText(NOTE_ASSIGNMENT.ERROR.ROUND_CHANGED);
+    await panel.getByRole('button', { name: 'Details', exact: true }).press('Enter');
+    await expect(panel.getByRole('dialog', { name: 'Details' })).toContainText('Status unavailable');
+
   });
 
   test('coexisting panels isolate editor closes and preserve failed drafts', async () => {

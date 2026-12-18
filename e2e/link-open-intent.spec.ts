@@ -186,7 +186,7 @@ test('saved tab limits apply immediately to local document previews and the tab 
   await shell.getByRole('button', { name: 'Notes', exact: true }).click();
   await openBlankNote(shell);
   await shell.locator('.notes-textarea').fill('[Demo](./limit.html)');
-  await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+  await shell.getByRole('complementary', { name: 'Notes' }).getByRole('button', { name: 'Preview', exact: true }).click();
   const demo = shell.locator('.notes-preview').getByRole('link', { name: 'Demo' });
   await demo.click();
   const preview = await shelfModalPanel(shell, '.link-preview-panel');
@@ -248,7 +248,7 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
   await openBlankNote(page);
   await page.locator('.notes-textarea').fill('[Demo](./demo%20page.html) [Markdown](./intro.md) [Plain](./notes.txt)');
-  await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+  await page.getByRole('complementary', { name: 'Notes' }).getByRole('button', { name: 'Preview', exact: true }).click();
   const notes = page.locator('.notes-preview');
   const preview = page.getByRole('dialog', { name: 'Link preview' });
   const open = preview.getByRole('button', { name: 'Open in Web tab' });
@@ -353,7 +353,7 @@ for (const [theme, extension] of [['catppuccin-mocha', 'md'], ['catppuccin-latte
     await shell.getByRole('button', { name: 'Notes', exact: true }).click();
     await openBlankNote(shell);
     await shell.locator('.notes-textarea').fill(`[Markdown](./${filename})`);
-    await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+    await shell.getByRole('complementary', { name: 'Notes' }).getByRole('button', { name: 'Preview', exact: true }).click();
     await shell.locator('.notes-preview').getByRole('link', { name: 'Markdown' }).click();
     const preview = await shelfModalPanel(shell, '.link-preview-panel');
     await preview.getByRole('button', { name: 'Open in Web tab' }).click();
@@ -418,7 +418,7 @@ test('local Markdown width follows both handles and belongs to the current docum
   await openBlankNote(shell);
   await shell.getByPlaceholder('Title', { exact: true }).fill('Reading fixture');
   await shell.locator('.notes-textarea').fill(`[Reading](./${filename})`);
-  await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+  await shell.getByRole('complementary', { name: 'Notes' }).getByRole('button', { name: 'Preview', exact: true }).click();
   const open = async () => {
     await shell.locator('.notes-preview').getByRole('link', { name: 'Reading' }).click();
     const preview = await shelfModalPanel(shell, '.link-preview-panel');
@@ -547,7 +547,6 @@ test('local Markdown width follows both handles and belongs to the current docum
   await notesToggle.click();
   await shell.getByRole('complementary', { name: 'Notes', exact: true })
     .getByRole('button', { name: 'Reading fixture', exact: true }).click();
-  await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
   await open();
   document = await guest();
   await expect.poll(inspect).toMatchObject({ width: 832, columns: 6, requested: '' });
@@ -616,7 +615,7 @@ async function openSkillsPreview(page: import('@playwright/test').Page) {
   const editor = page.locator('.skills-view .notes-textarea');
   await expect(editor).toHaveValue(/name: my-skill/);
   await editor.fill('---\nname: my-skill\ndescription: links\n---\n[Skill web](https://example.invalid/skill?original=%2f)');
-  await page.locator('.skills-view .notes-mode-btn', { hasText: 'Preview' }).click();
+  await page.getByRole('complementary', { name: 'Skills' }).getByRole('button', { name: 'Preview', exact: true }).click();
 }
 
 test('Skills Preview without an active project shows a copyable missing-destination error', async ({ shelfApp: { app, page } }) => {
@@ -853,8 +852,8 @@ test('project links preview inert text and open web tabs without external fallba
   await runtime.locator('.tab-bar .tab', { hasText: 'source.html' }).locator('.tab-close').click();
   await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
   await openBlankNote(page);
-  await page.locator('.notes-textarea').fill('[Note source](./source.html#L2)');
-  await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+  await page.locator('.notes-textarea').fill('# [Note source](./source.html#L2)');
+  await page.getByRole('complementary', { name: 'Notes' }).getByRole('button', { name: 'Preview', exact: true }).click();
   await page.locator('.notes-preview a', { hasText: 'Note source' }).click();
   const notePreview = await shelfModalPanel(page, '.link-preview-panel');
   await expect(notePreview.locator('.link-preview-selected')).toContainText('second line');

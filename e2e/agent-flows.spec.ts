@@ -4527,6 +4527,7 @@ test.describe('skill-name slash commands', () => {
     await input.fill('/my-skill retained task');
     await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await shell.locator('.skills-list-item').click();
+    await shell.getByRole('complementary', { name: 'Skills' }).getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = shell.locator('.skills-view .notes-textarea');
     await editor.fill('---\nname: renamed-skill\ndescription: Renamed skill\n---\nNew content');
     await shell.locator('.skills-view .notes-back').click();

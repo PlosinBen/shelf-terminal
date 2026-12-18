@@ -81,6 +81,7 @@ for (const target of ['Notes', 'composer', 'Command Picker'] as const) {
     } else if (target === 'Notes') {
       await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
       await page.getByRole('button', { name: 'New note' }).click();
+      await page.getByRole('dialog', { name: 'New note' }).getByRole('button', { name: 'Blank note' }).click();
     } else {
       await page.keyboard.press(`${modifier}+p`);
     }

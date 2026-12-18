@@ -75,6 +75,8 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 [Notes](../e2e/notes.spec.ts)、[Skills](../e2e/skills.spec.ts)、[Git](../e2e/git-readonly-panel.spec.ts) 和 [MCP](../e2e/mcp.spec.ts) 的內頁案例以 Electron 保存 Tokyo Night 400／340／280px 截圖。Notes 驗證匯入 Markdown 的讀取、編輯原文、矮視窗的收合標題與返回焦點。Skills 驗證多檔選單、編輯與存檔。Git 驗證唯讀提交與 diff 恢復焦點。MCP 驗證短視窗的固定動作、資訊摘要與取消後回焦。指派中的 Notes 畫面由 [Autopilot E2E](../e2e/agent-delegation.spec.ts) 保存。
 
+Notes 的編輯尺寸案例以一般高度 400px 和矮視窗 280px 量測單行標題、正文剩餘高度和左右對齊，並保存實際截圖。指派案例使用有正文的 Note，核對執行中閱讀畫面、鍵盤可取得的驗收與 Trash 原因、收合及編輯時的 Details，以及未知狀態持續禁止驗收。Link Open Intent 從 Notes 的 Markdown H1 開啟本機連結，核對連結維持可操作且沿用來源專案。
+
 ## 唯讀諮詢
 
 `npm run test:e2e -- e2e/agent-consultation.spec.ts` 使用 Electron 與 fake provider，從 Project Edit 開啟授權，核對 transcript 歷史、即時事件、關閉、完成後保留、啟動失敗及行內結束確認。窄窗格案例核對 Read-only consultant 標籤可見，以及關閉按鈕置於標頭右側並與顧問標題上緣對齊。Playwright test output 保存窄版與一般寬度的並排 transcript，以及展開的 Consult 卡片。案例確認 SQLite 留存 owner 結論而未寫入顧問回覆。Renderer 單元測試涵蓋 owner tab 隔離、重播與串流重疊、teardown 與確認期限。

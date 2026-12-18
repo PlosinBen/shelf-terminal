@@ -446,13 +446,14 @@
 }
 
 .notes-title-input {
-  flex: 1;
+  flex: none;
+  height: 28px;
   background: transparent;
   border: 0;
   color: var(--text);
   font-size: var(--text-base);
   font-weight: 600;
-  padding: 2px var(--space-1);
+  padding: 2px 0;
 }
 
 .notes-title-input::placeholder {
@@ -1755,6 +1756,38 @@ button.git-line-number:hover {
   display: flex;
   flex: 1;
   flex-direction: column;
+}
+
+.right-detail-editor-body > .notes-textarea {
+  padding: var(--space-2) 0;
+}
+
+.notes-accept-action {
+  position: relative;
+}
+
+.notes-accept-action .right-panel-tooltip {
+  max-width: 200px;
+  white-space: normal;
+}
+
+.notes-accept-action:is(:hover, :focus-within) > .right-panel-tooltip {
+  display: block;
+}
+
+.notes-accept-action > [aria-disabled="true"],
+.notes-delete-btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.notes-trash-reason {
+  color: var(--text-muted);
+  margin: var(--space-1) var(--space-2);
+}
+
+.notes-details-worker {
+  margin-top: var(--space-2);
 }
 
 .right-detail-editor .notes-textarea {

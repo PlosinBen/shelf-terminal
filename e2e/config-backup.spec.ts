@@ -406,6 +406,7 @@ test.describe('custom command restore', () => {
     await panel.getByRole('button', { name: 'Close Backup' }).click();
     await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await page.locator('.skills-list-item').click();
+    await page.getByRole('complementary', { name: 'Skills' }).getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByLabel('Add to slash command menu')).toHaveCount(0);
     await expect(page.locator('.skills-view .notes-textarea')).toHaveValue(/Restored body/);
   });

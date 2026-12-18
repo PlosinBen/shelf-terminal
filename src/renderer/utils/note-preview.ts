@@ -1,4 +1,5 @@
 import { JSON_SCHEMA, load } from 'js-yaml';
+import { Lexer } from 'marked';
 
 export function notePreview(storedTitle: string, markdown: string) {
   const envelope = markdown.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/);
@@ -16,8 +17,12 @@ export function notePreview(storedTitle: string, markdown: string) {
     }
   }
   const heading = body.match(/^(?:[ \t]*\r?\n)* {0,3}#[ \t]+([^\r\n]+)(?:\r?\n|$)/);
-  const headingTitle = heading?.[1].replace(/[ \t]+#+[ \t]*$/, '').trim();
-  const filename = /\.md(?:own|arkdown)?$/i.test(storedTitle);
+  const headingText = heading?.[1].replace(/[ \t]+#+[ \t]*$/, '').trim();
+  // Brackets may resolve against reference definitions later in the document.
+  const headingTitle = headingText && !/[\[\]&]/.test(headingText) &&
+    Lexer.lexInline(headingText).every(token => token.type === 'text' && token.raw === token.text)
+    ? headingText : undefined;
+  const filename = /\.(?:md|mdown|markdown)$/i.test(storedTitle);
   const title = (filename ? metadataTitle || headingTitle : '') || storedTitle || 'Untitled note';
   if (heading && headingTitle === title) body = body.slice(heading[0].length);
   return { title, body };

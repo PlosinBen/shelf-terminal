@@ -38,12 +38,21 @@ interface NoteEditorProps {
   onRequestBack: () => void;
 }
 
+function NoteAcceptanceButton({ label, reason, onClick }: { label: string; reason?: string; onClick: () => void }) {
+  const reasonId = useId();
+  return <span className="notes-accept-action">
+    <PanelButton aria-disabled={reason ? true : undefined} aria-describedby={reason ? reasonId : undefined}
+      onClick={reason ? undefined : onClick}>{label}</PanelButton>
+    {reason && <span className="right-panel-tooltip" id={reasonId} role="tooltip">{reason}</span>}
+  </span>;
+}
+
 export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function NoteEditor({
   projectId, noteId, onAfterSave, onRemoved, onRequestBack, isNew, author, sourceProject, assignment, statusBlocked, onAssignmentChanged,
 }, ref) {
   const data = window.shelfApi.notes;
   const acceptIssue = assignment && acceptanceIssue(assignment);
-  const acceptIssueId = useId();
+  const trashReasonId = useId();
   const acceptancePending = assignment?.acceptingRevision !== undefined;
   const { projects } = useStore();
   const project = projects.find(project => project.id === projectId);
@@ -420,13 +429,24 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       : <PanelEmptyState className="notes-empty">Loading…</PanelEmptyState>;
   }
 
+  const assignmentStatus = assignment && (statusBlocked ? 'Status unavailable'
+    : acceptancePending ? 'Acceptance pending' : assignment.roundActive ? 'Running'
+      : assignment.workId ? 'Pending review' : 'Status unavailable');
+  const workerStatus = assignment && <span className="right-detail-assigned" data-running={assignmentStatus === 'Running'}>
+    {assignment.worker.label} · {assignmentStatus}
+  </span>;
+  const actionIssue = blocked ? 'Resolve the draft conflict before changing this note.' : statusBlocked
+    ? 'Assignment status is unavailable.' : undefined;
+  const trashIssue = actionIssue ?? (assignment ? 'Move to Trash becomes available after the assignment ends.' : undefined);
   const send = <RightPanelIconButton icon={SendIcon} label={sending ? 'Sending…' : 'Send to Agent'}
     disabled={!hasAgentTab || sending || stagingImages || (body.trim() === '' && images.length === 0)}
     onClick={handleSendToChat} />;
-  const more = <DetailPopover label="More actions" icon={MoreIcon}>{close => (
-    <PanelButton variant="danger" className="notes-delete-btn" onClick={() => { close(); void handleRemove(); }}
-      disabled={!!blocked || !!assignment || statusBlocked}>Move to Trash</PanelButton>
-  )}</DetailPopover>;
+  const more = <DetailPopover label="More actions" icon={MoreIcon}>{close => <>
+    <PanelButton variant="danger" className="notes-delete-btn" aria-disabled={trashIssue ? true : undefined}
+      aria-describedby={trashIssue ? trashReasonId : undefined}
+      onClick={trashIssue ? undefined : () => { close(); void handleRemove(); }}>Move to Trash</PanelButton>
+    {trashIssue && <p className="notes-trash-reason" id={trashReasonId}>{trashIssue}</p>}
+  </>}</DetailPopover>;
   const actions = mode === 'edit' ? <>
     <PanelButton onClick={async () => {
       await switchMode('preview');
@@ -445,8 +465,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   </> : <>
     <PanelButton ref={editButtonRef} onClick={() => switchMode('edit')} disabled={acceptancePending}><EditIcon size={14} />Edit</PanelButton>
     <span className="right-detail-spacer" />
-    {assignment ? <PanelButton disabled={!!blocked || statusBlocked || !!acceptIssue}
-      aria-describedby={acceptIssue ? acceptIssueId : undefined} onClick={handleAccept}>{acceptanceLabel(assignment)}</PanelButton>
+    {assignment ? <NoteAcceptanceButton label={acceptanceLabel(assignment)} reason={actionIssue ?? acceptIssue} onClick={handleAccept} />
       : <RightPanelIconButton icon={CheckIcon} label={isDone ? 'Mark active' : 'Mark done'}
         aria-pressed={isDone} disabled={!!blocked || statusBlocked} onClick={() => handleToggleDone(!isDone)} />}
     {send}{more}
@@ -454,19 +473,15 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
 
   return (
     <RightPanelDetail title={preview.title} editing={mode === 'edit'} inert={closing}
-      metadata={<><NoteDetails note={{ ...note, author, sourceProject, assignment }} />
+      metadata={<><NoteDetails note={{ ...note, author, sourceProject, isDone: isDone && !assignment }} />
+        {workerStatus && <div className="notes-details-worker">{workerStatus}</div>}
         {preview.title !== title && title && <div>{title}</div>}</>}
-      subtitle={assignment ? <span className="right-detail-assigned" data-running={assignment.roundActive}>
-        {assignment.worker.label} · {acceptancePending ? 'Acceptance pending' : assignment.roundActive ? 'Running'
-          : assignment.workId ? 'Pending review' : 'Assigned'}
-      </span> : isDone ? 'Done' : undefined} actions={actions}>
+      subtitle={workerStatus || (isDone ? 'Done' : undefined)} actions={actions}>
       {mode === 'edit' && <input className="notes-title-input" placeholder="Title" aria-label="Note title"
         readOnly={acceptancePending} maxLength={300} value={title}
         onChange={event => { setTitle(event.target.value); setTitleOverridden(true); }} />}
-      {acceptIssue && <p id={acceptIssueId} className="notes-assignment-hint" role="status">{acceptIssue}</p>}
-      {assignment && <p className="notes-assignment-hint">{acceptancePending
-        ? 'Acceptance is pending. Retry to finish releasing the assignment.'
-        : 'Move to Trash becomes available after the assignment ends.'}</p>}
+      {acceptIssue === NOTE_ASSIGNMENT.ERROR.ROUND_CHANGED && <p className="notes-assignment-hint" role="status">{acceptIssue}</p>}
+      {acceptancePending && <p className="notes-assignment-hint" role="status">Acceptance is pending. Retry to finish releasing the assignment.</p>}
       {saveError && <div className="notes-save-error" role="alert">{saveError}</div>}
       {blocked && <PanelActionBar className="notes-conflict-actions">
         <PanelButton onClick={copyDraft}>Copy draft</PanelButton>
