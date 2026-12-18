@@ -14,5 +14,7 @@ export interface RemoveProjectConfirmation {
   readonly name: string;
   readonly branch: string | null;
   readonly children: readonly { id: string; label: string; cwd: string }[];
+  readonly retainedCheckoutHasLegacyDirectory?: boolean;
+  readonly descendantHasLegacyDirectory?: boolean;
   readonly worktree?: { cwd: string; connection: Connection; parentCwd: string };
 }

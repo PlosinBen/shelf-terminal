@@ -4,18 +4,21 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorktreeProbe } from '../connector/worktree-probe';
+import { DockerConnector } from '../connector/docker';
+import type { Connection } from '@shared/types';
 
-const fixture = vi.hoisted(() => ({ root: '' }));
-const connection = { type: 'local' } as const;
-const project = { id: 'child', parentProjectId: 'root', get cwd() { return fixture.root; }, connection, featureNoteDir: '.agent/features' };
+const fixture = vi.hoisted(() => ({ root: '', emptyInventory: false, container: '' }));
+const connection = (): Connection => fixture.container ? { type: 'docker', container: fixture.container } : { type: 'local' };
+const project = { id: 'child', parentProjectId: 'root', get cwd() { return fixture.root; },
+  get connection() { return connection(); }, featureNoteDir: '.agent/features' };
 vi.mock('../projects/repository-provider', () => ({
-  getProjectsRepository: () => ({ get: (id: string) => id === 'child' ? project : { id, cwd: fixture.root, connection } }),
+  getProjectsRepository: () => ({ get: (id: string) => id === 'child' ? project : { id, cwd: fixture.container ? '/tmp/legacy-parent' : fixture.root, connection: connection() } }),
 }));
 vi.mock('./reconcile', () => ({
   inspectWorktreeTarget: async () => {
-    const runtime = {
+    const runtime = fixture.container ? new DockerConnector(fixture.container) : {
       exec: async (cwd: string, command: string) => ({
-        stdout: execFileSync('sh', ['-c', command], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
+        stdout: fixture.emptyInventory && command.startsWith('sh -c ') ? '' : execFileSync('sh', ['-c', command], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
         stderr: '',
       }),
     };
@@ -39,6 +42,7 @@ function file(relative: string) {
 
 describe.skipIf(process.platform === 'win32')('POSIX legacy checkout protection', () => {
   beforeEach(() => {
+    fixture.emptyInventory = false;
     fixture.root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-checkout-protection-'));
     git('init', '-q');
   });
@@ -78,9 +82,38 @@ describe.skipIf(process.platform === 'win32')('POSIX legacy checkout protection'
     await expect(legacyCheckoutFiles(child)).rejects.toThrow('Unable to verify');
   });
 
+  it('refuses an empty connector reply without proof of successful inventory', async () => {
+    file('.agent/features/assets/diagram.html');
+    fixture.emptyInventory = true;
+    await expect(legacyCheckoutFiles(child)).rejects.toThrow('Unable to verify');
+  });
+
   it('fails closed for an inaccessible scope shape or unsafe persisted directory', async () => {
     file('.agent/features');
     await expect(legacyCheckoutFiles(child)).rejects.toThrow('Unable to verify');
     await expect(legacyCheckoutFiles({ ...child, featureNoteDir: '../outside' })).rejects.toThrow('Unable to verify');
   });
 });
+
+const dockerImage = process.env.SHELF_WORKTREE_DOCKER_IMAGE;
+it.skipIf(!dockerImage)('protects ignored attachments and rejects an inaccessible inventory on a Docker target', async () => {
+  const container = `shelf-legacy-protection-${process.pid}`;
+  execFileSync('docker', ['run', '--rm', '-d', '--network', 'none', '--name', container,
+    '--user', '65534:65534', dockerImage!, 'sleep', '180']);
+  fixture.container = container;
+  fixture.root = '/tmp/legacy-child';
+  try {
+    const connector = new DockerConnector(container);
+    await connector.exec('/tmp', 'git init -qb main /tmp/legacy-parent');
+    await connector.exec('/tmp/legacy-parent', "printf '/.agent/\\n' > .gitignore && git add .gitignore && git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture");
+    await connector.exec('/tmp/legacy-parent', 'git worktree add -qb legacy /tmp/legacy-child');
+    await expect(legacyCheckoutFiles(child)).resolves.toEqual([]);
+    await connector.exec(fixture.root, 'mkdir -p .agent/features/assets && printf synthetic > .agent/features/assets/diagram.html');
+    await expect(legacyCheckoutFiles(child)).resolves.toEqual(['.agent/features/assets/diagram.html']);
+    await connector.exec(fixture.root, 'chmod 000 .agent/features/assets');
+    await expect(legacyCheckoutFiles(child)).rejects.toThrow('Unable to verify');
+  } finally {
+    fixture.container = '';
+    execFileSync('docker', ['stop', container]);
+  }
+}, 45_000);

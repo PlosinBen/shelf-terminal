@@ -1,6 +1,8 @@
+import { IPC } from '../src/shared/ipc-channels';
+import { DELEGATION } from '../src/shared/agent-delegation';
 import { createWorktreeRetentionNote, expectWorktreeRetentionNote } from './fixtures/worktree-note';
 import { closeTestApp } from './helpers';
-import { connectToProject, worktreePanel, modalDismissed } from './helpers';
+import { connectToProject, openAgentFromProject, worktreePanel, modalDismissed } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { execFileSync } from 'child_process';
@@ -168,7 +170,49 @@ test.describe('finish worktree gate', () => {
     await expectWorktreeRetentionNote(page, BASE_ID, note);
   });
 
-  test('long-term child forces merge-only and is removed with its parent', async () => {
+  for (const operation of ['Finish', 'Abandon'] as const) {
+    test(`${operation} preserves a clean commit added while awaiting confirmation`, async ({}, info) => {
+      await page.locator('.sidebar-item.worktree-child').click();
+      await openAgentFromProject(page);
+      const gate = await app.evaluateHandle(({ ipcMain }, { prepare, confirm }) => {
+        const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+        const original = handlers.get(prepare)!;
+        const state = { entered: false, release: () => {} };
+        ipcMain.removeHandler(prepare);
+        ipcMain.handle(prepare, (event, request) => request.discard ? original(event, request) : false);
+        ipcMain.removeHandler(confirm);
+        ipcMain.handle(confirm, async () => {
+          state.entered = true;
+          await new Promise<void>(resolve => { state.release = resolve; });
+          return true;
+        });
+        return state;
+      }, { prepare: DELEGATION.IPC.PREPARE_CLOSE, confirm: IPC.DIALOG_CONFIRM });
+
+      const original = git(feature, ['rev-parse', 'HEAD']).trim();
+      await openCloseMenu(page, operation);
+      const popup = await worktreePanel(page);
+      await popup.getByRole('button', { name: operation, exact: true }).click();
+      await expect.poll(() => gate.evaluate(state => state.entered), { timeout: 15_000 }).toBe(true);
+      let advanced: string;
+      try {
+        git(feature, ['commit', '--allow-empty', '-m', 'Commit during confirmation']);
+        advanced = git(feature, ['rev-parse', 'HEAD']).trim();
+        expect(git(feature, ['status', '--porcelain'])).toBe('');
+      } finally {
+        await gate.evaluate(state => state.release());
+        await gate.dispose();
+      }
+      expect(advanced).not.toBe(original);
+      await expect(popup.locator('.worktree-error')).toContainText('Worktree source changed', { timeout: 3000 });
+      await popup.screenshot({ path: info.outputPath(`${operation.toLowerCase()}-source-changed.png`) });
+      expect(git(feature, ['rev-parse', 'HEAD']).trim()).toBe(advanced);
+      expect(git(base, ['rev-parse', 'refs/heads/feature']).trim()).toBe(advanced);
+      if (operation === 'Finish') expect(git(base, ['rev-parse', 'main']).trim()).toBe(original);
+    });
+  }
+
+  test('long-term child forces merge-only and is removed with its parent', async ({}, info) => {
     const child = page.locator('.sidebar-item.worktree-child');
     const pin = child.getByRole('img', { name: 'Long-term worktree' });
     await expect(pin).toHaveCount(0);
@@ -202,11 +246,13 @@ test.describe('finish worktree gate', () => {
     await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');
     expect(git(base, ['rev-parse', 'main'])).toBe(git(feature, ['rev-parse', 'HEAD']));
     await expect(page.evaluate(id => window.shelfApi.project.delete(id), SUB_ID)).rejects.toThrow(/Long-term worktree/);
-    const remove = await page.evaluate(id => window.shelfApi.git.worktreeRemove(id), SUB_ID);
+    const remove = await page.evaluate(async id => window.shelfApi.git.worktreeRemove(id, await window.shelfApi.worktree.source(id)), SUB_ID);
     expect(remove.ok).toBe(false);
     await page.locator('.sidebar-item:not(.worktree-child)', { hasText: 'Finish Base' }).click({ button: 'right' });
     await page.locator('.context-menu').getByRole('button', { name: 'Remove', exact: true }).click();
     const removeDialog = page.getByRole('dialog', { name: 'Remove Project' });
+    await expect(removeDialog.getByText(/Preserve legacy notes and attachments/)).toBeVisible();
+    await removeDialog.screenshot({ path: info.outputPath('keep-checkout-legacy-files.png') });
     await removeDialog.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(child).toHaveCount(0);
     expect(await page.evaluate(() => window.shelfApi.project.getAll())).toHaveLength(0);

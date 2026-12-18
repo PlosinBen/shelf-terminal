@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util';
+import type { WorktreeBranchCleanup, WorktreeSource } from '@shared/worktree';
+import { deleteConfirmedBranch, requireIntegratedSource } from '../worktree/delete-confirmed-branch';
 import { requireProjectAgentProvider } from '@shared/agent-providers';
 import { canAccessProjectFrame } from './main-frame';
 import { ipcMain } from 'electron';
@@ -8,10 +11,9 @@ import { IPC } from '@shared/ipc-channels';
 import { createConnector } from '../connector';
 import { checkBranchMerged } from '../worktree/branch-merged';
 import { mergeBackWithLock } from '../worktree/merge-service';
-import { shellSingleQuote } from '../connector/file-utils';
 import type {
   Connection, GitBranchInfo, WorktreeRemoveResult,
-  DeleteBranchResult, FinishMergeBackResult, BranchMergedInfo,
+  FinishMergeBackResult, BranchMergedInfo,
 } from '@shared/types';
 
 export function registerGitHandlers(): void {
@@ -99,42 +101,35 @@ export function registerGitHandlers(): void {
 
   ipcMain.handle(
     IPC.GIT_WORKTREE_REMOVE,
-    async (event, projectId: string, discardedPaths?: string[]): Promise<WorktreeRemoveResult> => {
+    async (event, projectId: string, expected: WorktreeSource, discardedPaths?: string[], cleanup?: WorktreeBranchCleanup): Promise<WorktreeRemoveResult> => {
       try {
         const { project, parent } = registeredCheckout(projectId);
         const authorized = () => canAccessProjectFrame(event, parent.id) || canAccessProjectFrame(event, project.id);
         if (!authorized()) throw new Error('Worktree deletion requires its Shelf project window');
         if (project.longTermWorktree) throw new Error('Turn off Long-term worktree before removing this checkout.');
         const initial = await inspectRegisteredCheckout(projectId);
+        if (!isDeepStrictEqual(initial.source, expected)) throw new Error('Worktree source changed before deletion. Review the checkout and retry.');
+        if (cleanup && (cleanup.kind === 'finish' ? typeof cleanup.target !== 'string' || !cleanup.target || cleanup.target === expected.branch
+          : cleanup.kind !== 'abandon' || typeof cleanup.force !== 'boolean')) throw new Error('Invalid worktree branch cleanup');
+        if (cleanup?.kind === 'finish') await requireIntegratedSource(initial.probe, parent.cwd, expected, cleanup.target);
         await requireLegacyCheckoutFilesHandled(project, discardedPaths);
         const latest = await inspectRegisteredCheckout(projectId);
         if (!authorized() || latest.project.longTermWorktree
-          || latest.project.featureNoteDir !== project.featureNoteDir || latest.project.parentProjectId !== parent.id
-          || JSON.stringify(latest.source) !== JSON.stringify(initial.source)) {
+          || latest.project.featureNoteDir !== project.featureNoteDir || latest.project.parentProjectId !== parent.id) {
           throw new Error('Worktree settings or checkout changed before deletion');
         }
+        if (!isDeepStrictEqual(latest.source, expected)) throw new Error('Worktree source changed before deletion. Review the checkout and retry.');
         await latest.probe.git(latest.parent.cwd, 'worktree', 'remove', '--', latest.source.identity.checkoutPath);
+        if (cleanup) {
+          try {
+            await deleteConfirmedBranch(latest.probe, latest.parent.cwd, expected, cleanup);
+          } catch (error) {
+            return { ok: true, branchError: 'Checkout removed. ' + (error instanceof Error ? error.message : String(error)) };
+          }
+        }
         return { ok: true };
       } catch (err: any) {
         return { ok: false, error: err?.message ?? String(err) };
-      }
-    },
-  );
-
-  ipcMain.handle(
-    IPC.GIT_DELETE_BRANCH,
-    async (
-      _event,
-      payload: { connection: Connection; cwd: string; branch: string; force?: boolean },
-    ): Promise<DeleteBranchResult> => {
-      try {
-        const connector = createConnector(payload.connection);
-        const flag = payload.force ? '-D' : '-d';
-        await connector.exec(payload.cwd, `git branch ${flag} ${shellSingleQuote(payload.branch)}`);
-        return { ok: true };
-      } catch (err: any) {
-        const msg = (err?.message ?? String(err)).replace(/^Error:\s*/, '');
-        return { ok: false, error: msg };
       }
     },
   );

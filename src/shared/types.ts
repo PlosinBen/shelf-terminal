@@ -498,6 +498,7 @@ export interface WorktreeAddResult {
 
 export interface WorktreeRemoveResult {
   ok: boolean;
+  branchError?: string;
   error?: string;
 }
 
@@ -507,11 +508,6 @@ export type WorktreeCloseKind = 'finish' | 'abandon';
 /** renderer→main result of the lock + ff-only merge-back step. */
 export interface FinishMergeBackResult {
   outcome: import('./worktree-merge').WorktreeMergeOutcome;
-  error?: string;
-}
-
-export interface DeleteBranchResult {
-  ok: boolean;
   error?: string;
 }
 

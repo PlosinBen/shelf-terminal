@@ -24,9 +24,10 @@ afterEach(() => {
 it('keeps the Shelf project when Main cannot safely delete its checkout', async () => {
   removal.mockReturnValue(project);
   const worktreeRemove = vi.fn().mockResolvedValue({ ok: false, error: 'Preserve original files and attachments.' });
-  vi.stubGlobal('window', { shelfApi: { git: { worktreeRemove } } });
+  const source = { commit: 'a'.repeat(40), branch: 'feature', identity: { checkoutPath: '/root-child', gitDir: '/git/child', commonDir: '/git' } };
+  vi.stubGlobal('window', { shelfApi: { git: { worktreeRemove }, worktree: { source: vi.fn().mockResolvedValue(source) } } });
   await expect(confirmProjectRemoval(project, true)).rejects.toThrow('Preserve original files and attachments');
-  expect(worktreeRemove).toHaveBeenCalledWith(project.projectId);
+  expect(worktreeRemove).toHaveBeenCalledWith(project.projectId, source);
   expect(emit).not.toHaveBeenCalled();
 });
 

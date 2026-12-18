@@ -18,6 +18,9 @@ export function registeredCheckout(projectId: string) {
   return { project, parent };
 }
 
+const INVENTORY_COMPLETE = 'shelf-legacy-inventory-complete';
+const INVENTORY_TRAILER = INVENTORY_COMPLETE + '\0';
+
 function records(output: string, prefix = ''): string[] {
   if (!output) return [];
   if (!output.endsWith('\0')) throw new Error('Incomplete file inventory');
@@ -45,12 +48,13 @@ function windowsInventory(parts: string[]): string {
   const literal = (value: string) => "'" + value.replace(/'/g, "''") + "'";
   if (parts.some(part => /[:*?"<>|]|[. ]$/.test(part))) throw new Error('Invalid saved directory on Windows');
   return powershellCommand(`
+    function Write-InventoryComplete { [Console]::Write('${INVENTORY_COMPLETE}' + [char]0) }
     $relative = '.'
     foreach ($part in @(${parts.map(literal).join(',')})) {
       $relative = Join-Path $relative $part
       try { $attributes = [IO.File]::GetAttributes($relative) }
-      catch [IO.FileNotFoundException] { exit 0 }
-      catch [IO.DirectoryNotFoundException] { exit 0 }
+      catch [IO.FileNotFoundException] { Write-InventoryComplete; exit 0 }
+      catch [IO.DirectoryNotFoundException] { Write-InventoryComplete; exit 0 }
       if (($attributes -band [IO.FileAttributes]::ReparsePoint) -or
           !($attributes -band [IO.FileAttributes]::Directory)) { exit 1 }
     }
@@ -68,6 +72,7 @@ function windowsInventory(parts: string[]): string {
         }
       }
     }
+    Write-InventoryComplete
   `);
 }
 
@@ -87,21 +92,25 @@ export async function legacyCheckoutFiles(project: Project): Promise<string[]> {
     // Check every scope segment before traversal. find's default physical walk
     // reports nested symlink entries but never observes their targets.
     const scopes = parts.map(part => quote('./' + part));
-    const script = `root=$(pwd -P) || exit 1
+    const script = `inventory_complete() { printf '%s\\000' ${quote(INVENTORY_COMPLETE)}; }
+    root=$(pwd -P) || exit 1
     for scope in ${scopes.join(' ')}; do
       if [ -L "$scope" ]; then exit 1; fi
-      if [ ! -e "$scope" ]; then exit 0; fi
+      if [ ! -e "$scope" ]; then inventory_complete; exit $?; fi
       if [ ! -d "$scope" ] || [ ! -r "$scope" ] || [ ! -x "$scope" ]; then exit 1; fi
       cd -P "$scope" || exit 1
     done
     expected="$root"/${quote(raw)}
     [ "$(pwd -P)" = "$expected" ] || exit 1
     find -P . ! -type d -print0 || exit 1
-    [ "$(pwd -P)" = "$expected" ]`;
+    [ "$(pwd -P)" = "$expected" ] || exit 1
+    inventory_complete`;
     const observed = await runtime.exec(source.identity.checkoutPath, windows ? windowsInventory(parts) : `sh -c ${quote(script)}`);
-    if (observed.stderr.trim()) throw new Error('Could not enumerate the saved directory');
+    if (observed.stderr.trim() || !observed.stdout.endsWith(INVENTORY_TRAILER)) {
+      throw new Error('Could not verify completion of the saved directory inventory');
+    }
     const prefix = windows ? './' + raw + '/' : './';
-    const localPaths = records(observed.stdout, prefix).map(path => windows ? path.slice(2) : raw + '/' + path.slice(2));
+    const localPaths = records(observed.stdout.slice(0, -INVENTORY_TRAILER.length), prefix).map(path => windows ? path.slice(2) : raw + '/' + path.slice(2));
     if (!localPaths.length) return [];
     const tracked = await probe.git(source.identity.checkoutPath, '--literal-pathspecs', 'ls-files', '--cached', '-z', '--', raw);
     const known = new Set(records(windows ? tracked.replace(/(\0)\r?\n$/, '$1') : tracked, raw + '/'));

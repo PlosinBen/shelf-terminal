@@ -1,10 +1,11 @@
 import { AUTOPILOT } from './autopilot';
 import { DELEGATION } from './agent-delegation';
 
+export const WORKTREE_PROPOSE_CREATE_OP = 'worktree.propose_create';
 export const RETIRED_WORKTREE_FILE_ARGS = ['note', 'notes', 'notePaths'] as const;
 
 export function checksRetiredWorktreeFiles(operation: string): boolean {
-  return operation === 'worktree.propose_create' || operation === AUTOPILOT.OP.CREATE
+  return operation === WORKTREE_PROPOSE_CREATE_OP || operation === AUTOPILOT.OP.CREATE
     || operation === AUTOPILOT.OP.ATTACH || operation === DELEGATION.OP.SEND || operation === DELEGATION.OP.START;
 }
 

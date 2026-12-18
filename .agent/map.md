@@ -147,6 +147,7 @@ title: shelf-terminal — Intent → File Index
 | Worktree preference preview | `../shared/worktree-agent-prefs.ts`, `agent/remote.ts`, provider `queryPreferenceOptions` | Model/effort options and bounded provider preparation |
 | Direct merge / UI merge coordination | `worktree/merge-service.ts`, `../shared/worktree-merge.ts` | Trusted project merge, lifecycle guard, shared repo lock, target validation and typed MCP receipt |
 | Finish merge-back | `worktree/merge-back.ts` | ff-only target advancement, feature/base dirty guards, non-ff rebase guidance |
+| Confirmed branch cleanup | `worktree/delete-confirmed-branch.ts` | Verified integration, checked-out branch checks and conditional ref deletion |
 | Legacy checkout protection | `worktree/legacy-checkout-files.ts` | 依既有 child 保存的目錄核對 checkout 身分、遞迴檔案與 Git index |
 | Branch merged check | `worktree/branch-merged.ts` | Computes merged/ahead state for Abandon branch-delete warning |
 | Per-repo finish lock | `worktree/repo-lock.ts` | In-process lock around the atomic “check target → fast-forward” merge-back step |

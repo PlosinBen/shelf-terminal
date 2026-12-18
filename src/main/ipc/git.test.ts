@@ -8,7 +8,7 @@ vi.mock('../projects/repository-provider', () => ({
   getProjectsRepository: () => ({ getAll: () => [], get: (id: string) => id === 'child' ? child : ({ id: 'p', cwd: '/repo', connection, allowedAgentProviders }) }),
 }));
 vi.mock('../worktree/reconcile', () => ({ inspectWorktreeTarget: () => ({
-  source: { identity: { checkoutPath: '/repo-feature' } },
+  source: confirmedSource,
   probe: { git: (cwd: string, ...args: string[]) => args[0] === 'rev-parse' ? '' :
     createConnector(connection).exec(cwd, args.map(arg => "'" + arg + "'").join(' ')) },
 }) }));
@@ -36,6 +36,9 @@ const { IPC } = await import('@shared/ipc-channels');
 let allowedAgentProviders: readonly import('@shared/agent-providers').AgentProvider[] | undefined;
 const connection = { type: 'local' } as unknown as Connection;
 
+const confirmedSource = { commit: 'a'.repeat(40), branch: 'feature', identity: {
+  checkoutPath: '/repo-feature', gitDir: '/repo/.git/worktrees/feature', commonDir: '/repo/.git',
+} };
 const child = { id: 'child', cwd: '/repo-feature', connection, parentProjectId: 'p' };
 beforeEach(() => {
   delete process.env.SHELF_TEST_MODE;
@@ -163,8 +166,17 @@ describe('GIT_WORKTREE_ADD startup selection', () => {
 });
 
 describe('GIT_WORKTREE_REMOVE', () => {
+  it('refuses a missing, changed, or mismatched confirmation without running Git removal', async () => {
+    for (const expected of [undefined, { ...confirmedSource, commit: 'b'.repeat(40) },
+      { ...confirmedSource, identity: { ...confirmedSource.identity, checkoutPath: '/other' } }]) {
+      await expect(handlers.get(IPC.GIT_WORKTREE_REMOVE)!({}, 'child', expected))
+        .resolves.toMatchObject({ ok: false, error: expect.stringContaining('Worktree source changed') });
+    }
+    expect(execCalls).toEqual([]);
+  });
+
   it('removes the worktree without --force so git can refuse dirty leftovers', async () => {
-    const res = await handlers.get(IPC.GIT_WORKTREE_REMOVE)!({}, 'child');
+    const res = await handlers.get(IPC.GIT_WORKTREE_REMOVE)!({}, 'child', confirmedSource);
 
     expect(res).toEqual({ ok: true });
     expect(execCalls).toEqual([
@@ -174,7 +186,7 @@ describe('GIT_WORKTREE_REMOVE', () => {
 
   it('returns a real Git refusal without forcing removal', async () => {
     execImpl = async () => { throw new Error('contains untracked files'); };
-    const result = await handlers.get(IPC.GIT_WORKTREE_REMOVE)!({}, 'child');
+    const result = await handlers.get(IPC.GIT_WORKTREE_REMOVE)!({}, 'child', confirmedSource);
     expect(result).toEqual({ ok: false, error: 'contains untracked files' });
     expect(execCalls).toHaveLength(1);
     expect(execCalls[0].cmd).not.toContain('--force');

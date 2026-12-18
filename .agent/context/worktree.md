@@ -120,7 +120,7 @@ Every invocation requires `development-flow`, `propose_worktree_create`, and `pr
 
 ## worktree#16 — Finish cleanup is optional for the whole worktree environment
 
-Only merge retains the checkout, branch, project and views. Full Finish checks legacy files before merge, then uses non-force removal after a successful fast-forward. Main rechecks the checkout before deletion. Long-term worktrees require Only merge. Root Notes and attachments survive child cleanup.
+Only merge retains the checkout, branch, project and views. Full Finish checks legacy files before merge, then uses non-force removal after a successful fast-forward. Main compares the live checkout identity, branch and commit to the confirmed source immediately before non-force removal. If branch cleanup was requested, Git deletes only the expected ref tip. Long-term worktrees require Only merge. Root Notes and attachments survive child cleanup.
 
 ## worktree#17 — Git discovery reconciles Shelf children without opening them  ·  [Decision]
 
@@ -166,7 +166,7 @@ The scan-error popover opens beside its warning on hover, keyboard focus or clic
 
 ## worktree#22 — Abandon requires fresh consent for legacy checkout files
 
-Abandon permits explicit discard after the user reviews the protected paths. Main rechecks the list before deletion. A changed list requires fresh consent. Remove Project and Autopilot Close block on protected files. A failure to verify the inventory blocks checkout deletion.
+Abandon permits explicit discard after the user reviews the protected paths. Main rechecks the list before deletion. A changed list requires fresh consent. Remove Project and Autopilot Close block on protected files. A failure to verify inventory completion blocks checkout deletion. The retired binding belongs to the saved child record. Removing the Shelf record while keeping the checkout prompts the user to preserve legacy files and attachments before rediscovery.
 
 ## worktree#23 — Direct merge returns the Git result and preserves the child environment  ·  [Decision]
 

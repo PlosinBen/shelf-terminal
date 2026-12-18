@@ -1,3 +1,4 @@
+import type { WorktreeBranchCleanup, WorktreeSource } from '@shared/worktree';
 import { METRICS_PRELOAD_ARGUMENT, type PerformanceMetricsApi } from '@shared/performance-metrics';
 import { AUTHORIZATION_IPC, type AuthorizationPane, type AuthorizationRequest } from '@shared/authorization';
 import type { AgentHistoryApi } from '@shared/agent-history';
@@ -239,10 +240,8 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
       ipcRenderer.invoke(IPC.GIT_CHECKOUT, { connection, cwd, branch }),
     worktreeAdd: (connection: any, cwd: string, branch: string, newBranch: boolean, startup?: WorktreeStartupOptions, projectId?: string) =>
       ipcRenderer.invoke(IPC.GIT_WORKTREE_ADD, { connection, cwd, branch, newBranch, startup, projectId }),
-    worktreeRemove: (projectId: string, discardedPaths?: string[]) =>
-      ipcRenderer.invoke(IPC.GIT_WORKTREE_REMOVE, projectId, discardedPaths),
-    deleteBranch: (connection: any, cwd: string, branch: string, force?: boolean) =>
-      ipcRenderer.invoke(IPC.GIT_DELETE_BRANCH, { connection, cwd, branch, force }),
+    worktreeRemove: (projectId: string, source: WorktreeSource, discardedPaths?: string[], cleanup?: WorktreeBranchCleanup) =>
+      ipcRenderer.invoke(IPC.GIT_WORKTREE_REMOVE, projectId, source, discardedPaths, cleanup),
     branchMerged: (connection: any, cwd: string, target: string, branch: string) =>
       ipcRenderer.invoke(IPC.GIT_BRANCH_MERGED, { connection, cwd, target, branch }),
 

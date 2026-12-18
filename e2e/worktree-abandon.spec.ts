@@ -245,12 +245,12 @@ test.describe('abandon worktree gate', () => {
     const note = await createWorktreeRetentionNote(page, SUB_ID);
     // The connected child's sidebar exposes Finish and Abandon. Call the real
     // Main IPC used by the Remove Project dialog's checkout deletion option.
-    const blocked = await page.evaluate(id => window.shelfApi.git.worktreeRemove(id), SUB_ID);
+    const blocked = await page.evaluate(async id => window.shelfApi.git.worktreeRemove(id, await window.shelfApi.worktree.source(id)), SUB_ID);
     expect(blocked).toMatchObject({ ok: false, error: expect.stringContaining('Preserve the original files and attachments') });
     expect(fs.existsSync(path.join(feature, rel))).toBe(true);
     await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(1);
     fs.renameSync(path.join(feature, rel), path.join(root, 'preserved-diagram.png'));
-    expect(await page.evaluate(id => window.shelfApi.git.worktreeRemove(id), SUB_ID)).toEqual({ ok: true });
+    expect(await page.evaluate(async id => window.shelfApi.git.worktreeRemove(id, await window.shelfApi.worktree.source(id)), SUB_ID)).toEqual({ ok: true });
     await page.evaluate(id => window.shelfApi.project.delete(id, [id]), SUB_ID);
     expect(fs.existsSync(feature)).toBe(false);
     expect(fs.existsSync(path.join(root, 'preserved-diagram.png'))).toBe(true);

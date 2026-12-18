@@ -1,3 +1,4 @@
+import { WORKTREE_PROPOSE_CREATE_OP } from '@shared/worktree-dispatch-compat';
 import { ownConversationRestore } from '../conversation-restore';
 import { CONSULTANT_ROLE, CONSULTATION_OP } from '@shared/agent-consultation';
 import { CODEX_PROVIDER } from '@shared/agent-providers';
@@ -686,7 +687,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     // Open the real New Worktree dialog without creating a checkout.
     if (step.startsWith('worktree_create:')) {
       const branch = step.slice('worktree_create:'.length).trim();
-      const res = await callMain('worktree.propose_create', { branch });
+      const res = await callMain(WORKTREE_PROPOSE_CREATE_OP, { branch });
       send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: `worktree_create ${JSON.stringify(res)}` });
       return;
     }

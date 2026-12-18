@@ -254,7 +254,7 @@ The latest project notice replaces the previous one. Worktree merge completion u
 
 ## Retired checkout directory
 
-The project codec preserves the old `featureNoteDir` field on load, save and backup restore. Existing child snapshots are read-only through project edits. Main uses a child's saved value only to protect files and attachments during checkout deletion. New and discovered children receive no binding. See [worktree#13](../context/worktree.md#worktree13--preserve-existing-child-checkout-files).
+The project codec preserves the old `featureNoteDir` field on load, save and backup restore. Existing child snapshots are read-only through project edits. Main uses a child’s saved value to protect local files and attachments during checkout deletion. Remove Project warns when it removes a binding while keeping the checkout, including removal of a parent with affected descendants. Rediscovery creates a new child without the saved scope. Preserve the originals and attachments before removing those Shelf records. New and discovered children receive no binding. See [worktree#13](../context/worktree.md#worktree13--preserve-existing-child-checkout-files).
 
 ## Automatic worktree creation
 

@@ -123,8 +123,7 @@ interface ShelfApi {
     checkDirty: (connection: import('../shared/types').Connection, cwd: string) => Promise<boolean>;
     checkout: (connection: import('../shared/types').Connection, cwd: string, branch: string) => Promise<{ ok: boolean; error?: string }>;
     worktreeAdd: (connection: import('../shared/types').Connection, cwd: string, branch: string, newBranch: boolean, startup?: import('../shared/worktree-child-config').WorktreeStartupOptions, projectId?: string) => Promise<import('../shared/types').WorktreeAddResult>;
-    worktreeRemove: (projectId: string, discardedPaths?: string[]) => Promise<import('../shared/types').WorktreeRemoveResult>;
-    deleteBranch: (connection: import('../shared/types').Connection, cwd: string, branch: string, force?: boolean) => Promise<import('../shared/types').DeleteBranchResult>;
+    worktreeRemove: (projectId: string, source: import('@shared/worktree').WorktreeSource, discardedPaths?: string[], cleanup?: import('@shared/worktree').WorktreeBranchCleanup) => Promise<import('../shared/types').WorktreeRemoveResult>;
     branchMerged: (connection: import('../shared/types').Connection, cwd: string, target: string, branch: string) => Promise<import('../shared/types').BranchMergedInfo>;
   };
   worktree: {

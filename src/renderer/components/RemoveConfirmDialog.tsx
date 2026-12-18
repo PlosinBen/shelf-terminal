@@ -13,7 +13,8 @@ export async function confirmProjectRemoval(confirmation: RemoveProjectConfirmat
     throw new Error('Project changed. Close this dialog and review the current removal targets.');
   }
   if (cleanWorktree && worktree) {
-    const result = await window.shelfApi.git.worktreeRemove(projectId);
+    const source = await window.shelfApi.worktree.source(projectId);
+    const result = await window.shelfApi.git.worktreeRemove(projectId, source);
     if (!result.ok) throw new Error(result.error ?? 'Could not remove the worktree checkout.');
   }
   emit(Events.REMOVE_PROJECT, projectId, { expectedProjectIds: [projectId, ...children.map(child => child.id)] });
@@ -69,6 +70,9 @@ export function RemoveProjectDialog({ confirmation, dismiss, confirm }: {
                   onChange={event => setCleanWorktree(event.target.checked)} />
                 Also delete worktree files
               </label>
+            )}
+            {(confirmation.descendantHasLegacyDirectory || (confirmation.retainedCheckoutHasLegacyDirectory && (!worktree || !cleanWorktree))) && (
+              <p>Preserve legacy notes and attachments before removing their Shelf records. Rediscovering a retained checkout creates a new record without its saved directory protection.</p>
             )}
             {error && <p role="alert">{error}</p>}
           </div>

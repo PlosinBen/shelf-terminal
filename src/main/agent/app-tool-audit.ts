@@ -1,9 +1,10 @@
+import { WORKTREE_PROPOSE_CREATE_OP } from '@shared/worktree-dispatch-compat';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import type { AgentEvent } from './types';
 
 const AUDITED_WORKTREE_APP_TOOLS: Record<string, string> = {
   [M.OP]: M.TOOL,
-  'worktree.propose_create': 'propose_worktree_create',
+  [WORKTREE_PROPOSE_CREATE_OP]: 'propose_worktree_create',
   'worktree.propose_finish': 'propose_worktree_finish',
 };
 

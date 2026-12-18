@@ -245,14 +245,12 @@ export function WorktreeCloseGate() {
       }
     }
 
-    const currentSource = await window.shelfApi.worktree.source(sub.id);
-    if (currentSource.commit !== source.commit || currentSource.branch !== source.branch ||
-        currentSource.identity.gitDir !== source.identity.gitDir || currentSource.identity.commonDir !== source.identity.commonDir) {
-      throw new Error('Worktree changed after merge; cleanup stopped. Rescan and retry.');
-    }
     // Teardown: remove the worktree dir, then delete the (now unchecked-out) branch.
     if (!await prepareDelegationClose(sub.tabs.filter(tab => tab.type === 'agent').map(tab => tab.id))) return;
-    const rm = await window.shelfApi.git.worktreeRemove(sub.id, discard);
+    const cleanup = isAbandon
+      ? (deleteBranch ? { kind: 'abandon', force: !(mergeInfo?.merged ?? false) } as const : undefined)
+      : { kind: 'finish', target } as const;
+    const rm = await window.shelfApi.git.worktreeRemove(sub.id, source, discard, cleanup);
     if (!rm.ok) {
       const msg = rm.error ?? 'failed to remove worktree';
       logCloseFailure({
@@ -270,30 +268,23 @@ export function WorktreeCloseGate() {
       setBusy(false);
       return;
     }
-    if (featureBranch && (!isAbandon || deleteBranch)) {
-      // finish → force is safe (commits live on target after the ff). abandon →
-      // force ONLY when the branch is unmerged (an intentional discard); a merged
-      // branch uses a safe -d so a wrong "merged" verdict fails loud, not silently.
-      const force = isAbandon ? !(mergeInfo?.merged ?? false) : true;
-      const del = await window.shelfApi.git.deleteBranch(parentConn, parentCwd, featureBranch, force);
-      if (!del.ok) {
-        // Worktree already gone; a leftover branch is a loud anomaly, not data loss.
-        const msg = del.error ?? 'worktree removed but branch delete failed';
-        logCloseFailure({
-          operation: state.kind,
-          subProjectId: state.subProjectId,
-          parentProjectId: parent.id,
-          featureBranch,
-          targetBranch: target,
-          parentCwd,
-          featureCwd,
-          failedStep: 'deleteBranch',
-          error: msg,
-        });
-        setError(msg);
-        setBusy(false);
-        return;
-      }
+    if (rm.branchError) {
+      // Worktree already gone; a leftover branch is a loud anomaly, not data loss.
+      const msg = rm.branchError;
+      logCloseFailure({
+        operation: state.kind,
+        subProjectId: state.subProjectId,
+        parentProjectId: parent.id,
+        featureBranch,
+        targetBranch: target,
+        parentCwd,
+        featureCwd,
+        failedStep: 'deleteBranch',
+        error: msg,
+      });
+      setError(msg);
+      setBusy(false);
+      return;
     }
 
     close();

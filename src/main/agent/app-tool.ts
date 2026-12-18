@@ -2,7 +2,7 @@ import { CONSULTATION_OP } from '@shared/agent-consultation';
 import { NOTE_ASSIGNMENT, noteAssignmentActionSchema, workNoteSelectionSchema } from '@shared/note-assignment';
 import type { AgentProvider } from '@shared/types';
 import type { ConsultationManager } from './consultation';
-import { withoutLegacyWorktreeFiles } from '@shared/worktree-dispatch-compat';
+import { WORKTREE_PROPOSE_CREATE_OP, withoutLegacyWorktreeFiles } from '@shared/worktree-dispatch-compat';
 import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
 import { WORKTREE_MERGE as M, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { BOARD_OP } from '@shared/agent-message-board';
@@ -450,7 +450,7 @@ const REGISTRY: Record<string, AppToolDef> = {
   // Worktree lifecycle mutations remain user-initiated UI. These proposal ops
   // only open the relevant UI, so the human still reviews and commits Create /
   // Finish; neither op runs git or creates/removes a worktree.
-  'worktree.propose_create': {
+  [WORKTREE_PROPOSE_CREATE_OP]: {
     safe: false,
     run: async (args, ctx) => {
       const projectId = ctx.projectId;

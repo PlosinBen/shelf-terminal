@@ -1,5 +1,5 @@
 import { CONSULTANT_ROLE, CONSULTATION_OP, CONSULTATION_TOOL, type AgentSessionRole } from '@shared/agent-consultation';
-import { checksRetiredWorktreeFiles, RETIRED_WORKTREE_FILE_ARGS } from '@shared/worktree-dispatch-compat';
+import { WORKTREE_PROPOSE_CREATE_OP, checksRetiredWorktreeFiles, RETIRED_WORKTREE_FILE_ARGS } from '@shared/worktree-dispatch-compat';
 import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
 import { NOTE_ASSIGNMENT, noteAssignmentActionSchema, workNoteFields } from '@shared/note-assignment';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
@@ -228,7 +228,7 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
     },
   },
   {
-    name: 'propose_worktree_create', description: PROPOSE_WORKTREE_CREATE_DESC, operation: 'worktree.propose_create',
+    name: 'propose_worktree_create', description: PROPOSE_WORKTREE_CREATE_DESC, operation: WORKTREE_PROPOSE_CREATE_OP,
     inputSchema: {
       branch: z.string().optional().describe('suggested new branch name'),
       ...workNoteFields,

@@ -25,3 +25,7 @@ export interface WorktreeSource {
   readonly branch: string | null;
   readonly identity: WorktreeIdentity;
 }
+
+export type WorktreeBranchCleanup =
+  | { kind: 'finish'; target: string }
+  | { kind: 'abandon'; force: boolean };
