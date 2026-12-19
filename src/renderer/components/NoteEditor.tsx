@@ -15,6 +15,7 @@ import { notePreview } from '../utils/note-preview';
 import { NoteDetails } from './NotesList';
 import { noteImageLinks, noteImageReference, unlinkNoteImage } from './note-image-references';
 import { linkSourceAttributes } from '@shared/link-open-intent';
+import { openAssignedWorker } from '../work-note-navigation';
 
 export interface NoteEditorHandle {
   /** Flush the latest draft or delete an empty note before leaving.
@@ -32,6 +33,8 @@ interface NoteEditorProps {
   sourceProject?: string;
   assignment?: NoteAssignmentView;
   statusBlocked?: boolean;
+  arrival?: { changed: boolean };
+  workNoteProjectName?: string;
   onAssignmentChanged?: () => void;
   /** Called when the editor wants to navigate back to the list
    *  (e.g. user toggled Done). Parent runs `close()` then unmounts us. */
@@ -49,6 +52,7 @@ function NoteAcceptanceButton({ label, reason, onClick }: { label: string; reaso
 
 export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function NoteEditor({
   projectId, noteId, onAfterSave, onRemoved, onRequestBack, isNew, author, sourceProject, assignment, statusBlocked, onAssignmentChanged,
+  arrival, workNoteProjectName,
 }, ref) {
   const data = window.shelfApi.notes;
   const acceptIssue = assignment && acceptanceIssue(assignment);
@@ -81,6 +85,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const discardDraftRef = useRef(false);
   const imageInputId = useId();
   const editButtonRef = useRef<HTMLButtonElement>(null);
+  const openedFromLink = useRef(!!arrival);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   type SavedSnapshot = { title: string; body: string; images: string[]; isDone: boolean };
@@ -114,6 +119,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       setTitleOverridden(n.title.length > 0);
       lastSavedRef.current = { title: n.title, body: n.body, images: n.images, isDone: n.isDone };
       requestAnimationFrame(() => {
+        if (cancelled || (openedFromLink.current && loadVersion === 0)) return;
         if (!isNew) editButtonRef.current?.focus();
         else textareaRef.current?.focus();
       });
@@ -435,6 +441,13 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const workerStatus = assignment && <span className="right-detail-assigned" data-running={assignmentStatus === 'Running'}>
     {assignment.worker.label} · {assignmentStatus}
   </span>;
+  const subtitle = assignment && !statusBlocked
+    ? <span className="right-detail-assigned" data-running={assignmentStatus === 'Running'}>
+      <button type="button" className="work-note-link" title={'Open Worker · ' + assignment.worker.label}
+        onClick={() => void openAssignedWorker(projectId, assignment)}>{assignment.worker.label} <span aria-hidden="true">↗</span></button>
+      {' · '}{assignmentStatus}
+    </span>
+    : workerStatus || (isDone ? 'Done' : undefined);
   const actionIssue = blocked ? 'Resolve the draft conflict before changing this note.' : statusBlocked
     ? 'Assignment status is unavailable.' : undefined;
   const trashIssue = actionIssue ?? (assignment ? 'Move to Trash becomes available after the assignment ends.' : undefined);
@@ -472,11 +485,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   </>;
 
   return (
-    <RightPanelDetail title={preview.title} editing={mode === 'edit'} inert={closing}
+    <RightPanelDetail title={preview.title} editing={mode === 'edit'} inert={closing} arrival={arrival}
       metadata={<><NoteDetails note={{ ...note, author, sourceProject, isDone: isDone && !assignment }} />
         {workerStatus && <div className="notes-details-worker">{workerStatus}</div>}
         {preview.title !== title && title && <div>{title}</div>}</>}
-      subtitle={workerStatus || (isDone ? 'Done' : undefined)} actions={actions}>
+      subtitle={workNoteProjectName ? <><div>{workNoteProjectName}</div>{subtitle}</> : subtitle} actions={actions}>
       {mode === 'edit' && <input className="notes-title-input" placeholder="Title" aria-label="Note title"
         readOnly={acceptancePending} maxLength={300} value={title}
         onChange={event => { setTitle(event.target.value); setTitleOverridden(true); }} />}

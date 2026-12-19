@@ -6,7 +6,7 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { closeTestApp, shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog, worktreePanel, globalRequestPanel, openAttentionAuthorization } from './helpers';
+import { closeTestApp, shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, selectTheme, stopDelegationDialog, worktreePanel, globalRequestPanel, openAttentionAuthorization } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../src/agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
@@ -921,10 +921,10 @@ test.describe('user-initiated worktree create', () => {
     await expect(save).toBeEnabled();
     await save.click();
     await expect(editor).toBeHidden();
-    await expect(panel.locator('.autopilot-facts')).toContainText('Fast-forward merge release');
 
     await mode('failed');
     await gear.click();
+    await expect(panel.locator('.autopilot-facts')).toContainText('Fast-forward merge release');
     await expect(editor.getByText(/Branch lookup rejected/)).toBeVisible();
     await merge.uncheck();
     await save.click();
@@ -998,7 +998,7 @@ test.describe('user-initiated worktree create', () => {
       return { x: action.x - toolbar.x, y: action.y - toolbar.y, width: action.width, height: action.height };
     };
     const position = await layout();
-    const facts = header.locator('.autopilot-facts');
+    const facts = editor.locator('.autopilot-facts');
     const heading = header.locator('.autopilot-heading strong');
     await expect(paused).toHaveCount(0);
     await pause.hover();
@@ -1088,7 +1088,10 @@ test.describe('user-initiated worktree create', () => {
     await expect(sidebar.getByText('0 workers', { exact: true })).toHaveCount(1);
     await expect(sidebar.locator('.autopilot-worker')).toHaveCount(0);
     await expect(active.locator('.autopilot-heading strong')).toHaveText('WT Base / ' + longName);
+    await expect(active.locator('.autopilot-facts')).toHaveCount(0);
+    await active.getByRole('button', { name: 'Autopilot permissions' }).click();
     await expect(active.locator('.autopilot-facts')).toContainText('Fast-forward merge main');
+    await active.getByRole('button', { name: 'Cancel' }).click();
     await expect(active.getByRole('button', { name: 'Pause reports' })).toBeInViewport();
     await expect(active.getByRole('button', { name: 'Autopilot permissions' })).toBeInViewport();
     await expect(active).toHaveCSS('border-radius', '0px');
@@ -1427,7 +1430,7 @@ test.describe('user-initiated worktree create', () => {
     });
   }
 
-  test('project creation and parent permissions govern attaching, merging and closing workers', async () => {
+  test('project creation and parent permissions govern attaching, merging and closing workers', async ({}, info) => {
     test.setTimeout(100_000);
     fs.appendFileSync(path.join(repo, '.git/info/exclude'), '\n.agent/\n');
     await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
@@ -1467,6 +1470,25 @@ test.describe('user-initiated worktree create', () => {
     await expect(workersToggle).toHaveAttribute('aria-expanded', 'false');
     await workersToggle.click();
     await expect(panel.locator('.autopilot-worker:visible')).toHaveCount(2);
+    await selectTheme(page, 'tokyo-night');
+    await panel.getByRole('button', { name: 'feature/second', exact: true }).click();
+    const previousWorker = page.getByRole('group', { name: 'feature/second', exact: true });
+    await expect(previousWorker).toHaveClass(/active/);
+    const activeHighlights = await previousWorker.evaluate(row => {
+      const animations = row.getAnimations().filter(animation => animation.constructor === Animation);
+      for (const animation of animations) animation.pause();
+      return animations.length;
+    });
+    expect(activeHighlights).toBe(1);
+    await expect(page.locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
+    await panel.getByRole('button', { name: 'feature/pilot', exact: true }).click();
+    await expect(page.locator('.sidebar-item.active')).toContainText('feature/pilot');
+    expect(await previousWorker.evaluate(row => row.getAnimations()
+      .filter(animation => animation.constructor === Animation).length)).toBe(0);
+    await expect(page.locator('.tab.active .tab-activate')).toBeFocused();
+    await expect(page.locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
+    await page.screenshot({ path: info.outputPath('tokyo-night-switch-worker.png'), scale: 'css' });
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
     const child = (await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks))[0].workers.find(w => w.label.includes('second'))!;
     expect(child).toBeTruthy();
     const note = await createWorktreeRetentionNote(page, child.projectId);
@@ -1869,6 +1891,7 @@ test.describe('user-initiated worktree create', () => {
       const child = (await window.shelfApi.project.getAll()).find(p => p.worktreeBranch === 'feature/worker-default');
       return child && Object.values(child.agentViews)[0].prefs;
     })).toMatchObject({ model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' });
+    await page.getByRole('button', { name: 'Worker information · feature/worker-default' }).click();
     await expect(page.locator('.autopilot-worker-agent')).toContainText('(' + FAKE_WORKTREE_MODEL.PRO + ')');
     expect(await page.evaluate(async () => (await window.shelfApi.project.getAll())[0].agentViews)).toEqual(parent);
   });
@@ -2029,14 +2052,14 @@ test.describe('user-initiated worktree create', () => {
     await expect(error).toHaveText('Child rejected the selected worktree model');
     await expect(error).toHaveText('Default child model rejected max effort');
     await expect(status).toHaveText('Error');
-    await expect(details).toContainText('2 reports');
+    await expect(details).toHaveAccessibleName(/2 reports/);
     await page.screenshot({ path: info.outputPath('worker-retry-error.png') });
     await overlay.getByRole('button', { name: 'Retry with default effort', exact: true }).click();
     await expect((await activeProject()).locator('.agent-msg-reply:visible').filter({ hasText: 'Work Note:' })).toHaveCount(1);
     expect(await relation()).toMatchObject({ id, autopilot: { waiting: false, ended: false } });
     await expect(status).toHaveText(/Running|Idle/);
     await expect(error).toHaveCount(0);
-    await expect(details).toContainText('2 reports');
+    await expect(details).toHaveAccessibleName(/2 reports/);
     await page.screenshot({ path: info.outputPath('worker-recovered.png') });
   });
 
@@ -2586,14 +2609,12 @@ test.describe('user-initiated worktree create', () => {
     const b = cards.filter({ hasText: 'pilot-b' });
     async function expectWorkerIndent(card: Locator) {
       const title = card.locator('.autopilot-worker-title');
-      const agent = card.locator('.autopilot-worker-agent');
       const chevron = card.locator('.autopilot-worker-line .autopilot-chevron');
       const guideRight = await card.evaluate(row => {
         const elbow = getComputedStyle(row, '::after');
         return row.getBoundingClientRect().left + parseFloat(elbow.left) + parseFloat(elbow.width);
       });
       const branchLeft = (await title.boundingBox())!.x;
-      expect(branchLeft).toBeCloseTo((await agent.boundingBox())!.x);
       expect(branchLeft - guideRight).toBeGreaterThan(0);
       expect(branchLeft - guideRight).toBeLessThanOrEqual(16);
       const arrow = (await chevron.boundingBox())!;

@@ -218,10 +218,6 @@ export async function queryGitReview(runtime: GitRuntime, cwd: string, request: 
       || path.split('/').some(part => !part || part === '.' || part === '..' || part.toLowerCase() === '.git'))) {
       throw new Error('Invalid Git path.');
     }
-    if (/^(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|Gemfile\.lock|composer\.lock|deno\.lock|flake\.lock|Pipfile\.lock|poetry\.lock|uv\.lock)$/i.test(file.path.split('/').at(-1) ?? '')) {
-      return notice('Diff preview is skipped for lockfiles.');
-    }
-
     const untrackedPath = async (excludeIgnored: boolean) => {
       const excludes = excludeIgnored ? ['--exclude-standard'] : [];
       return (await git(['ls-files', '--others', ...excludes, '-z', '--', file.path])) === file.path + '\0';

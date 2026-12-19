@@ -65,14 +65,14 @@ it('hides Intervene only for the Unknown worker and restores it when the worker 
   setDelegations([disconnected, connected]);
   const unavailable = renderPanel();
   expect(workerRow(unavailable, 'disconnected')).toContain('Unknown');
-  expect(workerRow(unavailable, 'disconnected')).not.toContain('>Intervene</button>');
+  expect(workerRow(unavailable, 'disconnected')).not.toContain('aria-label="Intervene"');
   expect(workerRow(unavailable, 'disconnected')).toContain('aria-label="Stop delegation for disconnected"');
-  expect(workerRow(unavailable, 'connected')).toContain('>Intervene</button>');
+  expect(workerRow(unavailable, 'connected')).toContain('aria-label="Intervene"');
 
   setDelegations([{ ...disconnected, spike: { ...disconnected.spike, available: true } }, connected]);
   const recovered = renderPanel();
-  expect(workerRow(recovered, 'disconnected')).toContain('>Intervene</button>');
-  expect(workerRow(recovered, 'connected')).toContain('>Intervene</button>');
+  expect(workerRow(recovered, 'disconnected')).toContain('aria-label="Intervene"');
+  expect(workerRow(recovered, 'connected')).toContain('aria-label="Intervene"');
 });
 
 it('keeps release available for each registered status and leaves only report actions on ended history', () => {
@@ -103,12 +103,12 @@ it('keeps release available for each registered status and leaves only report ac
     ['saved', 'Unknown'], ['disconnected', 'Disconnected'], ['errored', 'Error'], ['waiting', 'Waiting'],
     ['idle', 'Idle'], ['running', 'Running'], ['intervention', 'User intervention'], ['suspended', 'Unknown'],
   ]) {
-    expect(workerRow(unavailable, id)).toContain('> ' + status + '</span>');
+    expect(workerRow(unavailable, id)).toContain('>' + status + '</span>');
     expect(workerRow(unavailable, id)).toContain('aria-label="Stop delegation for ' + id + '"');
     expect(workerRow(unavailable, id)).not.toContain('autopilot-intervention');
   }
-  expect(workerRow(connected, 'waiting')).toContain('disabled="">Intervene');
-  expect(workerRow(connected, 'intervention')).toContain('>End intervention</button>');
+  expect(workerRow(connected, 'waiting')).toContain('disabled=""');
+  expect(workerRow(connected, 'intervention')).toContain('aria-label="End intervention"');
   expect(workerRow(unavailable, 'report')).toContain('Send this report');
   expect(workerRow(unavailable, 'report')).not.toContain('Stop delegation');
 });
@@ -122,7 +122,7 @@ it('shows saved coordination and execution status in the worker row', () => {
   const markup = renderPanel(false);
   expect(markup).not.toContain('Task actions');
   expect(markup.match(/Test worker controls/g)).toHaveLength(2);
-  expect(workerRow(markup, 'connected')).toContain('> Awaiting resume</span>');
+  expect(workerRow(markup, 'connected')).toContain('>Awaiting resume</span>');
   expect(workerRow(markup, 'connected')).toContain('Execution status: Idle');
   expect(workerRow(markup, 'saved')).not.toContain('Execution status');
   expect(workerRow(markup, 'saved')).toContain('Resume coordination for 2 workers');

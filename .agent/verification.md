@@ -46,6 +46,8 @@ Autopilot worker 授權由 `e2e/agent-delegation.spec.ts` 核對選擇、取消�
 
 `e2e/agent-delegation.spec.ts` 在隔離 Electron profile 和 HOME 驗證 Parent 建立含附件的根 Notes、child 經 app-tool 讀寫、重啟後讀回及預覽。結構化派工案例確認同一 Worker 同時保有多份工作 Note，參考 Note 不成為指派，重啟後可收回離線 Worker 的工作並驗收另一份。Autopilot task store unit test 涵蓋跨重啟保存、指派互斥、接手與確定未送達的回復。
 
+`e2e/agent-delegation.spec.ts` 的 Worker ↔ Note 導覽案例使用隔離的本機專案與 fake provider。案例從 Delegation active、Worker 右鍵和 Autopilot 開啟指派，核對鍵盤焦點、跨專案保留工作區、失敗的草稿保存、重複點擊捲動、減少動態效果，以及導覽前後的指派和介入狀態。受控區測試涵蓋無 Note、單份與多份的常態兩行、展開 Autopilot 讀取進度，以及以舊手動委派快照核對行內進度。多份選單核對觸發鈕相交、垂直間隔、640 CSS px 視窗靠邊限制與 Escape 回焦。Tokyo Night 截圖包含 280、340 和 400 CSS px 的右側欄。
+
 同一 E2E 結構化派工案例經正式 app-tool 橋接驗證 Assigned 查詢、Parent 追加、拒絕舊輪次與過期 revision、Worker 重讀後回報、退回再派後的最新 round 及離線驗收。Root Notes service unit test 在同一佇列覆蓋追加排先於提交、提交排隊後換手、根專案移除的最後重驗，以及驗收意圖、Markdown、解除指派三個落盤階段的失敗復原。
 
 `e2e/agent-delegation.spec.ts` 核對 parent 的回報提醒與直接回報卡、LLM 喚醒及 worker 任務氣泡。`e2e/worktree-manual-create.spec.ts` 的手動接續案例核對 parent 的 task resume 卡。`e2e/agent-consultation.spec.ts` 核對結論卡的 provider 標籤、摘要、收合與持久化。三個 spec 均保存對應的 Electron 截圖。
@@ -595,6 +597,8 @@ The Settings layout spec checks the Agent tab’s separate Worker Permissions co
 Mocha 和 Latte 的 400px 欄寬案例核對 subject 提示向下展開時與整列相距 4px，窄欄案例核對向上展開時的 4px 間距。兩個主題的 hover 截圖 `git-commit-tooltip.png` 存於各自的 Playwright test output。
 
 Changes 案例在同一 renderer 比對 Unified 與 Git 面板 Changes 的選取樣式，核對外框、按鈕邊線、分隔線、metadata 與新增行號色，並核對滑鼠和 Tab 聚焦時的外框差異。Changes 和提交詳情都覆蓋 Escape 與關閉鈕回到原列，再開啟另一檔案。Playwright test output 包含 Git 面板參照、Unified、帶鍵盤焦點的 Split 和窄版 overlay 的截圖。
+
+Lockfile E2E 以隔離的合成 `package-lock.json` 核對 Changes 和 Commits 的兩處版本變更，並保存各自的 Unified 與 Split Electron 截圖。`src/main/connector/git-review.test.ts` 驗證超過 256 KiB 的原檔仍能預覽兩行改動，也核對未追蹤的文字 lockfile，以及二進位、patch 位元組數和行數限制。
 
 `npm run test:e2e -- e2e/git-readonly-panel.spec.ts e2e/workspace-controls.spec.ts e2e/notes.spec.ts` 核對 Changes 的分區與 HEAD 到磁碟比較、初始和 merge commit、手動刷新、窄窗、Escape 回焦與延遲回應。加入 `SHELF_E2E_GIT_DOCKER=1` 可在 Docker 目標 checkout 驗證讀取、提交與過大 diff 提示，需要 Docker daemon 與可取得 `golang:1.26-bookworm`。加入 `SHELF_E2E_GIT_SSH=1` 可透過 Docker 內的 OpenSSH Server 核對未連線、認證後刷新及遠端路徑，需 Unix host、Docker、OpenSSH 及可在容器安裝 Git。`src/main/connector/git-review.test.ts` 使用隔離 Git worktree，另核對目標端的 stdout 上限及 transport 逾時。
 

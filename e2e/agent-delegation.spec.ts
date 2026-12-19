@@ -1,10 +1,10 @@
-import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { closeTestApp, connectToProject, projectPage, selectedProjectPage, openAgentTab, selectTheme, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
+import { closeTestApp, connectToProject, projectContents, projectPage, selectedProjectPage, openAgentTab, selectTheme, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
 import { FAKE_STOP, FAKE_TEST_ENV } from '../src/agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { CONSULTATION_OP } from '../src/shared/agent-consultation';
@@ -14,6 +14,7 @@ import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-muta
 import { NOTE_ASSIGNMENT, type WorkNoteSelection } from '../src/shared/note-assignment';
 import { AutopilotTasks } from '../src/main/agent/autopilot-tasks';
 import { NOTES_OP } from '../src/shared/markdown-note';
+import { IPC } from '../src/shared/ipc-channels';
 
 async function holdNativeConfirmation(app: ElectronApplication) {
   return app.evaluateHandle(({ dialog }) => {
@@ -63,8 +64,12 @@ test.describe('unified Autopilot takeover', () => {
     const env = { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.com' };
     const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, env });
     git('init', '-b', 'main'); git('commit', '--allow-empty', '-m', 'init'); git('worktree', 'add', '-b', 'spike', child);
-    fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'base', name: 'Delegation Base', cwd: repo,
-      connection: { type: 'local' }, maxTabs: 5, defaultTabs: [{ name: 'Terminal' }] }]));
+    const market = path.join(root, 'market');
+    fs.mkdirSync(market);
+    fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([
+      { id: 'base', name: 'Delegation Base', cwd: repo, connection: { type: 'local' }, maxTabs: 5, defaultTabs: [{ name: 'Terminal' }] },
+      { id: 'market', name: 'Market', cwd: market, connection: { type: 'local' }, maxTabs: 5, defaultTabs: [{ name: 'Terminal' }] },
+    ]));
     await launch();
     const parent = await connectToProject(page);
     await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(1);
@@ -119,6 +124,207 @@ test.describe('unified Autopilot takeover', () => {
     await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
     return (await page.evaluate(() => window.shelfApi.delegation.current()))[0];
   }
+  test('locates assigned Work Notes and Worker conversations without changing delegation', async ({}, info) => {
+    await page.setViewportSize({ width: 1600, height: 840 });
+    await selectTheme(page, 'tokyo-night');
+    const notes = await page.evaluate(async () => {
+      const first = (await window.shelfApi.notes.quickCreate('base',
+        '# Backup comparison\n\n' + 'Review the current backup and verify the preview.\n\n'.repeat(80)))!;
+      const second = (await window.shelfApi.notes.quickCreate('base', '# Sidebar spacing\n\nConfirm the sidebar row height.'))!;
+      const reference = (await window.shelfApi.notes.quickCreate('base', '# Sidebar design\n\nReference layout.'))!;
+      return [first, second, reference].map(({ id, revision }) => ({ id, revision }));
+    });
+    const [first, second, reference] = notes;
+    const entry = await selectAndStart('structured-first', { workNote: first, referenceNotes: [reference] });
+    await spike();
+    const incoming = page.locator('.agent-view:visible').getByTestId('delegation-panel');
+    const sidebarRow = page.locator('.sidebar-item.worktree-child');
+    const notesPanel = page.getByRole('complementary', { name: 'Notes' });
+    const heading = notesPanel.getByRole('heading', { name: 'Backup comparison' });
+    const workerLink = notesPanel.getByRole('button', { name: 'spike' });
+    const screenshot = (name: string) => page.screenshot({ path: info.outputPath(name + '.png'), scale: 'css' });
+    const snapshot = () => page.evaluate(async () => ({
+      assignments: await window.shelfApi.autopilot.noteAssignments('base'),
+      delegations: (await window.shelfApi.delegation.current()).map(({ id, intervening }) => ({ id, intervening })),
+    }));
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
+    const before = await snapshot();
+    const single = incoming.getByRole('button', { name: 'Backup comparison' });
+    await expect(single).toBeVisible();
+    await expect(incoming.locator('.delegation-card > :visible')).toHaveCount(2);
+    await expect(single.locator('svg')).toBeVisible();
+    await screenshot('tokyo-night-single');
+    await single.press('Enter');
+    await expect(heading).toBeFocused();
+    await expect(workerLink).toBeVisible();
+    const scroll = notesPanel.locator('.right-detail-scroll');
+    await scroll.evaluate(el => { el.scrollTop = 300; });
+    await single.click();
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(300);
+    await scroll.evaluate(el => { el.scrollTop = 0; });
+    await workerLink.click();
+    await expect(page.locator('.tab.active .tab-activate')).toBeFocused();
+    await expect(page.locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
+    expect(await snapshot()).toEqual(before);
+
+    await main();
+    await sendAgentPrompt(await activeProject(), `apptool:${DELEGATION.OP.SEND}:${JSON.stringify({
+      delegationId: entry.id, content: 'delegation_auto:structured-second', workNote: second, referenceNotes: [reference],
+    })}`);
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('2 reports');
+    await spike();
+    const multi = incoming.getByRole('button', { name: '2 Work Notes' });
+    await multi.press('Enter');
+    const picker = incoming.getByRole('dialog', { name: '2 Work Notes' });
+    await expect(picker.getByRole('button', { name: 'Backup comparison' })).toBeFocused();
+    const checkPickerPosition = async () => {
+      const { width, height } = page.viewportSize()!;
+      const trigger = (await multi.boundingBox())!;
+      const menu = (await picker.boundingBox())!;
+      expect(menu.x + menu.width).toBeGreaterThan(trigger.x);
+      expect(menu.x).toBeLessThan(trigger.x + trigger.width);
+      expect(menu.x).toBeGreaterThanOrEqual(0);
+      expect(menu.x + menu.width).toBeLessThanOrEqual(width);
+      expect(menu.y).toBeGreaterThanOrEqual(0);
+      expect(menu.y + menu.height).toBeLessThanOrEqual(height);
+      const gap = Math.max(menu.y - trigger.y - trigger.height, trigger.y - menu.y - menu.height);
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(8);
+    };
+    await checkPickerPosition();
+    await expect(incoming.locator('.delegation-card > :visible')).toHaveCount(2);
+    await expect(multi.locator('svg')).toBeVisible();
+    await screenshot('tokyo-night-multiple');
+    await page.keyboard.press('Escape');
+    await expect(multi).toBeFocused();
+    await notesPanel.getByRole('button', { name: 'Close Notes' }).click();
+    await expect(notesPanel).toBeHidden();
+    await sidebar().getByRole('button', { name: 'Close Autopilot' }).click();
+    await page.setViewportSize({ width: 640, height: 540 });
+    await multi.press('Enter');
+    await expect(picker.getByRole('button', { name: 'Backup comparison' })).toBeFocused();
+    await checkPickerPosition();
+    const narrowMenu = (await picker.boundingBox())!;
+    expect(narrowMenu.x + narrowMenu.width).toBeCloseTo(632);
+    await screenshot('tokyo-night-multiple-narrow');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1600, height: 840 });
+    await openSidebar();
+    await multi.press('Enter');
+    await expect(picker.getByRole('button', { name: 'Backup comparison' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(notesPanel.getByRole('heading', { name: 'Sidebar spacing' })).toBeFocused();
+    const row = panel().locator('.autopilot-worker');
+    const toggle = row.locator('.autopilot-worker-toggle');
+    await expect(row.locator('.autopilot-worker-status')).toBeVisible();
+    await screenshot('tokyo-night-autopilot-collapsed');
+    await toggle.click();
+    await expect(row.locator('.delegation-progress')).toContainText('Checking structured-second');
+    await row.getByRole('button', { name: /Worker information/ }).click();
+    await expect(row.getByRole('button', { name: /Sidebar design/ })).toBeVisible();
+    await screenshot('tokyo-night-worker-info');
+    await page.keyboard.press('Escape');
+    await panel().getByRole('button', { name: 'Autopilot permissions' }).click();
+    await expect(panel().locator('.autopilot-facts')).toContainText('Worktree cleanup Off');
+    await screenshot('tokyo-night-project-info');
+    await panel().getByRole('button', { name: 'Cancel' }).click();
+
+    const resize = async (pane: Locator, width: number) => {
+      const handle = (await pane.getByRole('separator').boundingBox())!;
+      const current = (await pane.boundingBox())!.width;
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + 25);
+      await page.mouse.down();
+      await page.mouse.move(handle.x + handle.width / 2 + current - width, handle.y + 25);
+      await page.mouse.up();
+      await expect(pane).toHaveCSS('width', width + 'px');
+      await expect.poll(() => pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    };
+    await row.getByRole('button', { name: 'Backup comparison' }).click();
+    await expect(heading).toBeFocused();
+    await screenshot('tokyo-night-autopilot-expanded');
+    for (const width of [400, 340, 280]) {
+      await resize(sidebar(), width);
+      await resize(notesPanel, width);
+      await screenshot('tokyo-night-expanded-' + width);
+    }
+    await page.getByRole('group', { name: 'Market', exact: true }).click();
+    const marketConversation = await connectToProject(page);
+    await openAgentTab(marketConversation);
+    await sendAgentPrompt(marketConversation, 'text:Market workspace is ready');
+    await expect(marketConversation.locator('.agent-msg-reply:visible')).toContainText('Market workspace is ready');
+    const market = page.locator('.terminal-section');
+    await expect(market).toHaveAttribute('data-active-project-id', 'market');
+    await notesPanel.getByRole('button', { name: 'Close Notes' }).click();
+    await expect(notesPanel).toBeHidden();
+    const draftNote = await page.evaluate(() => window.shelfApi.notes.quickCreate('market', 'Market draft'));
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    await notesPanel.getByRole('button', { name: 'Market draft' }).click();
+    await notesPanel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await app.evaluate(({ ipcMain }, { channel, noteId }) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, payload) => {
+        if (payload.noteId === noteId && payload.patch.body === 'Keep my draft') throw new Error('Injected navigation save failure');
+        return original(event, payload);
+      });
+    }, { channel: IPC.NOTES_UPDATE, noteId: draftNote!.id });
+    const draft = notesPanel.getByRole('textbox', { name: 'Markdown body' });
+    await draft.fill('Keep my draft');
+    await row.getByRole('button', { name: 'Backup comparison' }).click();
+    await expect(notesPanel.getByRole('alert')).toContainText('Injected navigation save failure');
+    await expect(draft).toHaveValue('Keep my draft');
+    await draft.fill('Persist and leave Market');
+    await sidebarRow.click({ button: 'right' });
+    const menu = page.getByRole('group', { name: 'Project actions' });
+    const openFromMenu = menu.getByRole('button', { name: 'Open Work Note' });
+    await expect(openFromMenu).toBeVisible();
+    await screenshot('tokyo-night-worker-context-menu');
+    await openFromMenu.click();
+    await page.getByRole('group', { name: 'Work Notes' }).getByRole('button', { name: 'Backup comparison' }).click();
+    await expect(heading).toBeFocused();
+    await expect(market).toHaveAttribute('data-active-project-id', 'market');
+    await expect(notesPanel.getByText('Delegation Base', { exact: true }).first()).toBeVisible();
+    await expect.poll(() => page.evaluate(id => window.shelfApi.notes.getRoot('market', id), draftNote!.id))
+      .toMatchObject({ body: 'Persist and leave Market' });
+    await screenshot('tokyo-night-cross-project');
+    const beforeReturn = await snapshot();
+    await workerLink.click();
+    await expect(sidebarRow).toHaveClass(/active/);
+    await expect(page.locator('.tab.active .tab-activate')).toBeFocused();
+    await screenshot('tokyo-night-worker-arrival');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await multi.click();
+    await picker.getByRole('button', { name: 'Sidebar spacing' }).click();
+    await expect(notesPanel.getByRole('heading', { name: 'Sidebar spacing' })).toBeFocused();
+    expect(await scroll.evaluate(el => el.getAnimations().length)).toBe(0);
+    expect(await notesPanel.evaluate(el => el.getAnimations().length)).toBe(1);
+    expect(await snapshot()).toEqual(beforeReturn);
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, () => {
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, original);
+        return [];
+      });
+    }, AUTOPILOT.IPC.NOTE_ASSIGNMENTS);
+    await workerLink.click();
+    await expect(page.getByText('The Work Note assignment has changed.', { exact: false })).toBeVisible();
+    await expect(notesPanel.getByRole('heading', { name: 'Sidebar spacing' })).toBeVisible();
+    expect(await snapshot()).toEqual(beforeReturn);
+    await page.getByRole('group', { name: 'Market', exact: true }).click();
+    await notesPanel.getByRole('button', { name: 'Back to Notes', exact: true }).click();
+    await expect(notesPanel.getByRole('button', { name: /Market draft|Persist and leave Market/ })).toBeVisible();
+    await page.setViewportSize({ width: 1600, height: 350 });
+    const pilotScroll = sidebar().locator('.autopilot-sidebar-body');
+    await pilotScroll.evaluate(el => { el.scrollTop = 40; });
+    await expect.poll(() => pilotScroll.evaluate(el => el.scrollTop)).toBe(40);
+    await row.getByRole('button', { name: 'Backup comparison' }).click();
+    await expect(heading).toBeFocused();
+    await expect.poll(() => pilotScroll.evaluate(el => el.scrollTop)).toBe(40);
+  });
   test('delivers a waiting Consult before an Autopilot reminder', async () => {
     const entry = await selectAndStart();
     await expect(page.evaluate(({ projectId, kind, field }) => window.shelfApi.project.update(projectId, {
@@ -220,6 +426,8 @@ test.describe('unified Autopilot takeover', () => {
     await expect(intervene).toBeVisible();
     await expect(title).toHaveText('spike');
     const modelLabel = panel().locator('.autopilot-worker-agent');
+    const workerInfo = panel().getByRole('button', { name: 'Worker information · spike' });
+    await workerInfo.click();
     await expect(modelLabel).toContainText(entry.spike.displayName);
     const model = 'fake-runtime-worker-model-' + 'long-unbroken-model-'.repeat(5) + 'end';
     const workerPage = await projectPage(page, entry.spike.projectId);
@@ -228,6 +436,7 @@ test.describe('unified Autopilot takeover', () => {
       requestId: 'worker-model-change', key: 'model', value: model,
     }), { tabId: entry.spike.tabId, model });
     await expect(modelLabel).toContainText(`(${model})`);
+    await page.keyboard.press('Escape');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     const listToggle = panel().locator('.autopilot-list-toggle');
     const chevron = toggle.locator('.autopilot-chevron');
@@ -287,24 +496,20 @@ test.describe('unified Autopilot takeover', () => {
     await page.mouse.move(handle.x + handle.width / 2 + width - 280, handle.y + 25);
     await page.mouse.up();
     await expect.poll(async () => (await sidebar().boundingBox())?.width).toBe(280);
+    await expect(count).toBeHidden();
+    await expect(toggle).toHaveAccessibleName(/2 reports/);
     const stop = panel().getByRole('button', { name: 'Stop delegation for spike' });
     const workerLayout = async (action: typeof intervene) => {
       const bounds = (await summary.boundingBox())!;
       const branch = (await title.boundingBox())!;
-      const report = (await count.boundingBox())!;
-      const provider = (await modelLabel.boundingBox())!;
       const intervention = (await action.boundingBox())!;
       const state = (await status.boundingBox())!;
       const stopBox = (await stop.boundingBox())!;
       const right = (box: typeof bounds) => box.x + box.width;
       const middle = (box: typeof bounds) => box.y + box.height / 2;
-      expect(right(branch)).toBeLessThan(report.x);
-      expect(report.y).toBeLessThan(provider.y);
-      expect(right(provider)).toBeLessThan(intervention.x);
+      expect(right(branch)).toBeLessThan(intervention.x);
       expect(right(intervention)).toBeLessThan(state.x);
-      expect(Math.abs(middle(provider) - middle(intervention))).toBeLessThan(1);
       expect(Math.abs(middle(intervention) - middle(state))).toBeLessThan(1);
-      expect(right(report)).toBeCloseTo(right(state));
       expect(right(state)).toBeLessThan(stopBox.x);
       expect(right(stopBox)).toBeCloseTo(right(bounds));
       expect(Math.abs(middle(stopBox) - middle(bounds))).toBeLessThan(1);
@@ -324,6 +529,9 @@ test.describe('unified Autopilot takeover', () => {
     await summary.screenshot({ path: testInfo.outputPath('worker-intervention-narrow.png') });
     await page.keyboard.press('Space');
     await spike(); await expect((await activeProject()).locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
+    const workerControls = page.locator('.agent-view:visible').getByTestId('delegation-panel');
+    await expect(workerControls.locator('.delegation-card > :visible')).toHaveCount(2);
+    await expect(workerControls.locator('.delegation-note-links')).toHaveCount(0);
     await main();
     await expect(intervene).toBeVisible();
     const closedStopBox = await workerLayout(intervene);
@@ -345,6 +553,14 @@ test.describe('unified Autopilot takeover', () => {
     await expect(confirmation).toBeHidden();
     await panel().getByRole('button', { name: 'Resume reports' }).click();
     await expect(panel().getByRole('button', { name: 'Resume reports' })).toHaveCount(0);
+    await spike();
+    const contents = await projectContents(app, page);
+    await contents.evaluate((wc, { channel, entry, progress }) => {
+      wc.send(channel, [{ ...entry, autopilot: undefined, progress }]);
+    }, { channel: DELEGATION.IPC.UPDATE, entry, progress: progressText });
+    await expect(workerControls.getByText('Incoming delegation')).toBeVisible();
+    await expect(workerControls.locator('.delegation-progress')).toHaveText(progressText);
+    await expect(workerControls.getByRole('button', { name: 'Stop delegation' })).toBeVisible();
   });
   test('local document Web tab preserves the owner conversation and Autopilot panel', async () => {
     await selectAndStart();
@@ -667,7 +883,9 @@ test.describe('unified Autopilot takeover', () => {
     await main();
     const row = panel().locator('.autopilot-worker');
     await row.locator('.autopilot-worker-toggle').click();
-    await expect(row.getByText('References · Reference', { exact: true })).toHaveCount(2);
+    await row.getByRole('button', { name: /Worker information/ }).click();
+    await expect(row.getByRole('button', { name: /Reference ↗/ })).toHaveCount(1);
+    await page.keyboard.press('Escape');
     await expect(row.getByText('First Work', { exact: true })).toBeVisible();
     await expect(row.getByText('Second Work', { exact: true })).toBeVisible();
     await row.screenshot({ path: info.outputPath('worker-multiple-notes.png') });
@@ -725,6 +943,10 @@ test.describe('unified Autopilot takeover', () => {
     if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
     await expect(offline.getByText('Second Work', { exact: true })).toBeVisible();
     await expect(offline.getByText('First Work', { exact: true })).toHaveCount(0);
+    await offline.getByRole('button', { name: 'Second Work', exact: true }).click();
+    await notesPanel.getByRole('button', { name: 'spike', exact: true }).click();
+    await expect(page.getByText('The assigned Worker conversation is unavailable in this window.')).toBeVisible();
+    await expect(page.locator('.terminal-section')).toHaveAttribute('data-active-project-id', 'base');
     await offline.screenshot({ path: info.outputPath('offline-reclaim.png'), scale: 'css' });
     const staleConfirm = await holdNativeConfirmation(app);
     await offline.getByRole('button', { name: 'Reclaim assignment' }).click();

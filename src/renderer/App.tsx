@@ -1412,7 +1412,7 @@ export function App() {
         </div>
         </div>
         {!detachedProjectId && <AutopilotSidebar />}
-        {notesVisible && <NotesView />}
+        <NotesView />
         {gitVisible && <GitRightPanel key={activeProject && JSON.stringify([activeProject.id, activeProject.cwd, activeProject.connection])} projectId={activeProject?.id} />}
         {skillsVisible && <SkillsView />}
         {mcpVisible && <McpView />}

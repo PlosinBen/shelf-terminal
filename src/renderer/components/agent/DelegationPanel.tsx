@@ -3,6 +3,7 @@ import { emitAgent } from '../../events';
 import { useDelegations, dismissDelegationEnded } from '../../delegationStore';
 import { ShelfModalSurface } from '../ShelfModalSurface';
 import { moveMenuFocus } from '../../utils/renderer-overlay';
+import { DelegationNoteLinks } from '../WorkNoteLinks';
 
 export function DelegationPanel({ tabId }: { tabId: string }) {
   const { entries, busy, error, endedNotices, workerErrors } = useDelegations();
@@ -20,23 +21,31 @@ export function DelegationPanel({ tabId }: { tabId: string }) {
       const recipient = entry.spike.tabId === tabId;
       const peer = recipient ? entry.main : entry.spike;
       const act = (action: typeof D.ACTION[keyof typeof D.ACTION]) => emitAgent(D.EVENT.ACTION, { id: entry.id, action });
+      const compact = recipient && !!pilot;
+      const status = pilot?.waiting ? 'Waiting for child Agent' : entry.intervening ? 'User intervention' : 'Delegation active';
+      const actions = !pilot?.ended && <div className="delegation-actions">
+        <button className="delegation-button" disabled={pilot?.waiting || busy.includes(entry.id)} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>
+        {!recipient && !pilot && <button className="delegation-button delegation-collect" disabled={busy.includes(entry.id) || entry.resultState !== D.RESULT.READY} onClick={() => act(D.ACTION.EXTRACT)}>Collect result</button>}
+        <button className="delegation-button delegation-stop" disabled={busy.includes(entry.id)}
+          onClick={() => emitAgent(D.EVENT.ACTION, { id: entry.id, action: D.ACTION.STOP, confirmStop: true })}>Stop delegation</button>
+      </div>;
       return <section className={`delegation-card ${recipient ? 'delegation-incoming' : 'delegation-outgoing'}`} key={entry.id} data-delegation-id={entry.id}>
-        <div className="delegation-heading"><span aria-hidden="true">{recipient ? '↙' : '↗'}</span> {recipient ? 'Incoming delegation' : 'Outgoing delegation'}</div>
-        <div className="delegation-peer"><span>{recipient ? 'From' : 'To'}:</span> <strong>{peer.projectName} / {peer.displayName}</strong></div>
+        {compact ? <div className="delegation-compact-header"><strong>{status}</strong>{actions}</div>
+          : <div className="delegation-heading"><span aria-hidden="true">{recipient ? '↙' : '↗'}</span> {recipient ? 'Incoming delegation' : 'Outgoing delegation'}</div>}
+        <div className="delegation-peer">
+          <span>{recipient ? 'From' : 'To'}: <strong title={peer.projectName + ' / ' + peer.displayName}>{peer.projectName} / {peer.displayName}</strong></span>
+          {compact && <DelegationNoteLinks projectId={entry.spike.projectId} delegationId={entry.id} />}
+        </div>
+        {(!compact || entry.resultState || entry.delivery?.state === D.DELIVERY.UNKNOWN || entry.delivery?.state === D.DELIVERY.FAILED) &&
         <div className="delegation-status">
-          {pilot?.ended ? 'Autopilot ended' : pilot?.waiting ? 'Waiting for child Agent' : entry.intervening ? 'User intervention' : 'Delegation active'}
+          {!compact && status}
           {entry.resultState && <span> · {entry.resultState === D.RESULT.READY ? 'Result ready' : entry.resultState === D.RESULT.EXTRACTING ? 'Collecting result…' : 'Delivery unconfirmed'}</span>}
           {entry.delivery?.state === D.DELIVERY.UNKNOWN && <span> · Work delivery unconfirmed</span>}
           {entry.delivery?.state === D.DELIVERY.FAILED && <span> · Work delivery failed{entry.delivery.error && `: ${entry.delivery.error}`}</span>}
-        </div>
-        {entry.progress && <div className="delegation-progress">{entry.progress}</div>}
-        {workerErrors[entry.id] && <div className="delegation-error" role="alert">{workerErrors[entry.id]}</div>}
-        {!pilot?.ended && <div className="delegation-actions">
-          <button className="delegation-button" disabled={pilot?.waiting || busy.includes(entry.id)} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>
-          {!recipient && !pilot && <button className="delegation-button delegation-collect" disabled={busy.includes(entry.id) || entry.resultState !== D.RESULT.READY} onClick={() => act(D.ACTION.EXTRACT)}>Collect result</button>}
-          <button className="delegation-button delegation-stop" disabled={busy.includes(entry.id)}
-            onClick={() => emitAgent(D.EVENT.ACTION, { id: entry.id, action: D.ACTION.STOP, confirmStop: true })}>Stop delegation</button>
         </div>}
+        {!compact && entry.progress && <div className="delegation-progress">{entry.progress}</div>}
+        {workerErrors[entry.id] && <div className="delegation-error" role="alert">{workerErrors[entry.id]}</div>}
+        {!compact && actions}
       </section>;
     })}
   </div>;

@@ -30,6 +30,9 @@ import { ConnectionPlugIcon, FilterIcon, LockIcon, PinIcon } from './icons';
 import { clampMenuPosition } from '../menu-position';
 import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
 import { AGENT_ACTIVITY, useAgentActivity } from '../agentTabStore';
+import { useDelegations } from '../delegationStore';
+import { useWorkerWorkNotes } from './WorkNoteLinks';
+import { openWorkNote } from '../work-note-navigation';
 
 // Usable clamp for the draggable sidebar width (px): narrow enough to reclaim
 // workspace, wide enough to still read project names.
@@ -116,7 +119,12 @@ export function Sidebar() {
   useLayoutEffect(() => () => resizeCleanupRef.current?.(), []);
   const sidebarWidth = resizeWidth ?? settings.sidebarWidth ?? SIDEBAR_DEFAULT_WIDTH;
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ projectId: string; x: number; y: number; trigger?: HTMLElement } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ projectId: string; x: number; y: number; trigger?: HTMLElement; pickingNote?: boolean } | null>(null);
+  const { tasks } = useDelegations();
+  const workers = tasks.flatMap(task => task.workers);
+  const menuWorkers = workers.filter(worker => worker.projectId === contextMenu?.projectId);
+  const { notes: workNotes, error: workNoteError } = useWorkerWorkNotes(menuWorkers.length ? contextMenu?.projectId : undefined,
+    menuWorkers.map(worker => worker.delegationId));
   const menuRef = useRef<HTMLDivElement>(null);
   useKeyboardMenuFocus(menuRef, contextMenu?.trigger);
   // Clamped on-screen position, measured after the menu mounts. Null until
@@ -181,12 +189,13 @@ export function Sidebar() {
     setMenuPos(
       clampMenuPosition(contextMenu.x, contextMenu.y, rect.width, rect.height, window.innerWidth, window.innerHeight, PROJECT_MENU_MARGIN),
     );
-  }, [contextMenu]);
+  }, [contextMenu, workNotes.length, workNoteError]);
 
   useEffect(() => {
     if (!contextMenu) return;
     // A pointer menu owns focus without arming its first action or restoring focus to the row.
-    if (!contextMenu.trigger) menuRef.current?.focus({ preventScroll: true });
+    if (contextMenu.pickingNote) menuRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    else if (!contextMenu.trigger) menuRef.current?.focus({ preventScroll: true });
 
     const handler = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
@@ -370,14 +379,18 @@ export function Sidebar() {
                   event.preventDefault();
                   const trigger = event.currentTarget;
                   const { left, bottom } = trigger.getBoundingClientRect();
-                  setActiveProject(i);
+                  if (!workers.some(worker => worker.projectId === proj.id)) setActiveProject(i);
                   setContextMenu({ projectId: proj.id, x: left, y: bottom, trigger });
                 } else if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
                   event.currentTarget.click();
                 }
               }}
-              onContextMenu={(e) => { if (isWorktreeUnavailable(proj)) { e.preventDefault(); return; } setActiveProject(i); handleContextMenu(e, i); }}
+              onContextMenu={e => {
+                if (isWorktreeUnavailable(proj)) { e.preventDefault(); return; }
+                if (!workers.some(worker => worker.projectId === proj.id)) setActiveProject(i);
+                handleContextMenu(e, i);
+              }}
               draggable
               onDragStart={(e) => handleDragStart(e, i)}
               onDragOver={(e) => handleDragOver(e, i)}
@@ -438,10 +451,10 @@ export function Sidebar() {
         return (
           <div
             ref={menuRef}
-            className="context-menu"
+            className={contextMenu.pickingNote ? 'context-menu work-note-context-menu' : 'context-menu'}
             tabIndex={-1}
             role="group"
-            aria-label="Project actions"
+            aria-label={contextMenu.pickingNote ? 'Work Notes' : 'Project actions'}
             onKeyDown={moveMenuFocus}
             onBlur={event => {
               if (contextMenu.trigger && !event.currentTarget.contains(event.relatedTarget)) setContextMenu(null);
@@ -451,6 +464,20 @@ export function Sidebar() {
               left: menuPos?.left ?? contextMenu.x,
             }}
           >
+            {contextMenu.pickingNote ? <>
+              {workNotes.map(({ assignment, title }) => <button key={assignment.assignmentId} className="context-menu-item"
+                onClick={() => { setContextMenu(null); void openWorkNote(proj.id, assignment); }}>{title}</button>)}
+              {!workNotes.length && <div role="status">No active Work Notes.</div>}
+            </> : <>
+            {workNotes.length > 0 && <button className="context-menu-item" onClick={() => {
+              if (workNotes.length > 1) {
+                setContextMenu({ ...contextMenu, pickingNote: true });
+              } else {
+                setContextMenu(null);
+                void openWorkNote(proj.id, workNotes[0].assignment);
+              }
+            }}>Open Work Note{workNotes.length > 1 && <span aria-hidden="true"> ›</span>}</button>}
+            {workNoteError && <div role="status">Work Notes unavailable.</div>}
             {getDetachedProjects().includes(contextMenu.projectId) ? (
               <button className="context-menu-item"
                 onClick={() => { void window.shelfApi.projectWindow.returnToMain(contextMenu.projectId); setContextMenu(null); }}>
@@ -525,6 +552,7 @@ export function Sidebar() {
                 Remove
               </button>
             )}
+            </>}
           </div>
         );
       })()}

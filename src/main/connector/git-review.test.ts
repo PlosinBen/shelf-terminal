@@ -95,7 +95,7 @@ describe('Git review', () => {
     expect(await query({ kind: 'commits' })).toMatchObject({ commits: [{ hash: side }, { hash: root }] });
   });
 
-  it('preserves NUL-delimited paths and handles unborn HEAD, binary, empty, and lockfiles', async () => {
+  it('preserves NUL-delimited paths and handles unborn HEAD, binary, and empty files', async () => {
     expect(await query({ kind: 'changes' })).toMatchObject({ kind: 'notice', message: expect.stringContaining('outside a Git worktree') });
     git('init');
     const literal = process.platform === 'win32' ? '- spaced.txt' : ':(glob)file\n.txt';
@@ -103,13 +103,51 @@ describe('Git review', () => {
     git('add', '--', './' + literal);
     write('empty.txt', '');
     write('binary', Buffer.from([0, 2]));
-    write('yarn.lock', 'lock');
     expect(await query({ kind: 'commits' })).toEqual({ kind: 'commits', commits: [] });
     expect(await query({ kind: 'changes' })).toMatchObject({ sections: { Staged: [{ path: literal }] } });
     expect(await diff(literal)).toMatchObject({ patch: expect.stringContaining('+literal') });
     expect(await diff('empty.txt', { untracked: true })).toEqual({ kind: 'notice', message: 'New empty file.' });
     expect(await diff('binary', { untracked: true })).toMatchObject({ message: expect.stringContaining('Binary') });
-    expect(await diff('yarn.lock')).toMatchObject({ message: expect.stringContaining('lockfiles') });
+  });
+
+  it('previews a small patch for a large package-lock.json in Changes and Commits', async () => {
+    git('init', '-b', 'main');
+    const path = 'package-lock.json';
+    const lockfile = (version: string) => JSON.stringify({
+      name: 'fixture',
+      version,
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'fixture', version },
+        ...Object.fromEntries(Array.from({ length: 4_000 }, (_, index) =>
+          [`node_modules/fixture-${index}`, { version: '1.0.0' }])),
+      },
+    }, null, 2) + '\n';
+    const original = lockfile('3.1.0');
+    expect(Buffer.byteLength(original)).toBeGreaterThan(256 * 1024);
+    write(path, original);
+    git('add', path);
+    git('commit', '-m', 'Initial lockfile');
+    write(path, lockfile('3.2.0'));
+    const working = await diff(path);
+    expect(working).toMatchObject({ kind: 'diff' });
+    if (working.kind !== 'diff') throw new Error('Expected a lockfile patch');
+    expect(working.patch.match(/^-(?!-).+"version": "3\.1\.0".*$/gm)).toHaveLength(2);
+    expect(working.patch.match(/^\+(?!\+).+"version": "3\.2\.0".*$/gm)).toHaveLength(2);
+    git('commit', '-am', 'Bump version');
+    expect(await diff(path, { commit: git('rev-parse', 'HEAD') })).toEqual(working);
+  });
+
+  it('previews untracked text lockfiles and retains the binary, byte and line limits', async () => {
+    git('init');
+    write('yarn.lock', 'lock fixture\n');
+    expect(await diff('yarn.lock', { untracked: true })).toMatchObject({ kind: 'diff', patch: expect.stringContaining('+lock fixture') });
+    write('bun.lockb', Buffer.from([0, 2]));
+    expect(await diff('bun.lockb', { untracked: true })).toMatchObject({ message: expect.stringContaining('Binary') });
+    write('yarn.lock', 'x'.repeat(300_000));
+    expect(await diff('yarn.lock', { untracked: true })).toMatchObject({ message: expect.stringContaining('256 KiB') });
+    write('yarn.lock', 'x\n'.repeat(4_001));
+    expect(await diff('yarn.lock', { untracked: true })).toMatchObject({ message: expect.stringContaining('4,000-line') });
   });
 
   it('keeps commit summaries available when the full message exceeds the query limit', async () => {
