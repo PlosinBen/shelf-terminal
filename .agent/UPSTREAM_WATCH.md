@@ -22,7 +22,7 @@ title: Upstream Watch
 
 ## 回查紀錄
 
-文件更新：**2026-12-03**（Asia/Taipei）。逐項記錄兩種日期：**上游回查**是 issue／release／registry 的查閱日期；**本地驗證**是指定版本與環境的執行日期。只更新文件不推進這兩種日期；未重跑的項目明示未重跑。Issue 關閉、修復發布、Shelf 採用與整合驗收是不同階段。
+文件更新：**2026-12-19**（Asia/Taipei）。逐項記錄兩種日期：**上游回查**是 issue／release／registry 的查閱日期；**本地驗證**是指定版本與環境的執行日期。只更新文件不推進這兩種日期；未重跑的項目明示未重跑。Issue 關閉、修復發布、Shelf 採用與整合驗收是不同階段。
 
 2026-11-25 的 Copilot 實測使用 macOS 14.1.1 arm64、CLI 1.0.114、既有 packaged app 的登入環境與獨立測試 session；不是透過 Shelf UI 執行。既有 Shelf mock unit 105 項與 fake-provider completion E2E 2 項通過，只證明現有保護；不證明移除保護後仍正確。結果摘要保留於各條，原始本機紀錄位於 `/tmp/shelf-upstream-probe-20261125/`，屬暫存佐證，其他機器或清理後須按各條情境重測。
 
@@ -37,7 +37,7 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
 
 ## 提報者追蹤例外
 
-使用者明確指定保留 #4233，作為原提報者追蹤原票剩餘需求；此項不代表 Shelf 的現有需求仍受阻擋，也不自動要求更換現有實作。
+依原提報者 PlosinBen 的要求，透過 Copilot CLI #4363 追蹤 #4233 尚未完成的 session 用量需求。Shelf 現有功能不受阻擋。
 
 ## Watching
 
@@ -95,8 +95,10 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
   - **回查／驗證**：上游回查：2026-11-24；#10606 於 2026-11-13 合併，查到的 [26.18.1 release](https://github.com/electron-userland/electron-builder/releases/tag/electron-builder@26.18.1) 早於 backport；npm latest=26.18.0、v26=26.18.1，dist-tag 與 release 不可混用。本地檢查：2026-11-24，宣告 26.15.3，workflow 已是 pre-create draft 後平行 build；本輪未做實際發布驗證。狀態：等待確認含修復版本。
 - [github/copilot-cli #3889](https://github.com/github/copilot-cli/issues/3889) — Shelf 先前確認 `copilot --acp` 不載入經 `session/new` 傳入的 **stdio** MCP server（HTTP transport 正常）；原 #1040 以 duplicate 關閉。上游 #3889 已標為 completed，但 1.0.114 的 stdio 注入仍實測失敗，不能視為 Shelf 已恢復。STANCE: **v2.21.0 發版時已接受此 regression**（使用者明確確認）；issue 關閉不等於已驗證恢復。WHEN VERIFIED: 確認修復版本並實測 stdio custom MCP，再移除各處 accepted-regression 註記與此追蹤；不因 issue 狀態直接移除保護或改變實作。
   - **回查／驗證**：上游回查：2026-11-24；#3889 於 2026-11-19 標為 completed，未確認修復版。本地驗證：2026-11-25／1.0.114，`session/new.mcpServers` 的 stdio server 未啟動、搜尋不到工具；相同 server 經 `--additional-mcp-config` 的對照組成功 initialize／tools/list／tools/call。HTTP 本輪未重測。狀態：stdio regression 仍重現；對照參數不是已採用的產品替代方案。
-- [github/copilot-cli #4233](https://github.com/github/copilot-cli/issues/4233) — 提報者 PlosinBen 指定持續追蹤原票；context used/size 已實測可用，ACP AI-credit metadata 與要求的通知時序尚未完整驗證。STANCE: Shelf 現有需求已足夠，account credit 維持 SDK 路徑；保留此項是提報者後續追蹤。WHEN UPDATED: 回檢上游 release／回覆並驗證剩餘欄位與時序，向提報者整理已滿足與尚未滿足的需求，再由提報者決定是否結案。 [→ context/agent-providers#25]
-  - **回查／驗證**：上游回查：2026-11-24，issue 仍 open。本地驗證：2026-11-25 未針對 AI-credit metadata 或 new/load/resume 通知時序重新驗證，不把其他 prompt 測試當成此票通過。狀態：保留原提報者追蹤。
+- [github/copilot-cli #4363](https://github.com/github/copilot-cli/issues/4363) — 追蹤 ACP `usage_update` 的 session `cost` 與本次對話已用的 AI credits。Shelf 維持以 ACP 顯示 context 用量，以 SDK `account.getQuota` 取得帳戶額度。見 [agent-providers#25](context/agent-providers.md#agent-providers25--copilot-acp-ctx-使用經驗證的-usage-欄位----gotcha)。
+  - **上游回查 2026-12-19**　[原票 #4233](https://github.com/github/copilot-cli/issues/4233) 已於 2026-12-18 結案。上游確認 [CLI 1.0.78](https://github.com/github/copilot-cli/releases/tag/v1.0.78) 已提供即時通知，並將上述兩項需求集中到仍開啟的 #4363。原票另提的帳戶剩餘額度及 `session/new`、`session/load`、`session/resume` 後立即通知，均未列入 #4363 的明確範圍。
+  - **本地驗證**　原提報者於 2026-10-25 回報 CLI 1.0.103 在新建與載入後的對話中，均於 prompt 期間收到有效的 `used`、`size`。本次未重跑 ACP 實測。
+  - **WHEN UPDATED**　核對上游回覆與發布版本。功能發布後，以真實 ACP 對話驗證欄位、單位與累計範圍，評估是否在 Agent View 顯示單次對話消耗。將原票其餘需求的驗證狀態分開回報，由提報者決定是否結束追蹤。
 - [Copilot #4743](https://github.com/github/copilot-cli/issues/4743) / [#4555](https://github.com/github/copilot-cli/issues/4555) — ACP 提前回覆 prompt 與後續 prompt 中止上一輪的問題，曾迫使 Shelf 補上完成等待與取消文字過濾。兩票已標為 completed；1.0.114 已有部分恢復證據，Shelf 整合驗收未完成。STANCE: 暫留 Autopilot 的 terminal `task_complete` gate、advertised slash command settlement 例外，以及精確 `Info: Operation cancelled by user` filter。WHEN VERIFIED: 以可啟動的 pinned CLI 驗證真實 Autopilot、背景 subagent、連續／重疊 prompt、Stop race、恢復與 idle ownership，再逐一判斷哪些 gate／例外／filter 可移除，更新回歸測試並通過 Shelf 整合驗證；不得只憑 issue 關閉或現有 fake tests 通過刪除保護。[→ context/agent-providers#37, #48](context/agent-providers.md)
   - **回查／驗證**：上游回查：2026-11-24；#4743 於 2026-09-20、#4555 於 2026-11-04 標為 completed。本地驗證：2026-11-25／1.0.114，async 非 detached shell 執行 `sleep 12; printf ACP_SHELL_DONE`，先回 WAITING、背景完成後讀取結果並回 FINAL_DONE，最後才 end_turn；有／無 runtime-event 訂閱兩組皆通過。訂閱組的 session.idle 也在最終回答之後，assistant.idle 則較早，兩者不可等同。正常接續第二輪未出現假取消文字；工作未完時插入第二輪，第一輪收到 cancelled，但 shell 繼續完成。狀態：部分上游恢復已驗證，尚未達成移除 workaround 的驗收條件；subagent 與 Stop race 未覆蓋。
 - [openai/codex #38638](https://github.com/openai/codex/issues/38638)（app-server 首次 WS retry 無通知）與 [#58883](https://github.com/openai/codex/issues/58883)（TUI 的 WS 429 長等待）分別涵蓋通知序列與使用者症狀。[PR #11548](https://github.com/openai/codex/pull/11548) 刻意在 release build 隱藏首輪 WS retry。Shelf 只能依實際收到的事件顯示重試次數。
