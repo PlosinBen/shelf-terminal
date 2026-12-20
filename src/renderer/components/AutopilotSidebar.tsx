@@ -15,7 +15,7 @@ export function AutopilotSidebar() {
   const visibleParents = parents.filter(owner => connectedProjects.has(owner.parent.projectId));
   const count = tasks.filter(task => connectedProjects.has(task.parent.projectId))
     .reduce((total, task) => total + task.workers.length, 0);
-  return <RightPanel aria-label="Autopilot" closeButtonRef={closeButton} onRequestClose={() => closeRightSidebar('autopilot')} header={<>
+  return <RightPanel className="autopilot-sidebar" aria-label="Autopilot" closeButtonRef={closeButton} onRequestClose={() => closeRightSidebar('autopilot')} header={<>
     <span className="right-panel-title">Autopilot</span>
     <StatusBadge className="autopilot-worker-total">{count} {count === 1 ? 'worker' : 'workers'}</StatusBadge>
   </>}>

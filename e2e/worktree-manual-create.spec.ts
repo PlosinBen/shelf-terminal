@@ -1120,6 +1120,9 @@ test.describe('user-initiated worktree create', () => {
     await createDialog.getByRole('button', { name: /^Create(?: & dispatch)?$/ }).click();
     await modalDismissed(createDialog, 30_000);
     const panel = page.locator('.autopilot-panel');
+    const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
+    const close = sidebar.getByRole('button', { name: 'Close Autopilot' });
+    const visibleTips = sidebar.locator('[role="tooltip"]:visible');
     const header = panel.locator('.autopilot-toolbar');
     const gear = header.getByRole('button', { name: 'Autopilot permissions' });
     const pause = header.getByRole('button', { name: 'Pause reports' });
@@ -1154,19 +1157,34 @@ test.describe('user-initiated worktree create', () => {
     expect(panelBox.x).toBeGreaterThan(composerBox.x + composerBox.width);
     await expect(header.locator('.autopilot-list-toggle')).toHaveCount(0);
 
+    await page.mouse.move(composerBox.x + 10, composerBox.y + 10);
+    await expect(close).toBeFocused();
+    await expect(close).toHaveCSS('outline-style', 'solid');
+    await expect(visibleTips).toHaveText(['Close Autopilot']);
+    await page.screenshot({ path: testInfo.outputPath('autopilot-keyboard-close-tooltip.png') });
+
     await gear.hover();
+    await expect(close).toBeFocused();
+    await expect(visibleTips).toHaveText(['Autopilot permissions']);
     await page.screenshot({ path: testInfo.outputPath('zero-workers-permissions-tooltip.png') });
     await expectReadableTooltip(tooltip('Autopilot permissions'), 'Autopilot permissions');
     await pause.hover();
+    await expect(close).toBeFocused();
+    await expect(visibleTips).toHaveText(['Pause reports']);
+    await page.screenshot({ path: testInfo.outputPath('autopilot-hover-pause-tooltip.png') });
     await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');
     const gate = await holdIpcUntilReleased(app, AUTOPILOT.IPC.CONTROL);
     try {
       await pause.click();
       await expect(pause).toHaveAttribute('aria-disabled', 'true');
       await expectDisabledButtonStyle(pause);
+      await expect(close).toBeFocused();
+      await expect(visibleTips).toHaveText(['Pause reports']);
       await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');
       await page.screenshot({ path: testInfo.outputPath('autopilot-toolbar-disabled.png') });
       await expectDisabledButtonStyle(gear);
+      await expect(close).toBeFocused();
+      await expect(visibleTips).toHaveText(['Autopilot permissions']);
     } finally {
       await gate.evaluate(release => release());
       await gate.dispose();
@@ -1180,6 +1198,8 @@ test.describe('user-initiated worktree create', () => {
     await expect(textarea).toBeFocused();
     await expect(tooltip('Resume reports')).toBeHidden();
     await resume.hover();
+    await expect(textarea).toBeFocused();
+    await expect(visibleTips).toHaveText(['Resume reports']);
     await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
     await page.screenshot({ path: testInfo.outputPath('zero-workers-resume-tooltip.png') });
     await header.locator('.autopilot-heading strong').hover();
@@ -1191,6 +1211,16 @@ test.describe('user-initiated worktree create', () => {
     await resume.focus();
     await expect(resume).toBeFocused();
     await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
+    await gear.hover();
+    await expect(resume).toBeFocused();
+    await expect(visibleTips).toHaveText(['Autopilot permissions']);
+    await close.hover();
+    await expect(resume).toBeFocused();
+    await expect(visibleTips).toHaveText(['Close Autopilot']);
+    await page.mouse.move(composerBox.x + 10, composerBox.y + 10);
+    await expect(visibleTips).toHaveText(['Resume reports']);
+    await expect(resume).toHaveCSS('outline-style', 'solid');
+    await page.screenshot({ path: testInfo.outputPath('autopilot-keyboard-resume-tooltip.png') });
     await page.keyboard.press('Enter');
     await expect(pause).toBeFocused();
     await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');

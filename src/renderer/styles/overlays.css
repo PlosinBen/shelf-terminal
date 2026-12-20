@@ -109,6 +109,10 @@
   color: var(--text);
 }
 .autopilot-tool:hover [role=tooltip], .autopilot-tool button:focus-visible + [role=tooltip] { display: block; }
+.autopilot-sidebar:has(:is(.autopilot-tool, .right-panel-action):hover)
+  :is(.autopilot-tool, .right-panel-action):not(:hover) > [role="tooltip"] {
+  display: none;
+}
 .autopilot-row-action { display: grid; place-items: center; width: var(--end-action-width); height: 28px; font: var(--text-lg)/1 system-ui, sans-serif; color: var(--text-muted); border-radius: var(--radius-control); }
 .autopilot-tool button:enabled:not([aria-disabled="true"]):is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--text); background: var(--surface); }
 .autopilot-worker-list { margin-block-start: var(--space-2); }
