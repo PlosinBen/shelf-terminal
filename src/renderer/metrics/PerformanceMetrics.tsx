@@ -127,18 +127,18 @@ export function PerformanceMetrics({ api }: { api: PerformanceMetricsApi }) {
       </div>
       <div className="metrics-toolbar-group" role="group" aria-label="Filters">
         {tab !== 'memory' && <>
-          <select aria-label="Connection" value={filter.connection}
+          <select data-field-independent aria-label="Connection" value={filter.connection}
             onChange={event => changeFilter('connection', event.target.value as MetricsFilter['connection'])}>
             <option value="">Connection: All</option>
             {METRICS_CONNECTIONS.map(connection => <option key={connection} value={connection}>{CONNECTION_LABELS[connection]}</option>)}
           </select>
-          <select aria-label="Role" value={filter.role}
+          <select data-field-independent aria-label="Role" value={filter.role}
             onChange={event => changeFilter('role', event.target.value as MetricsFilter['role'])}>
             <option value="">Role: All</option>
             {METRICS_ROLES.map(role => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
           </select>
         </>}
-        <select aria-label="App Version" value={filter.version}
+        <select data-field-independent aria-label="App Version" value={filter.version}
           onChange={event => changeFilter('version', event.target.value)}>
           <option value="">Version: All</option>
           {[...new Set([...(snapshot?.versions ?? []), ...(filter.version ? [filter.version] : [])])].map(version =>

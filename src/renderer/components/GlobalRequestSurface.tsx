@@ -15,7 +15,7 @@ export function GlobalRequestSurface({ projectId, requestId, activateProjectId =
   }, [activateProjectId, requestId]);
   return <ShelfModalSurface key={projectId} className={GLOBAL_REQUEST_SURFACE_CLASS}
     innerDialog initialFocus=".agent-permission" dismiss={() => panel.onCancel?.()}>
-    <div className={`web-perm-overlay ${overlayClass}`.trimEnd()}>
+    <div className={`web-perm-overlay modal-centered ${overlayClass}`.trimEnd()}>
       <SelectionPanel {...panel} modal key={requestId} />
     </div>
   </ShelfModalSurface>;

@@ -313,7 +313,7 @@ export function WorktreeCloseGate() {
 
   return (
     <ShelfModalSurface workspaceShortcuts label={title} initialFocus=".worktree-close-dialog" dismiss={() => { if (!busy) close(); }}>
-    <div className="settings-overlay" onMouseDown={busy ? undefined : e => dismissOnBackdrop(e, close)}>
+    <div className="settings-overlay modal-centered" onMouseDown={busy ? undefined : e => dismissOnBackdrop(e, close)}>
       <div className="worktree-dialog worktree-close-dialog" tabIndex={-1} aria-busy={busy} {...tabFieldScope}>
         <div className="settings-header">
           <span>{title}</span>

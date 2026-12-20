@@ -46,12 +46,13 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
   const activeKey = sshTargetKey(target);
   const validHost = Boolean(target.host) && !/^[\-]|[\s@/\\]/.test(target.host);
   const validPort = target.port === undefined || (target.port >= 1 && target.port <= 65535);
-  const validationError = !validHost ? 'Enter a hostname, IP address, or SSH alias.'
-    : !validPort ? 'Enter a port from 1 to 65535.' : '';
+  const hostError = 'Enter a hostname, IP address, or SSH alias.';
+  const portError = 'Enter a port from 1 to 65535.';
   const validationId = useId();
-  const showValidationError = attempted && !!validationError;
-  const invalidHost = showValidationError && !validHost;
-  const invalidPort = showValidationError && validHost && !validPort;
+  const hostErrorId = `${validationId}-host`;
+  const portErrorId = `${validationId}-port`;
+  const invalidHost = attempted && !validHost;
+  const invalidPort = attempted && !validPort;
   const ready = result?.ok ?? connected.has(activeKey);
 
   useEffect(() => {
@@ -90,11 +91,11 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
     setResult(undefined);
     setShowDetails(false);
     setCopyStatus('');
-    setAttempted(false);
   }
 
   function selectServer(server: SSHTarget) {
     invalidate();
+    setAttempted(false);
     setHost(server.host);
     setPort(server.port?.toString() ?? '');
     setUser(server.user ?? '');
@@ -105,7 +106,7 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
 
   async function establish(browse: boolean) {
     if (running.current) return;
-    if (validationError) {
+    if (!validHost || !validPort) {
       setAttempted(true);
       (validHost ? portInput : hostInput).current?.focus();
       return;
@@ -161,14 +162,16 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
         <div className="conn-ssh-address">
           <label className="conn-field"><span className="conn-label">Host</span>
             <input className="conn-input" name="host" aria-invalid={invalidHost || undefined}
-              aria-describedby={invalidHost ? validationId : undefined} ref={hostInput} autoFocus disabled={busy} value={host}
+              aria-describedby={invalidHost ? hostErrorId : undefined} ref={hostInput} autoFocus disabled={busy} value={host}
               onChange={event => { invalidate(); setPassword(''); setHost(event.target.value); }} /></label>
           <label className="conn-field"><span className="conn-label">Port (optional)</span>
             <input className="conn-input conn-input-short" name="port" aria-invalid={invalidPort || undefined}
-              aria-describedby={invalidPort ? validationId : undefined} ref={portInput} disabled={busy} value={port}
+              aria-describedby={invalidPort ? portErrorId : undefined} ref={portInput} disabled={busy} value={port}
               inputMode="numeric" maxLength={5}
               onChange={event => { invalidate(); setPassword(''); setPort(event.target.value.replace(/\D/g, '').slice(0, 5)); }} /></label>
         </div>
+        {invalidHost && <div id={hostErrorId} className="field-error" role="alert">{hostError}</div>}
+        {invalidPort && <div id={portErrorId} className="field-error" role="alert">{portError}</div>}
         <label className="conn-field"><span className="conn-label">User (optional)</span>
           <input className="conn-input" name="user" disabled={busy} value={user}
             onChange={event => { invalidate(); setPassword(''); setUser(event.target.value); }} /></label>
@@ -179,11 +182,10 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
           <input className="conn-input" name="password" type="password" autoComplete="off" ref={passwordInput}
             disabled={busy} value={password}
             onChange={event => { invalidate(); setPassword(event.target.value); }} /></label>
-        {showValidationError && <div id={validationId} className="conn-form-error" role="alert">{validationError}</div>}
       </div>
       <div className="conn-actions conn-ssh-actions">
         <div className="conn-test-controls">
-          <button type="button" className="conn-btn conn-btn-cancel" disabled={busy}
+          <button type="button" className="conn-btn" disabled={busy}
             onClick={() => void establish(false)}>Test Connection</button>
           {result && <>
             <button type="button" className="conn-btn conn-btn-cancel conn-test-result" aria-expanded={showDetails}

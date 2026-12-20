@@ -172,7 +172,7 @@ function TerminalDraftDialog({ projectId, prepare, targets, close }: {
   const [error, setError] = useState('');
   const target = targets.some(tab => tab.id === selection) ? selection : '';
   const bytes = terminalDraftBytes(text);
-  return <ShelfModalSurface label="Add to Agent draft" className="terminal-draft-surface"
+  return <ShelfModalSurface label="Add to Agent draft" className="terminal-draft-surface modal-centered"
     initialFocus="select" dismiss={close}>
     <form className="terminal-draft-dialog" onKeyDown={cycleDialogTab} onSubmit={event => {
       event.preventDefault();
@@ -206,7 +206,7 @@ function TerminalDraftDialog({ projectId, prepare, targets, close }: {
       </p>
       {error && <p role="alert">{error}</p>}
       <footer>
-        <button type="button" className="secondary-action" onClick={close}>Cancel</button>
+        <button type="button" className="conn-btn conn-btn-cancel" onClick={close}>Cancel</button>
         <button className="primary-action" disabled={!target || !text.trim() || bytes > TERMINAL_DRAFT_MAX_BYTES}>Append to draft</button>
       </footer>
     </form>

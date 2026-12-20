@@ -49,6 +49,7 @@ export function AgentSettingsTab({ draft, updateDraft }: Props) {
           const expanded = profile.id === expandedId;
           const invalidName = !profile.name.trim() || profiles.some(other =>
             other.id !== profile.id && profileNameKey(other.name) === profileNameKey(profile.name));
+          const errorId = `profile-name-error-${profile.id}`;
           return <div className="agent-profile-row" key={profile.id}>
             <button type="button" className="agent-profile-summary" aria-expanded={expanded}
               onClick={() => setExpandedId(expanded ? undefined : profile.id)}>
@@ -71,8 +72,10 @@ export function AgentSettingsTab({ draft, updateDraft }: Props) {
             {expanded && <div className="agent-profile-form">
               <div className="agent-profile-fields">
                 <label>Profile name
-                  <input className="settings-input" value={profile.name} aria-invalid={invalidName}
+                  <input className="settings-input" value={profile.name} aria-invalid={invalidName || undefined}
+                    aria-describedby={invalidName ? errorId : undefined}
                     onChange={event => updateProfile(profile.id, { name: event.target.value })} />
+                  {invalidName && <span id={errorId} className="field-error" role="alert">Enter a unique profile name.</span>}
                 </label>
                 <label>Provider
                   <select className="settings-select" value={profile.provider}
@@ -110,7 +113,6 @@ export function AgentSettingsTab({ draft, updateDraft }: Props) {
                 <input className="settings-input" placeholder="Short routing hint for the parent agent" value={profile.description ?? ''}
                   onChange={event => updateProfile(profile.id, { description: event.target.value })} />
               </label>
-              {invalidName && <div role="alert">Enter a unique profile name.</div>}
               <div className="agent-profile-actions">
                 <button type="button" className="agent-profile-remove" onClick={() => {
                   updateDraft({ agentProfiles: profiles.filter(item => item.id !== profile.id) });

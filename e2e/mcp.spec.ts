@@ -260,13 +260,11 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await env.fill('');
   await env.press('Tab');
   await expect(nameInput).toBeFocused();
-  await expect(nameInput).toHaveCSS('outline-style', 'solid');
-  await expect(nameInput).toHaveCSS('outline-width', '2px');
+  await expect(nameInput).toHaveCSS('outline-style', 'none');
   await expect.poll(async () => (await cancel.boundingBox())!.x < (await save.boundingBox())!.x).toBe(true);
   await page.keyboard.press('Shift+Tab');
   await expect(env).toBeFocused();
-  await expect(env).toHaveCSS('outline-style', 'solid');
-  await expect(env).toHaveCSS('outline-width', '2px');
+  await expect(env).toHaveCSS('outline-style', 'none');
   await page.screenshot({ path: testInfo.outputPath('mcp-form-env-focused.png') });
   await save.click();
 
@@ -304,6 +302,8 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await page.locator('.mcp-form-save').click();
   const command = page.getByRole('textbox', { name: 'Command', exact: true });
   await expect(command).toHaveAttribute('aria-invalid', 'true');
+  await expect(command).toHaveAccessibleDescription('Command is required for a stdio server');
+  await command.fill('   ');
   await expect(command).toHaveAccessibleDescription('Command is required for a stdio server');
   await command.fill('node');
   await expect(command).not.toHaveAttribute('aria-invalid');

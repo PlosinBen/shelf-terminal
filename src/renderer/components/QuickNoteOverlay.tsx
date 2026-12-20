@@ -132,7 +132,7 @@ export function QuickNoteDialog({ project, close, focusOnMount = true }: {
         </div>
         <textarea
           ref={textareaRef}
-          className="quick-note-textarea"
+          className="quick-note-textarea" data-field-independent
           value={body}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={handleKeyDown}

@@ -14,7 +14,7 @@ import { tabFieldScope } from '../utils/workspace-tab';
 import { ShelfModalSurface } from './ShelfModalSurface';
 
 import {
-  firstSettingsIssue, SETTINGS_FIELD_ERROR_ID, SETTINGS_TABS, SettingsIssueContext,
+  firstSettingsIssue, settingsFieldErrorId, SETTINGS_TABS, SettingsIssueContext,
   WORKTREE_MESSAGE_ID, type SettingsTab,
 } from './settings/validation';
 
@@ -54,7 +54,7 @@ function SettingsSession({ close }: { close: () => void }) {
 
   return (
     <ShelfModalSurface label="Settings" initialFocus=".settings-close" dismiss={() => {}}>
-    <div className="settings-overlay">
+    <div className="settings-overlay modal-centered">
       <div className="settings-panel" ref={dialog} tabIndex={-1} {...tabFieldScope}>
         {baseline && baseline !== 'error' ? <SettingsEditor baseline={baseline} close={close} /> : <>
         <div className="settings-header">
@@ -166,6 +166,7 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
           return;
         }
       }
+      setPathError(null);
       setSavePhase('saving');
       await saveSettingsDraft(baseline, draft);
       if (open.current) close();
@@ -271,10 +272,13 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
                     <span className="settings-label">Default message</span>
                     <textarea id={WORKTREE_MESSAGE_ID} className="settings-input settings-input-wide" rows={5}
                       aria-invalid={fieldIssue?.id === WORKTREE_MESSAGE_ID || undefined}
-                      aria-describedby={fieldIssue?.id === WORKTREE_MESSAGE_ID ? SETTINGS_FIELD_ERROR_ID : undefined}
+                      aria-describedby={fieldIssue?.id === WORKTREE_MESSAGE_ID ? settingsFieldErrorId(WORKTREE_MESSAGE_ID) : undefined}
                       value={draft.worktreeStartupText ?? WORKTREE_STARTUP_MESSAGE}
                       onChange={e => updateDraft({ worktreeStartupText: e.target.value })} />
                   </label>
+                  {fieldIssue?.id === WORKTREE_MESSAGE_ID && (
+                    <div id={settingsFieldErrorId(WORKTREE_MESSAGE_ID)} className="field-error" role="alert">{fieldIssue.message}</div>
+                  )}
                   <button className="conn-btn conn-btn-cancel" onClick={() => updateDraft({ worktreeStartupText: undefined })}>
                     Reset to built-in
                   </button>
@@ -297,11 +301,6 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
           </SettingsIssueContext.Provider>
         </div>
         <div className="project-edit-footer">
-          {fieldIssue && (
-            <div id={SETTINGS_FIELD_ERROR_ID} className="settings-path-error" role="alert">
-              {SETTINGS_TABS[fieldIssue.tab]} · {fieldIssue.label}. {fieldIssue.message}
-            </div>
-          )}
           {saveError && <div className="settings-path-error" role="alert">{saveError}</div>}
           <button className="conn-btn conn-btn-cancel" onClick={handleCancel} disabled={savePhase === 'saving'}>Cancel</button>
           <button className="conn-btn conn-btn-next" onClick={handleSave} disabled={savePhase !== null}>Save</button>

@@ -490,7 +490,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         {workerStatus && <div className="notes-details-worker">{workerStatus}</div>}
         {preview.title !== title && title && <div>{title}</div>}</>}
       subtitle={workNoteProjectName ? <><div>{workNoteProjectName}</div>{subtitle}</> : subtitle} actions={actions}>
-      {mode === 'edit' && <input className="notes-title-input" placeholder="Title" aria-label="Note title"
+      {mode === 'edit' && <input className="notes-title-input" data-field-independent placeholder="Title" aria-label="Note title"
         readOnly={acceptancePending} maxLength={300} value={title}
         onChange={event => { setTitle(event.target.value); setTitleOverridden(true); }} />}
       {acceptIssue === NOTE_ASSIGNMENT.ERROR.ROUND_CHANGED && <p className="notes-assignment-hint" role="status">{acceptIssue}</p>}
@@ -508,7 +508,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         {mode === 'edit' ? (
           <textarea
             ref={textareaRef}
-            className="notes-textarea"
+            className="notes-textarea" data-field-independent
             value={body}
             readOnly={acceptancePending}
             onChange={(e) => setBody(e.target.value)}

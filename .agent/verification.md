@@ -7,6 +7,10 @@ title: Shelf — 驗證能力與執行入口
 
 本檔描述可使用的能力、前提與證據限制，不代表任何測試目前通過。依本次變更選擇檢查並對照實際設定；執行結果保存在該次工作記錄或 artifacts。
 
+## 共用表單控制項
+
+`npm run test:e2e -- e2e/ui-controls.spec.ts e2e/mcp.spec.ts e2e/project-edit-consistency.spec.ts e2e/search-everywhere.spec.ts` 透過 Electron 比對 Settings、Backup 和 MCP 的 Standard 計算樣式，暫改共用圓角 token，核對 Compact 內距及 Invalid 聚焦、失焦和修正。Playwright 保存 Tokyo Night 與 Latte 的產品截圖，含 280px MCP、停用的 Backup 按鈕及有錯誤的環境變數列。從 Agent 與 Terminal 以滑鼠開啟 Search Everywhere，再按 Esc 核對可直接輸入，並驗證 Agent 選取範圍及原鍵盤回焦。
+
 ## 規則與前提
 
 - 測試交付規則見 [AGENTS.md](../AGENTS.md#rules)。純文件修改以來源、格式與連結檢查為主，不因此啟動產品。

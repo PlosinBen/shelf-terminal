@@ -119,7 +119,7 @@ export function SearchEverywhere({ active, dismiss, onError }: {
 
   return <ShelfModalSurface className="search-everywhere-surface" label="Search Everywhere" initialFocus=".search-everywhere-input"
     dismiss={() => { if (!composing.current) dismiss(); }}>
-    <div className="search-everywhere-backdrop" onMouseDown={event => dismissOnBackdrop(event, dismiss)}>
+    <div className="search-everywhere-backdrop modal-centered" onMouseDown={event => dismissOnBackdrop(event, dismiss)}>
       <div className="search-everywhere-dialog" onKeyDown={handleKey}>
         <div className="search-everywhere-scopes" role="tablist" aria-label="Search scope">
           {scopes.map((label, position) => <button type="button" role="tab" key={label} aria-selected={scope === position}
@@ -127,7 +127,7 @@ export function SearchEverywhere({ active, dismiss, onError }: {
         </div>
         <div className="search-everywhere-field">
           <SearchIcon size={16} />
-          <input ref={input} className="search-everywhere-input" type="text" autoComplete="off" spellCheck={false}
+          <input ref={input} className="search-everywhere-input" data-field-independent type="text" autoComplete="off" spellCheck={false}
             role="combobox" aria-expanded="true" aria-autocomplete="list"
             aria-label="Search projects, worktrees, and tabs" aria-controls="search-everywhere-results"
             aria-activedescendant={current && `search-result-${items.indexOf(current)}`}

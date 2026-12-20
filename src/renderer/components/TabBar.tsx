@@ -274,7 +274,7 @@ export function TabBar() {
                   {providerIcon}
                   <input
                     ref={inputRef}
-                    className="tab-rename-input"
+                    className="tab-rename-input" data-field-independent
                     aria-label="Tab name"
                     value={editValue}
                     onChange={(e) => setEditValue(e.target.value)}

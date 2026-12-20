@@ -42,7 +42,10 @@ function FileList({ files, open, commit = false }: { files: GitReviewFile[]; ope
         meta={<StatusBadge className="git-file-status" tone="accent">{file.status}</StatusBadge>}
         button={{
           title: file.previousPath ? `${file.previousPath} → ${file.path}` : file.path,
-          onClick: () => open(file),
+          onClick: event => {
+            event.currentTarget.focus({ preventScroll: true });
+            open(file);
+          },
         }}
       />
     </li>;
@@ -239,7 +242,7 @@ function GitDiffReview({ projectId, selection: { file, commit, untracked }, dism
       () => setCopyStatus('Could not copy'),
     );
   }
-  return <ShelfModalSurface innerDialog className="git-review-surface" initialFocus=".git-review-close" dismiss={dismiss}>
+  return <ShelfModalSurface innerDialog className="git-review-surface modal-centered" initialFocus=".git-review-close" dismiss={dismiss}>
     <div ref={focus} className="git-review-dialog" role="dialog" aria-modal="true" aria-label="Git diff"
       onKeyDown={event => {
         // Let the native dialog handle Tab before the workspace's field-only handler.

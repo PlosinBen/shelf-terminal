@@ -301,8 +301,8 @@ function BackupSettings({ panel }: { panel: Panel }) {
       </div>
       {panel.error && <p className="backup-status backup-status-err" role="alert">{panel.error}</p>}
       <PanelActionBar className="backup-actions">
-        {panel.configEditing && <PanelButton disabled={saving} onClick={cancelBackupConfigEdit}>Cancel</PanelButton>}
-        <PanelButton variant="primary" disabled={saving || !isBackupConfigDirty(panel)}
+        {panel.configEditing && <PanelButton size="standard" disabled={saving} onClick={cancelBackupConfigEdit}>Cancel</PanelButton>}
+        <PanelButton size="standard" variant="primary" disabled={saving || !isBackupConfigDirty(panel)}
           onClick={() => requestBackupSettingsSave(panel.configDraft)}>{saving ? 'Saving…' : 'Save settings'}</PanelButton>
       </PanelActionBar>
     </section>
@@ -341,8 +341,8 @@ function ImportSourceForm({ panel, editing, onCancel, onSource }: {
         {panel.importError && <p className="backup-status backup-status-err" role="alert">{panel.importError}</p>}
       </div>
       <PanelActionBar className="backup-actions">
-        {editing && panel.importItems && <PanelButton onClick={onCancel}>Cancel</PanelButton>}
-        <PanelButton variant="primary" disabled={finding || !panel.importUrl.trim()}
+        {editing && panel.importItems && <PanelButton size="standard" onClick={onCancel}>Cancel</PanelButton>}
+        <PanelButton size="standard" variant="primary" disabled={finding || !panel.importUrl.trim()}
           onClick={requestImportSourceDiscovery}>{finding ? 'Finding…' : 'Find backups'}</PanelButton>
       </PanelActionBar>
     </section>
@@ -373,7 +373,7 @@ function ComparisonList({ direction, label, items, selectedIds, running, pending
       </div>
       {!backup && <div className="backup-import-actions">
         <span>Selected items replace local copies.</span>
-        <PanelButton disabled={running || items.every(item => !item.valid || selected.has(item.id))}
+        <PanelButton variant="secondary" disabled={running || items.every(item => !item.valid || selected.has(item.id))}
           onClick={selectAllValidImportItems}>Select all</PanelButton>
       </div>}
       <div ref={scrollRef} className="backup-scroll backup-groups" role="region" aria-label={backup ? 'Backup selection' : 'Import selection'}>

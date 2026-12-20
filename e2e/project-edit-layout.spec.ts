@@ -108,7 +108,7 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
   const shellInput = panel.getByRole('textbox', { name: 'Terminal Shell' });
   await expect(shellInput.locator('..')).toHaveCSS('row-gap', '12px');
   await expect(shellInput).toHaveAccessibleDescription(/Leave blank to use the default/);
-  await expect(dividers.first()).toHaveCSS('background-color', theme.border);
+  await expect(dividers.first()).toHaveCSS('border-top-color', theme.border);
   await expect(dividers.first()).toHaveCSS('height', '1px');
   const providerGroup = panel.getByRole('group', { name: 'Allowed Agent Providers', exact: true });
   await expect(providerGroup.locator('label')).toHaveText(['Claude', 'Copilot', 'Codex', 'Antigravity']);

@@ -22,6 +22,13 @@ async function startRenderer() {
   }
   await initializeRendererSettings();
   window.addEventListener('keydown', handleWorkspaceTab);
+  // Cancel the browser's mouse focus transfer while keeping click activation.
+  // Components can still move focus explicitly when opening or switching views.
+  window.addEventListener('mousedown', event => {
+    if (event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
+    const button = event.target.closest('button');
+    if (button && !button.matches(':disabled, [data-mouse-focus]')) event.preventDefault();
+  });
   root.render(<App />);
 }
 

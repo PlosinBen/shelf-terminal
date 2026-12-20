@@ -11,14 +11,14 @@ export function HistoryImage({ url, title, thumbnailAlt = '' }: { url: string; t
   };
 
   return <>
-    <button type="button" className="agent-history-image-trigger" aria-label={`Preview ${title}`} onClick={event => {
+    <button type="button" className="agent-history-image-trigger" data-mouse-focus aria-label={`Preview ${title}`} onClick={event => {
       event.stopPropagation();
       setOpen(true);
     }}>
       <img src={url} className="agent-msg-image" alt={thumbnailAlt} />
     </button>
     {open && <ShelfModalSurface labelledBy={headingId} initialFocus=".link-preview-actions button" dismiss={close}>
-      <div className="settings-overlay link-preview-overlay" onClick={event => {
+      <div className="settings-overlay link-preview-overlay modal-centered" onClick={event => {
         event.stopPropagation();
         if (event.target === event.currentTarget) close();
       }} onWheel={event => event.stopPropagation()}>

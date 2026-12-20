@@ -1,5 +1,5 @@
 import type { AppSettings } from '@shared/types';
-import { NUMBER_FIELDS, settingsNumberValue, useSettingsFieldErrors, type NumberFieldKey } from './validation';
+import { NUMBER_FIELDS, settingsNumberValue, settingsFieldErrorId, useSettingsFieldError, type NumberFieldKey } from './validation';
 
 export function SettingsNumberField({ field, draft, updateDraft }: {
   field: NumberFieldKey;
@@ -8,7 +8,7 @@ export function SettingsNumberField({ field, draft, updateDraft }: {
 }) {
   const { id, label, min } = NUMBER_FIELDS[field];
   const rules = NUMBER_FIELDS[field];
-  const fieldError = useSettingsFieldErrors();
+  const error = useSettingsFieldError(id);
   return (
     <div className="settings-group">
       <label className="settings-label" htmlFor={id}>{label}</label>
@@ -17,8 +17,10 @@ export function SettingsNumberField({ field, draft, updateDraft }: {
         step={'fractional' in rules ? 'any' : 1}
         value={settingsNumberValue(field, draft)}
         onChange={event => updateDraft({ [field]: event.currentTarget.valueAsNumber })}
-        {...fieldError(id)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? settingsFieldErrorId(id) : undefined}
       />
+      {error && <div id={settingsFieldErrorId(id)} className="field-error" role="alert">{error}</div>}
     </div>
   );
 }

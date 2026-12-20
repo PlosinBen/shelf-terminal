@@ -280,8 +280,6 @@
 
 .context-menu-item:disabled {
   color: var(--text-muted);
-  opacity: 0.4;
-  cursor: default;
 }
 
 .context-menu-separator {
@@ -752,11 +750,6 @@
   color: var(--text);
   font-size: var(--text-base);
   width: 200px;
-}
-
-.search-input::placeholder {
-  color: var(--text-muted);
-  opacity: 0.5;
 }
 
 .search-count {

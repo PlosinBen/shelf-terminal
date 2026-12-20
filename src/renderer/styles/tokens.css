@@ -37,15 +37,13 @@
   --motion-normal: 160ms;
 }
 
-:where(button, input, select, summary, a, [role="separator"], [data-workspace-control],
-  .focus-ring-fields textarea):focus-visible {
+:where(button, input, select, summary, a, [role="separator"], [data-workspace-control]):focus-visible {
   outline: var(--control-focus-outline, 2px solid var(--focus-ring, var(--accent)));
   outline-offset: -2px;
 }
 
-/* Text fields use the caret unless their form opts into the control focus ring. */
-:where(:is(textarea, input:not([type]), input:is([type="text"], [type="search"], [type="email"],
-  [type="tel"], [type="url"], [type="password"])):not(.focus-ring-fields *)):focus-visible {
+/* Integrated editors use their caret and selection as focus cues. */
+:where(textarea[data-field-independent], input[data-field-independent], .xterm textarea):focus-visible {
   outline: none;
 }
 

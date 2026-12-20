@@ -73,7 +73,10 @@ export function ShortcutsSettingsTab({ draft, recordingAction, setRecordingActio
               ? 'Press a key combo, Backspace to clear, or Escape to cancel.'
               : (comboToLabel(draft.keybindings[action]) || 'Unbound')}
             className={`keybinding-btn ${recordingAction === action ? 'recording' : ''}`}
-            onClick={() => setRecordingAction(recordingAction === action ? null : action)}
+            onClick={event => {
+              event.currentTarget.focus({ preventScroll: true });
+              setRecordingAction(recordingAction === action ? null : action);
+            }}
           >
             {recordingAction === action
               ? 'Press key combo...'

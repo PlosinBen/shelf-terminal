@@ -462,7 +462,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
       <div>{locked ? 'Locked against agent edits' : 'Agent edits allowed'}</div></>}>
     {mode === 'edit' && picker}
     {adding && <div className="skills-file-add">
-      <input className="skills-file-add-input" autoFocus value={newPath} placeholder="scripts/build.sh"
+      <input className="skills-file-add-input field-compact" autoFocus value={newPath} placeholder="scripts/build.sh"
         aria-label="New file path" spellCheck={false} onChange={event => setNewPath(event.target.value)}
         onKeyDown={event => {
           if (event.key === 'Enter') void submitNewFile();
@@ -473,7 +473,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
     </div>}
     {error && <div className="skills-error" role="alert">{error}</div>}
     {content === null ? <PanelEmptyState>Loading…</PanelEmptyState>
-      : mode === 'edit' || !canPreview ? <textarea className="notes-textarea" aria-label="File contents"
+      : mode === 'edit' || !canPreview ? <textarea className="notes-textarea" data-field-independent aria-label="File contents"
           value={content} onChange={event => { setContent(event.target.value); contentRef.current = event.target.value; }}
           placeholder={activeFile === SKILL_MD ? 'SKILL.md — paste a skill, or fill in the template.' : activeFile}
           spellCheck={false} disabled={saving} autoFocus />

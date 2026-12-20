@@ -77,4 +77,83 @@ button {
   color: inherit;
   cursor: pointer;
   font: inherit;
+  outline: none;
+}
+
+:where(textarea, select, input:not([type]), input:is([type="text"], [type="number"],
+  [type="search"], [type="email"], [type="tel"], [type="url"], [type="password"])):where(:not([data-field-independent], .xterm *)) {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: var(--text-base);
+  line-height: 16px;
+  padding: var(--field-padding-block, var(--space-2)) var(--space-2);
+}
+
+:where(input, textarea, select).field-compact {
+  --field-padding-block: var(--space-1);
+}
+
+:where(select:not([data-field-independent], .xterm *)) {
+  height: calc(18px + 2 * var(--field-padding-block, var(--space-2)));
+}
+
+:where(input, textarea, select):where(:not([data-field-independent], .xterm *))[aria-invalid="true"] {
+  border-color: var(--agent-error);
+}
+
+:where(textarea, select, input:not([type]), input:is([type="text"], [type="number"],
+  [type="search"], [type="email"], [type="tel"], [type="url"], [type="password"])):where(:not([data-field-independent], .xterm *)):focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+:where(input, textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+:is(button, input, textarea, select):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:where(input:is([type="checkbox"], [type="radio"])) {
+  accent-color: var(--accent);
+  inline-size: 13px;
+  block-size: 13px;
+  cursor: pointer;
+}
+
+:where(a) { color: var(--accent); text-decoration: underline; }
+:where(a:hover) { color: var(--text); }
+:where(summary) { cursor: pointer; }
+:where(fieldset) { border: 0; min-inline-size: 0; }
+:where(hr, .settings-divider) { border: 0; border-top: 1px solid var(--border); }
+
+:where(kbd) {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 1px var(--space-1);
+  font-size: var(--text-sm);
+}
+
+:where(.field-hint, .settings-hint, .backup-field-hint, .mcp-form-hint) {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+:where(.field-error, .settings-path-error, .env-var-error, .mcp-form-error, .conn-form-error) {
+  font-size: var(--text-sm);
+  color: var(--agent-error);
+  overflow-wrap: anywhere;
+}
+
+.truncate {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

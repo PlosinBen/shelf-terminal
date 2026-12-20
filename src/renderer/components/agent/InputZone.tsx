@@ -583,7 +583,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
         <div className="agent-draft">
           <textarea
             ref={inputRef}
-            className="agent-textarea"
+            className="agent-textarea" data-field-independent
             value={input}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}

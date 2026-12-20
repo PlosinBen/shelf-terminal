@@ -40,7 +40,7 @@ Settings 分頁共用 `.settings-section-title`（`--text-base`、600、`--text`
 
 Settings → Agent 的 Agent Profiles 使用可整列點擊的摘要列，顯示 provider 圖示、等寬名稱、模型與 effort、角色標籤及選用描述。摘要列 hover 使用 `--surface`。展開表單佔滿可用寬度，Remove 在左下並使用 `--danger`，Done 在右下。Worker Permissions 獨立呈現，Codex sandbox 沿用 140px 標籤欄。
 
-Project Edit 維持單頁，區段沿用 `.settings-section-title`、`.settings-divider` 與 `.settings-hint`。垂直欄位的間距沿用 Settings 的 12px，標題或核取方塊與緊接的提示相距 4px。Allowed Agent Providers 的核取方塊橫向排列，空間不足時換列，並以共用分隔線與角色開關分開。角色開關的標籤佔滿可用寬度，文字可隨容器換行。水平 `.settings-group` 的標籤欄預設為 140px。環境變數及 Quick Commands 的控制項聚焦時使用 `--accent` 邊框，Quick Commands 的目標選單維持共用焦點環。Clear uploaded files 與 Settings 的 Clear Logs 使用相同的次要按鈕邊框。
+Project Edit 維持單頁，區段沿用 `.settings-section-title`、`.settings-divider` 與 `.settings-hint`。垂直欄位的間距沿用 Settings 的 12px，標題或核取方塊與緊接的提示相距 4px。Allowed Agent Providers 的核取方塊橫向排列，空間不足時換列，並以共用分隔線與角色開關分開。角色開關的標籤佔滿可用寬度，文字可隨容器換行。水平 `.settings-group` 的標籤欄預設為 140px。環境變數、Tabs on Connect 與 Quick Commands 的表格列使用 Compact 欄位。Clear uploaded files 與 Settings 的 Clear Logs 使用相同的次要按鈕邊框。
 
 ## Project 側欄
 
@@ -101,12 +101,24 @@ Renderer 樣式表的 `padding*`、`margin*` 和 `*gap` 使用這四階 token。
 8. `styles/panels.css` — Notes、Skills、Git、MCP、Backup、DevTools、WebTab 的領域佈局與樣式
 9. `styles/overlays.css` — 權限／外部連結／退出／Worktree 掃描／連結預覽浮層、共用動畫與 Autopilot／Delegation
 
+## 原生表單控制項
+
+[base.css](../../src/renderer/styles/base.css) 為文字類、數字、文字區與選單提供 Standard 外觀，共用 `--bg-secondary`、`--border`、`--radius-control`、`--text-base` 和八像素內距。`field-compact` 僅縮減上下內距。一般設定、連線、Backup、MCP 和兩個 Target Branch 入口使用 Standard。可重複增刪的表格列、Web 網址列、Folder Picker 篩選與行內名稱編輯使用 Compact。功能 CSS 保留欄寬、排列、等寬字及 resize。
+
+Agent composer、Notes、Skills Editor、Quick Note、Search Everywhere、Command Picker、工作區搜尋、Tab Rename 和 Performance Metrics 篩選以 `data-field-independent` 保留各自的輸入外觀。xterm 管理其輸入區。檔案選擇器維持原生行為。Checkbox 與 radio 使用原生勾選狀態及主題強調色。
+
+一般欄位以一像素邊框顯示狀態。預設用 `--border`，未聚焦的無效欄位用 `--agent-error`，滑鼠或鍵盤聚焦皆用 `--accent`。以 `aria-invalid` 和 `aria-describedby` 將無效欄位連到獨立可見的錯誤。聚焦與仍無效的輸入期間保留錯誤，直到該欄位驗證通過。唯讀欄位可聚焦、選取和複製。停用控制項顯示半透明與預設游標。
+
+[panel-content.css](../../src/renderer/styles/panel-content.css) 共用表單按鈕及 PanelButton 外觀。Standard 高 34px、左右各 16px。Compact 高 26px、左右各 8px。兩者共用字級及控制項圓角。Primary 用強調底色，Secondary 用細邊框，Ghost 用透明底與透明邊框。危險入口用危險文字色，危險確認使用危險底色。純圖示按鈕為方形並提供操作名稱與提示。
+
+原生元素共用連結、按鍵、fieldset、summary 及分隔線樣式。表單提示和錯誤色集中在 base。`truncate` 提供單行省略，功能頁決定可用寬度。Agent 與 Notes 的行內 Markdown code 共用樣式，區塊程式碼保留各自排版。置中遮罩用 `modal-centered`，各入口管理自身的層級、焦點與取消。
+
 ## 右側面板共用內容
 
 [PanelContent](../../src/renderer/components/PanelContent.tsx) 提供 Notes、Skills、Git、MCP、Backup 與 Autopilot 使用的內容元件。樣式由 [panel-content.css](../../src/renderer/styles/panel-content.css) 統一維護，優先使用 `--space-1` 到 `--space-4`。
 
 - `PanelEmptyState` 提供 14px 主文和次要文字色。
-- `PanelActionBar` 排列動作。原生 `PanelButton` 提供 12px 字級及 default、primary、danger、icon 四種樣式，接受原生按鈕屬性與 ref。
+- `PanelActionBar` 排列動作。原生 `PanelButton` 預設使用 Compact，提供 default（Ghost）、primary、secondary、danger、icon 樣式，接受原生按鈕屬性與 ref。表單底列指定 Standard。
 - `PanelFilterBar` 提供篩選列的間距與分隔線。呼叫端為 `PanelButton` 設定 `aria-pressed` 或 `aria-selected`，同時控制選取樣式。
 - `PanelList` 提供原生清單。每個 `li` 內的 `PanelListRow` 共用內距、hover 與焦點樣式，主標為 14px，副標和元資料為 12px。可操作的列用原生按鈕，有獨立動作時讓主按鈕與動作按鈕並列。
 - `StatusBadge` 提供 12px、等寬數字與 neutral、accent、warning、danger、success 語意色。
@@ -134,9 +146,8 @@ New Worktree、Finish 及 Abandon 的表單由主視窗 React 控制器持有。
 - **圖示**：結構與狀態圖示一律使用 [icons.tsx](../../src/renderer/components/icons.tsx) 的 24×24、`strokeWidth={2}`、`currentColor` 手繪 SVG（內含 `aria-hidden="true"`），禁止以 emoji 或 Unicode 符號取代；icon-only 按鈕須提供 `aria-label` 或 `.sr-only` 名稱，切換型按鈕須提供 `aria-pressed`。
 - **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，透過 `ShelfModalSurface` 或既有的 `useDialogFocus` 與 `dismissOnEscape` 管理焦點與取消（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。
 - **語意互動元素**：可點擊項目一律使用 `<button>`（或完整鍵盤語意），禁止裸 `<div onClick>`；可拖曳調寬分隔線共用 `ResizeSeparator`（支援方向鍵調整）。
-- **鍵盤焦點與終端機**：`tokens.css` 為按鈕、連結、下拉選單、核取方塊、分隔線以及依賴外框提示焦點的表單欄位提供共用焦點環。表單容器標記 `tabFieldScope` 配合 `handleWorkspaceTab`（[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)），工具列與狀態列維持 `tabIndex={-1}`，避免搶走 xterm 的 `Tab` 焦點（見 `keybindings-shell#14`）。
-- **Projects 側欄焦點**：Projects 側欄使用滑鼠點擊切換專案後移除該列焦點。Enter 或 Space 切換專案時保留焦點。
-- **文字欄位焦點**：`tokens.css` 預設關閉文字類型 `input`（含省略 `type`、搜尋、電子郵件、電話、網址和密碼）與 `textarea` 的 outline。欄位以游標、反白及各元件的焦點邊框提示焦點。Agent、Terminal 與 Web 的共用搜尋框、Search Everywhere 和 Command Picker 沿用此預設。MCP 等需要焦點環的表單在容器加上 `focus-ring-fields`，讓文字欄位套用共用焦點環。按鈕、連結、下拉選單、checkbox、radio 和分隔控制項仍沿用共用的鍵盤焦點樣式。Settings 的數字欄位以變色邊框提示焦點，並以 `--control-focus-outline: none` 關閉共用環。分頁重新命名以選取反白和游標提示編輯狀態，並用 1px 透明邊框維持輸入框尺寸。專案連線提示的焦點樣式由 `layout.css` 管理，選單候選項反白由各選單管理。
+- **鍵盤焦點與終端機**：按鈕、連結、核取方塊和分隔線共用 `:focus-visible`。表單容器標記 `tabFieldScope` 配合 `handleWorkspaceTab`（[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)）。工具列與狀態列維持 `tabIndex={-1}`，保留 xterm 的 Tab 輸入及既有工作區快捷鍵。
+- **滑鼠按鈕焦點**：[main.tsx](../../src/renderer/main.tsx) 取消一般按鈕在滑鼠主鍵按下時的原生焦點轉移，保留 click、鍵盤啟用和當前選取。需要原生滑鼠焦點的按鈕可標記 `data-mouse-focus`。開啟對話框、切換工作區或進入編輯模式的元件明確轉移焦點。取消對話框時由 surface 還原開啟前的操作位置。關閉面板後的 Terminal 回焦只在焦點落到文件 body 時執行，保留接著開啟的鍵盤選單。
 - **右側面板**使用 `RightPanel` 外框與寬度／清理契約（見 `renderer-shell#1`–`#3`）。標題、精簡標頭動作與返回控制以 [Notes](../../src/renderer/components/NotesView.tsx) 和 [Skills](../../src/renderer/components/SkillsView.tsx) 為參考。分頁見 [NotesList](../../src/renderer/components/NotesList.tsx)，緊湊工具列動作、標題與次要資訊的層級及空狀態見 [Agent Board](../../src/renderer/components/AgentBoard.tsx)。使用上節的共用內容元件，在同一渲染環境核對同角色控制項的字級、顏色、背景、間距及選取狀態，驗收入口見 [Git RightPanel](../verification.md#git-rightpanel)。
 - **RightPanel 最頂列**高 43px。既有動作及返回統一使用 `RightPanelIconButton`，16px 線條圖示置於 26px 按鈕。返回箭頭在標題左側，CloseIcon 固定最右並保留面板專屬的 accessible name。按鈕以 `--text-muted` 顯示，hover 使用 `--text` 和 `--surface`，持續選取狀態使用 `--accent`。Tooltip 使用與 aria-label 相同的文字，於 hover 或鍵盤 focus-visible 時出現在按鈕下方。滑鼠指向同列另一按鈕時優先顯示該按鈕的提示。
   Git Commits 清單沿用 Skills 列的上下 10px、左右 16px 內距。標題與提交資訊間隔 2px。每列底部（含末列）都有 1px 的 `--border` 全寬分隔線。

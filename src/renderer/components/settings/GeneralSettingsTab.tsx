@@ -29,7 +29,10 @@ export function GeneralSettingsTab({ draft, updateDraft, pathInputRef, pathError
           className="settings-input settings-input-wide"
           type="text"
           value={draft.defaultLocalPath || ''}
-          onChange={(e) => { updateDraft({ defaultLocalPath: e.target.value || undefined }); setPathError(null); }}
+          onChange={(e) => {
+            updateDraft({ defaultLocalPath: e.target.value || undefined });
+            if (!e.target.value) setPathError(null);
+          }}
           placeholder="~ (home directory)"
         />
         {pathError && <div id="default-local-path-error" className="settings-path-error">{pathError}</div>}
@@ -104,7 +107,7 @@ export function GeneralSettingsTab({ draft, updateDraft, pathInputRef, pathError
           </span>
           <div className="settings-log-path">{logsPath}</div>
           <button
-            className="conn-btn conn-btn-cancel"
+            className="conn-btn"
             aria-describedby="clear-logs-hint"
             onClick={async () => {
               await window.shelfApi.logs.clear();

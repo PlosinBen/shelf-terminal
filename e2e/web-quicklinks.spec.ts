@@ -144,6 +144,8 @@ test.describe('web quick-links (web-tab#10)', () => {
       animations: 'disabled',
     });
     await settings.getByRole('button', { name: 'Close settings' }).click();
+    await expect(settings).toBeHidden();
+    await expect(page.locator('.xterm-helper-textarea:visible')).toBeFocused();
 
     await page.locator('.tab-add').press('Enter');
     const menu = page.getByRole('group', { name: 'New tab types' });

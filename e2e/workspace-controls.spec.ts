@@ -90,6 +90,7 @@ test('blank panel shortcuts can be assigned and cleared with the keyboard', asyn
   await page.keyboard.press(`${modifier}+,`);
   await settings.getByRole('tab', { name: 'Shortcuts' }).click();
   await skills.click();
+  await expect(skills).toBeFocused();
   await page.keyboard.press('Backspace');
   await expect(skills).toHaveText('Unbound');
   await page.keyboard.press(`${modifier}+Enter`);

@@ -154,15 +154,8 @@
 }
 
 .agent-auth-manual-form input {
-  box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: calc(var(--space-2) - 2px) var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
 }
 
 .agent-auth-code {
@@ -332,14 +325,9 @@
   cursor: pointer;
 }
 
-.agent-reset-btn:hover {
+.agent-reset-btn:enabled:hover {
   color: var(--text);
   border-color: var(--text-muted);
-}
-
-.agent-reset-btn:disabled {
-  opacity: 0.3;
-  cursor: default;
 }
 
 .agent-clear-history-trigger > button:disabled {
@@ -976,7 +964,7 @@ button.fold-header:focus-visible,
   margin: 2px 0;
 }
 
-.agent-markdown code {
+:is(.agent-markdown, .notes-preview) :not(pre) > code {
   background: var(--surface);
   padding: 1px var(--space-1);
   border-radius: var(--radius-control);
@@ -1371,11 +1359,7 @@ button.agent-perm-option {
 }
 
 .agent-perm-hint kbd {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: 0 var(--space-1);
-  font-size: var(--text-sm);
+  padding-block: 0;
 }
 
 /* ── Picker Panel (multi-question form) ──
@@ -1464,54 +1448,10 @@ button.agent-perm-option {
   color: var(--text-muted);
 }
 
-.picker-other-input {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: var(--space-1) var(--space-2);
-  font-size: var(--text-base);
-  color: var(--text);
-  font-family: inherit;
-}
-
-.picker-other-input:focus {
-  border-color: var(--agent-warning);
-}
-
 .picker-actions {
   display: flex;
   gap: calc(var(--space-2) - 2px);
   justify-content: flex-end;
-}
-
-.picker-btn {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-base);
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-control);
-  cursor: pointer;
-}
-
-.picker-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-
-.picker-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.picker-btn-primary {
-  background: color-mix(in srgb, var(--agent-warning) 15%, transparent);
-  border-color: color-mix(in srgb, var(--agent-warning) 40%, transparent);
-  color: var(--agent-warning);
-}
-
-.picker-btn-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--agent-warning) 25%, transparent);
 }
 
 /* ── Agent Plan Panel ── */
@@ -1810,10 +1750,6 @@ button.agent-perm-option {
   overflow-y: auto;
 }
 
-.agent-textarea::placeholder {
-  color: var(--text-muted);
-}
-
 .agent-textarea:disabled {
   opacity: 0.5;
 }
@@ -1892,11 +1828,6 @@ button.agent-perm-option {
 .agent-input-action:focus-visible {
   background: var(--surface);
   color: var(--text);
-}
-
-.agent-input-action:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 .agent-input-send-icon {

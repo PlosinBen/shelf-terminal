@@ -3,7 +3,7 @@ import { ShelfModalSurface } from '../ShelfModalSurface';
 export function StopDelegationDialog({ worker, resolve }: { worker: string; resolve: (confirmed: boolean) => void }) {
   const cancel = () => resolve(false);
   return <ShelfModalSurface labelledBy="stop-delegation-title" initialFocus=".conn-btn-cancel"
-    dismiss={cancel} className="autopilot-stop-surface">
+    dismiss={cancel} className="autopilot-stop-surface modal-centered">
     <div className="autopilot-stop-dialog" onKeyDown={event => {
       if (event.key !== 'Tab' || event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
       const buttons = [...event.currentTarget.querySelectorAll('button')];

@@ -862,6 +862,11 @@ test.describe('user-initiated worktree create', () => {
     const target = dialog.getByRole('combobox', { name: 'Target branch' });
     await dialog.getByLabel('Fast-forward merge').check();
     await expect(target).toHaveValue(BASE_BRANCH);
+    await expect(target).toHaveCSS('height', '34px');
+    const targetStyle = await target.evaluate(element => {
+      const { backgroundColor, borderRadius, fontSize, padding } = getComputedStyle(element);
+      return { backgroundColor, borderRadius, fontSize, padding };
+    });
     await target.selectOption('integration');
     await dialog.getByLabel('Remove integrated worktrees').check();
     await expect(target).toHaveValue('integration');
@@ -887,6 +892,11 @@ test.describe('user-initiated worktree create', () => {
     await merge.check();
     await expect(save).toBeEnabled();
     await expect(select).toHaveValue('integration');
+    await expect(select).toHaveCSS('height', '34px');
+    expect(await select.evaluate(element => {
+      const { backgroundColor, borderRadius, fontSize, padding } = getComputedStyle(element);
+      return { backgroundColor, borderRadius, fontSize, padding };
+    })).toEqual(targetStyle);
     await cleanup.check();
     await merge.uncheck();
     await cleanup.uncheck();
@@ -2196,7 +2206,6 @@ test.describe('user-initiated worktree create', () => {
       }, monoFont)).toBe(true);
       const cancel = dialog.getByRole('button', { name: 'Cancel' });
       await expect(cancel).toBeFocused();
-      await expect(cancel).toHaveCSS('outline-style', 'none');
       const shellFont = await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily);
       expect(shellFont).toBe('Georgia, serif');
       await expect(dialog.page().locator('html')).toHaveCSS('--font-interface', '"Georgia", serif');
@@ -2242,7 +2251,7 @@ test.describe('user-initiated worktree create', () => {
     for (const [name, button] of focusOrder) {
       await dialog.page().keyboard.press('Tab');
       await expect(button).toBeFocused();
-      await expect(button).toHaveCSS('outline-style', 'none');
+      await expect(button).toHaveCSS('outline-style', 'solid');
       await capture(`shell-stop-tab-${name}`);
     }
     await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -2285,7 +2294,7 @@ test.describe('user-initiated worktree create', () => {
     ]) {
       await keyboardDialog.page().keyboard.press('Shift+Tab');
       await expect(button).toBeFocused();
-      await expect(button).toHaveCSS('outline-style', 'none');
+      await expect(button).toHaveCSS('outline-style', 'solid');
     }
     await keyboardDialog.page().keyboard.down('Escape').catch(error => {
       if (!keyboardDialog.page().isClosed()) throw error;

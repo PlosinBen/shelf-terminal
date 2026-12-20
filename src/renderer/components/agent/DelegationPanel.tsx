@@ -59,7 +59,7 @@ export function DelegationTargetDialog({ request, choose }: {
   choose: (index: number | null) => void;
 }) {
   return <ShelfModalSurface className={WORKER_AUTHORIZATION_SURFACE_CLASS} label="Select delegated Agent" initialFocus=".conn-btn-cancel" dismiss={() => choose(null)}>
-    <div className="web-perm-overlay"><div className="delegation-picker" onKeyDown={moveMenuFocus}>
+    <div className="web-perm-overlay modal-centered"><div className="delegation-picker" onKeyDown={moveMenuFocus}>
       <div className="settings-header">Authorize Autopilot worker</div>
       <div className="delegation-picker-body">
         <div className="delegation-requester">

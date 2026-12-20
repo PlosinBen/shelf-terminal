@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS } from '@shared/defaults';
 import type { AppSettings } from '@shared/types';
-import { FONT_FIELDS, useSettingsFieldErrors } from './validation';
+import { FONT_FIELDS, settingsFieldErrorId, useSettingsFieldError } from './validation';
 
 interface PickerProps {
   label: string;
@@ -15,7 +15,8 @@ interface PickerProps {
 
 function FontPicker({ label, id, families, value, defaultValue, fallback, onChange }: PickerProps) {
   const [editingCustom, setEditingCustom] = useState(false);
-  const fieldError = useSettingsFieldErrors();
+  const stackId = id + '-stack';
+  const error = useSettingsFieldError(stackId);
   const stackFor = (family: string) => `"${CSS.escape(family)}", ${fallback}`;
   const known = value === defaultValue || families.some(name => stackFor(name) === value);
   const custom = editingCustom || !known;
@@ -35,9 +36,11 @@ function FontPicker({ label, id, families, value, defaultValue, fallback, onChan
       </select>
     </div>
     {custom && <div className="settings-group">
-      <label className="settings-label" htmlFor={id + '-stack'}>{label} stack</label>
-      <input id={id + '-stack'} className="settings-input settings-input-wide" value={value}
-        onChange={event => onChange(event.target.value)} {...fieldError(id + '-stack')} />
+      <label className="settings-label" htmlFor={stackId}>{label} stack</label>
+      <input id={stackId} className="settings-input settings-input-wide" value={value}
+        onChange={event => onChange(event.target.value)} aria-invalid={error ? true : undefined}
+        aria-describedby={error ? settingsFieldErrorId(stackId) : undefined} />
+      {error && <div id={settingsFieldErrorId(stackId)} className="field-error" role="alert">{error}</div>}
     </div>}
   </>;
 }

@@ -113,14 +113,14 @@ export function WebSettingsTab() {
             {siteOrigins.map(origin => (
               <li key={origin} className="web-list-item">
                 {edit?.origin === origin ? (
-                  <form className="web-label-editor focus-ring-fields" onSubmit={event => {
+                  <form className="web-label-editor" onSubmit={event => {
                     event.preventDefault();
                     void saveLabel();
                   }} onKeyDown={event => {
                     if (event.key === 'Escape' && !event.nativeEvent.isComposing && !saving) closeEditor();
                   }}>
                     <div className="web-list-stack">
-                      <input
+                      <input className="field-compact"
                         aria-label={`Display name for ${origin}`}
                         placeholder="Display name (empty to clear)"
                         value={edit.label}

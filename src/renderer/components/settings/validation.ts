@@ -55,13 +55,11 @@ export const FONT_FIELDS = {
 
 export const WORKTREE_MESSAGE_ID = 'worktree-default-message';
 export const SettingsIssueContext = createContext<FieldIssue | undefined>(undefined);
-export const SETTINGS_FIELD_ERROR_ID = 'settings-field-error';
+export const settingsFieldErrorId = (id: string) => `${id}-error`;
 
-export function useSettingsFieldErrors() {
+export function useSettingsFieldError(id: string) {
   const issue = useContext(SettingsIssueContext);
-  return (id: string) => issue?.id === id
-    ? { 'aria-invalid': true as const, 'aria-describedby': SETTINGS_FIELD_ERROR_ID }
-    : {};
+  return issue?.id === id ? issue.message : undefined;
 }
 
 export function firstSettingsIssue(draft: AppSettings, baseline: AppSettings): FieldIssue | undefined {

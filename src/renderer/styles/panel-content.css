@@ -19,21 +19,32 @@
   border-bottom: 1px solid var(--border);
 }
 
-.panel-button {
+:is(.panel-button, .conn-btn, .secondary-action, .primary-action, .delegation-button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
   min-height: 26px;
-  padding: var(--space-1) var(--space-2);
+  padding: 0 var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   color: var(--text-muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   white-space: nowrap;
 }
 
-.panel-button:not(:disabled):hover {
+:is(.panel-button[data-size="standard"], .conn-btn, .primary-action):not(.button-compact) {
+  min-height: 34px;
+  padding-inline: var(--space-4);
+}
+
+.conn-btn-cancel { border: 0; }
+
+:is(.panel-button[data-variant="secondary"], .conn-btn:not(.conn-btn-next, .conn-btn-cancel, .conn-btn-danger), .secondary-action, .delegation-button) {
+  border: 1px solid var(--border);
+}
+
+:is(.panel-button, .conn-btn, .secondary-action, .delegation-button):enabled:hover:not([aria-disabled="true"]) {
   background: var(--surface-hover);
   color: var(--text);
 }
@@ -43,34 +54,38 @@
   color: var(--accent);
 }
 
-.panel-button[data-variant="primary"] {
+:is(.panel-button[data-variant="primary"], .primary-action, .conn-btn-next) {
   background: var(--accent);
   color: var(--on-accent);
 }
 
-.panel-button[data-variant="primary"]:not(:disabled):hover {
-  background: var(--accent);
+:is(.panel-button[data-variant="primary"], .primary-action, .conn-btn-next):enabled:hover:where(:not([aria-disabled="true"])) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
   color: var(--on-accent);
-  filter: brightness(1.1);
 }
 
 .panel-button[data-variant="danger"] {
   color: var(--agent-error);
 }
 
-.panel-button[data-variant="danger"]:not(:disabled):hover {
+.panel-button[data-variant="danger"]:enabled:hover:where(:not([aria-disabled="true"])) {
   background: color-mix(in srgb, var(--agent-error) 8%, transparent);
   color: var(--agent-error);
 }
 
-.panel-button[data-variant="icon"] {
-  min-width: 26px;
-  padding: var(--space-1);
+.conn-btn-danger {
+  background: var(--danger);
+  color: var(--on-danger);
 }
 
-.panel-button:disabled {
-  cursor: default;
-  opacity: 0.5;
+.conn-btn.conn-btn-danger:enabled:hover {
+  background: var(--danger-hover);
+  color: var(--on-danger);
+}
+
+.panel-button[data-variant="icon"] {
+  width: 26px;
+  padding: 0;
 }
 
 .panel-list {

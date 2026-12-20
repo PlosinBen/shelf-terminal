@@ -122,7 +122,7 @@ export function CommandPicker() {
       <div className="command-picker" ref={dialogRef} tabIndex={-1} onKeyDown={handleKeyDown}>
         <input
           ref={inputRef}
-          className="command-picker-input"
+          className="command-picker-input" data-field-independent
           type="text"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}

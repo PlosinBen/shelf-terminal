@@ -184,7 +184,7 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
       </div>
 
       <div className="fp-search">
-        <input ref={input} className="conn-input fp-browser-filter" aria-label="Search folders or enter a path"
+        <input ref={input} className="conn-input fp-browser-filter field-compact" aria-label="Search folders or enter a path"
           placeholder="Search folders or enter a path" value={query} onChange={event => updateQuery(event.target.value)}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -207,7 +207,7 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
             } else if (selected !== undefined) void openFolder(target);
             else confirmTarget();
           }} />
-        {query && <button type="button" className="conn-btn conn-btn-cancel" aria-label="Clear search"
+        {query && <button type="button" className="conn-btn conn-btn-cancel button-compact" aria-label="Clear search"
           onClick={() => { updateQuery(''); setError(undefined); input.current?.focus(); }}>×</button>}
       </div>
       {filter && <div className="fp-match-count" role="status">{entries.length} matches</div>}
@@ -246,7 +246,7 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
           <span className="fp-hint"><kbd>Esc</kbd> {query ? 'clear' : 'cancel'}</span>
         </div>
         <div className="conn-actions fp-browser-actions">
-          <span className="fp-target-path" title={target}>{displayedTarget && <><FolderIcon /> {displayedTarget}</>}</span>
+          <span className="fp-target-path truncate" title={target}>{displayedTarget && <><FolderIcon /> {displayedTarget}</>}</span>
           <button type="button" className="conn-btn conn-btn-cancel" onClick={onCancel}>Cancel</button>
           <button type="button" className="conn-btn conn-btn-next" disabled={!canSelect}
             onClick={confirmTarget}>{registered ? 'Open' : 'Select'}</button>

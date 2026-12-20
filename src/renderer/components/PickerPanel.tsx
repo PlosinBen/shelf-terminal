@@ -1,4 +1,5 @@
 import { CheckboxIcon } from './icons';
+import { PanelButton } from './PanelContent';
 import { hasRendererOverlay } from '../utils/renderer-overlay';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
@@ -355,22 +356,23 @@ export function PickerPanel({ prompts, onSubmit, onCancel, scopeToPanel = false 
         </div>
       )}
       <div className="picker-actions">
-        <button type="button" className="picker-btn" onClick={onCancel}>
+        <PanelButton size="standard" onClick={onCancel}>
           Cancel
-        </button>
+        </PanelButton>
         {index > 0 && (
-          <button type="button" className="picker-btn" onClick={goBack}>
+          <PanelButton size="standard" onClick={goBack}>
             Back
-          </button>
+          </PanelButton>
         )}
-        <button
-          type="button"
-          className="picker-btn picker-btn-primary"
+        <PanelButton
+          size="standard"
+          variant="primary"
+          className="picker-btn-primary"
           disabled={isLast ? !allComplete : !currentComplete}
           onClick={goNext}
         >
           {isLast ? 'Submit' : 'Next'}
-        </button>
+        </PanelButton>
       </div>
       <div className="agent-perm-hint">
         <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Space</kbd> {currentPrompt.multiSelect ? 'toggle' : 'pick'} · <kbd>Enter</kbd> {isLast ? 'submit' : 'next'} · <kbd>Esc</kbd> cancel

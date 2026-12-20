@@ -150,9 +150,14 @@ test('SSH preflight keeps failures inline, clears the password and invalidates t
   await expect(host).toHaveAccessibleDescription('Enter a hostname, IP address, or SSH alias.');
   await host.fill('fixture-host');
   await expect(host).not.toHaveAttribute('aria-invalid');
-  await port.fill('65536');
+  await port.fill('00000');
   await testConnection.click();
   await expect(picker.getByRole('alert')).toContainText('1 to 65535');
+  await expect(port).toHaveAttribute('aria-invalid', 'true');
+  await expect(port).toHaveAccessibleDescription('Enter a port from 1 to 65535.');
+  await port.press('End');
+  await port.press('Backspace');
+  await expect(port).toHaveValue('0000');
   await expect(port).toHaveAttribute('aria-invalid', 'true');
   await expect(port).toHaveAccessibleDescription('Enter a port from 1 to 65535.');
   await port.fill('');

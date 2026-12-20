@@ -3,10 +3,6 @@
 .folder-picker-overlay {
   position: fixed;
   inset: 0;
-  background: var(--scrim);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   z-index: var(--z-modal);
 }
 
@@ -208,24 +204,7 @@
 
 .fp-target-path {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   color: var(--text);
-}
-
-.fp-browser button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.fp-hint kbd {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: 1px var(--space-1);
-  font-size: var(--text-sm);
 }
 
 /* ── Settings Panel ── */
@@ -233,10 +212,6 @@
 .settings-overlay {
   position: fixed;
   inset: 0;
-  background: var(--scrim);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   z-index: var(--z-modal);
 }
 
@@ -327,6 +302,14 @@
   gap: var(--space-3);
 }
 
+.settings-group:has(> .field-error) {
+  flex-wrap: wrap;
+}
+
+.settings-group > .field-error {
+  flex-basis: 100%;
+}
+
 .settings-label {
   font-size: var(--text-base);
   font-weight: 400;
@@ -352,12 +335,6 @@
 .settings-input,
 .settings-select,
 .worktree-dialog-body .autopilot-grant-target {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: var(--space-2) var(--space-2);
-  color: var(--text);
-  font-size: var(--text-base);
   width: 100px;
 }
 
@@ -376,20 +353,6 @@
   flex: 1;
 }
 
-.settings-input[type="number"]:focus {
-  --control-focus-outline: none;
-}
-
-#project-edit-name:disabled {
-  color: var(--text-muted);
-}
-
-.settings-input:focus,
-.settings-select:focus,
-.worktree-dialog-body .autopilot-grant-target:focus {
-  border-color: var(--accent);
-}
-
 .settings-footer {
   padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--border);
@@ -398,8 +361,6 @@
 }
 
 .settings-divider {
-  height: 1px;
-  background: var(--border);
   margin: var(--space-1) 0;
 }
 
@@ -431,9 +392,7 @@
 }
 
 .settings-path-error {
-  font-size: var(--text-sm);
   margin-top: var(--space-1);
-  color: var(--agent-error);
 }
 
 
@@ -548,10 +507,6 @@
   display: flex;
   flex-direction: column;
   gap: inherit;
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
 }
 
 .project-edit-uploads-row {
@@ -567,24 +522,9 @@
 }
 
 .project-edit-textarea {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: var(--space-2) var(--space-2);
-  color: var(--text);
-  font-size: var(--text-base);
   font-family: var(--font-mono, monospace);
   resize: vertical;
   min-height: 80px;
-}
-
-.project-edit-textarea:focus {
-  border-color: var(--accent);
-}
-
-.project-edit-textarea::placeholder {
-  color: var(--text-muted);
-  opacity: 0.5;
 }
 
 .default-tabs-list {
@@ -617,30 +557,13 @@
 }
 
 .default-tab-name {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: var(--space-1) var(--space-2);
-  color: var(--text);
-  font-size: var(--text-base);
   width: 120px;
   flex-shrink: 0;
 }
 
 .default-tab-cmd {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: var(--space-1) var(--space-2);
-  color: var(--text);
-  font-size: var(--text-base);
   font-family: var(--font-mono, monospace);
   flex: 1;
-}
-
-.default-tab-name:focus,
-.default-tab-cmd:focus {
-  border-color: var(--accent);
 }
 
 .default-tab-remove {
@@ -658,11 +581,6 @@
 .default-tab-remove:hover:not(:disabled) {
   background: var(--surface);
   color: var(--text);
-}
-
-.default-tab-remove:disabled {
-  opacity: 0.2;
-  cursor: default;
 }
 
 .default-tab-color-wrapper {
@@ -753,11 +671,6 @@
   overflow-wrap: anywhere;
 }
 
-.settings-hint {
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
 .web-settings > .settings-section-title {
   margin: var(--space-4) 0 var(--space-1);
 }
@@ -792,24 +705,10 @@
   justify-self: start;
 }
 
-.settings-log-details button,
-.project-edit-uploads-row button {
-  border: 1px solid var(--border);
-}
-
 .settings-logs-size {
   font-size: var(--text-sm);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.settings-hint a {
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.settings-hint a:hover {
-  text-decoration: underline;
 }
 
 .settings-copy-code {
@@ -851,29 +750,12 @@
   background: var(--surface-hover);
 }
 
-.settings-icon-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 .settings-checkbox {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   font-size: var(--text-base);
   cursor: pointer;
-}
-
-.settings-checkbox input[type="checkbox"] {
-  accent-color: var(--accent);
-}
-
-.settings-hint kbd {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: 1px var(--space-1);
-  font-size: var(--text-sm);
 }
 
 /* ── Connection Step ── */
@@ -937,11 +819,6 @@
   gap: var(--space-2);
 }
 
-.conn-form-error {
-  color: var(--agent-error);
-  font-size: var(--text-sm);
-}
-
 .conn-field {
   display: flex;
   align-items: center;
@@ -956,22 +833,12 @@
 }
 
 .conn-input {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: var(--space-2) var(--space-2);
-  color: var(--text);
-  font-size: var(--text-base);
   flex: 1;
 }
 
 .conn-input-short {
   flex: 0;
   width: 80px;
-}
-
-.conn-input:focus {
-  border-color: var(--accent);
 }
 
 .conn-local-hint {
@@ -1109,31 +976,6 @@
   gap: var(--space-2);
 }
 
-.conn-btn {
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-control);
-  font-size: var(--text-base);
-}
-
-.conn-btn-cancel {
-  color: var(--text-muted);
-}
-
-.conn-btn-cancel:hover {
-  background: var(--surface);
-}
-
-.primary-action,
-.conn-btn-next {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.primary-action:hover,
-.conn-btn-next:hover {
-  filter: brightness(0.98);
-}
-
 /* ── Quick Commands (Project Edit) ── */
 
 .quick-commands-list {
@@ -1150,33 +992,15 @@
 
 .quick-command-label {
   width: 100px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  font-size: var(--text-base);
-  padding: var(--space-1) var(--space-2);
 }
 
 .quick-command-cmd {
   flex: 1;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  font-size: var(--text-base);
   font-family: var(--font-mono, monospace);
-  padding: var(--space-1) var(--space-2);
 }
 
 .quick-command-target {
   width: 110px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  font-size: var(--text-base);
-  padding: var(--space-1) var(--space-2);
 }
 
 /* ── Project env vars ── */
@@ -1195,50 +1019,15 @@
 
 .env-var-key {
   width: 160px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  font-size: var(--text-base);
   font-family: var(--font-mono, monospace);
-  padding: var(--space-1) var(--space-2);
 }
 
 .env-var-value {
   flex: 1;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  font-size: var(--text-base);
   font-family: var(--font-mono, monospace);
-  padding: var(--space-1) var(--space-2);
-}
-
-.env-var-key:focus,
-.env-var-value:focus,
-.quick-command-label:focus,
-.quick-command-cmd:focus {
-  border-color: var(--accent);
-}
-
-.quick-command-target:focus {
-  border-color: var(--accent);
-}
-
-.env-var-key[aria-invalid="true"],
-.quick-command-label[aria-invalid="true"],
-.quick-command-cmd[aria-invalid="true"] {
-  border-color: var(--agent-error);
-}
-
-.settings-input.settings-input-invalid {
-  border-color: var(--agent-error);
 }
 
 .env-var-error {
-  color: var(--agent-error);
-  font-size: var(--text-sm);
   padding: 2px 0 2px var(--space-1);
 }
 

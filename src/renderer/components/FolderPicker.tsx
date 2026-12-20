@@ -57,7 +57,7 @@ export function PickerDialog({ onCancel, projects, onSelect }: {
   }, []);
 
   return (
-    <div className="folder-picker-overlay" onMouseDown={event => dismissOnBackdrop(event, onCancel)}>
+    <div className="folder-picker-overlay modal-centered" onMouseDown={event => dismissOnBackdrop(event, onCancel)}>
       <div className={`folder-picker${browsing ? ' folder-picker-browsing' : ''}`} ref={dialog} tabIndex={-1}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;

@@ -81,7 +81,7 @@ export function LinkPreview({ result, close, openDocument, pointerOrigin }: {
   </button>;
 
   return <ShelfModalSurface label="Link preview" initialFocus=".link-preview-actions .conn-btn-cancel" dismiss={close}>
-  <div className="settings-overlay link-preview-overlay">
+  <div className="settings-overlay link-preview-overlay modal-centered">
     <div className="project-edit-panel link-preview-panel">
       <h2 className="settings-header link-preview-title" aria-label={titleIsOriginal ? title : undefined}>
         {titleIsOriginal ? copyButton : title}

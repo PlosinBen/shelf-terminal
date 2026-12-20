@@ -341,7 +341,7 @@ test('Settings brings invalid fields on other tabs into focus without saving', a
   await expect(idle).toHaveValue('');
   await tab('General').click();
   await save.click();
-  await expect(panel.getByRole('alert')).toContainText('Agent · Idle Teardown (min)');
+  await expect(idle).toHaveAccessibleDescription('Enter a whole number from 0 to 180.');
   await expect(idle).toBeFocused();
   await expect(idle).toHaveAttribute('aria-invalid', 'true');
   await idle.fill('0');
@@ -355,7 +355,7 @@ test('Settings brings invalid fields on other tabs into focus without saving', a
   await panel.getByRole('button', { name: 'Reset to built-in', exact: true }).click();
   await save.click();
   await expect(tab('Appearance')).toHaveAttribute('aria-selected', 'true');
-  await expect(panel.getByRole('alert')).toContainText('Appearance · Font Size');
+  await expect(panel.getByRole('alert')).toContainText('Enter a whole number');
   const fontSize = panel.getByLabel('Font Size');
   await expect(fontSize).toBeFocused();
   await fontSize.fill('15');

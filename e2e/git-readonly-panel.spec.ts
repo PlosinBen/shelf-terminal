@@ -89,7 +89,7 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     const notes = await capture('Notes', async panel => {
       await expect(panel.locator('.notes-list-title').first()).toHaveCSS('font-size', '14px');
       await expect(panel.locator('.notes-project-row time').first()).toHaveCSS('font-size', '12px');
-      await expect(panel.getByRole('button', { name: /^Active\b/ })).toHaveCSS('font-size', '12px');
+      await expect(panel.getByRole('button', { name: /^Active\b/ })).toHaveCSS('font-size', '14px');
       await expect(panel.getByRole('button', { name: 'New note', exact: true })).toHaveCSS('width', '26px');
     });
     await notes.getByRole('button', { name: 'Close Notes', exact: true }).click();
@@ -102,7 +102,7 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     const git = await capture('Git', async panel => {
       await expect(panel.locator('.git-file-name').first()).toHaveCSS('font-size', '14px');
       await expect(panel.locator('.git-file-status').first()).toHaveCSS('font-size', '12px');
-      await expect(panel.getByRole('button', { name: 'Changes' })).toHaveCSS('font-size', '12px');
+      await expect(panel.getByRole('button', { name: 'Changes' })).toHaveCSS('font-size', '14px');
     }, 'git-changes');
     await git.getByRole('button', { name: 'Commits' }).click();
     await expect(git.locator('.git-commit-subject').first()).toHaveCSS('font-size', '14px');
@@ -132,7 +132,7 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await mcp.getByRole('button', { name: 'Close MCP', exact: true }).click();
 
     await capture('Backup', async panel => {
-      await expect(panel.getByRole('tab', { name: 'Back up' })).toHaveCSS('font-size', '12px');
+      await expect(panel.getByRole('tab', { name: 'Back up' })).toHaveCSS('font-size', '14px');
       await expect(panel.getByText('Review workstation', { exact: true })).toBeVisible();
       await expect(panel.getByRole('checkbox', { name: /renderer-review/ })).toBeVisible();
       await expect(panel.locator('.backup-check-title').first()).toHaveCSS('font-size', '14px');
@@ -447,7 +447,7 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
   const untracked = panel.getByRole('button', { name: new RegExp(filename) });
   await untracked.click();
   await split.click();
-  await expect(split).toBeFocused();
+  await expect(close).toBeFocused();
   await expect(split).toHaveCSS('outline-style', 'none');
   await expect(dialog.locator('.git-diff-pair .git-diff-blank')).toHaveCount(1);
   await expect(dialog.locator('.git-diff-add code')).toHaveText('new working file');

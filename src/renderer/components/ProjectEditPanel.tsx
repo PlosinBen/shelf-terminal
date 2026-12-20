@@ -330,7 +330,7 @@ function ProjectEditor({ project, close, save }: {
 
   return (
     <ShelfModalSurface label={title} initialFocus={isWorktreeChild ? '#project-init-script' : '#project-edit-name'} dismiss={handleDismiss}>
-    <div className="settings-overlay" onKeyDown={e => dismissOnEscape(e, handleDismiss)}>
+    <div className="settings-overlay modal-centered" onKeyDown={e => dismissOnEscape(e, handleDismiss)}>
       <div className="project-edit-panel"
         tabIndex={-1} {...tabFieldScope}>
         <div className="settings-header">
@@ -441,7 +441,7 @@ function ProjectEditor({ project, close, save }: {
                   <div key={i} className="env-var-row-wrapper">
                     <div className="env-var-row">
                       <input
-                        className="env-var-key"
+                        className="env-var-key field-compact"
                         aria-invalid={error ? true : undefined}
                         aria-describedby={error ? errorId : undefined}
                         type="text"
@@ -453,7 +453,7 @@ function ProjectEditor({ project, close, save }: {
                         autoCorrect="off"
                       />
                       <input
-                        className="env-var-value"
+                        className="env-var-value field-compact"
                         type="text"
                         value={row.value}
                         onChange={(e) => updateEnvRow(i, 'value', e.target.value)}
@@ -531,7 +531,7 @@ function ProjectEditor({ project, close, save }: {
                     {tab.kind === 'web' ? 'web' : tab.kind === 'agent' ? 'ai' : 'sh'}
                   </span>
                   <input
-                    className="default-tab-name"
+                    className="default-tab-name field-compact"
                     type="text"
                     value={tab.name}
                     onChange={(e) => updateTab(i, 'name', e.target.value)}
@@ -540,7 +540,7 @@ function ProjectEditor({ project, close, save }: {
                   />
                   {tab.kind === 'web' ? (
                     <input
-                      className="default-tab-cmd"
+                      className="default-tab-cmd field-compact"
                       type="text"
                       value={tab.url || ''}
                       onChange={(e) => updateTab(i, 'url', e.target.value)}
@@ -548,7 +548,7 @@ function ProjectEditor({ project, close, save }: {
                     />
                   ) : tab.kind === 'agent' ? (
                     <select
-                      className="default-tab-cmd default-tab-provider"
+                      className="default-tab-cmd default-tab-provider field-compact"
                       value={tab.provider}
                       onChange={(e) => updateTab(i, 'provider', e.target.value)}
                     >
@@ -561,7 +561,7 @@ function ProjectEditor({ project, close, save }: {
                     </select>
                   ) : (
                     <input
-                      className="default-tab-cmd"
+                      className="default-tab-cmd field-compact"
                       type="text"
                       value={tab.cmd || ''}
                       onChange={(e) => updateTab(i, 'cmd', e.target.value)}
@@ -601,7 +601,7 @@ function ProjectEditor({ project, close, save }: {
                   <div key={i}>
                     <div className="quick-command-row">
                       <input
-                        className="quick-command-label"
+                        className="quick-command-label field-compact"
                         aria-invalid={errors.label ? true : undefined}
                         aria-describedby={errors.label ? labelErrorId : undefined}
                         type="text"
@@ -614,7 +614,7 @@ function ProjectEditor({ project, close, save }: {
                         placeholder="Label"
                       />
                       <input
-                        className="quick-command-cmd"
+                        className="quick-command-cmd field-compact"
                         aria-invalid={errors.command ? true : undefined}
                         aria-describedby={errors.command ? commandErrorId : undefined}
                         type="text"
@@ -627,7 +627,7 @@ function ProjectEditor({ project, close, save }: {
                         placeholder="command"
                       />
                       <select
-                        className="quick-command-target"
+                        className="quick-command-target field-compact"
                         value={cmd.target}
                         onChange={(e) =>
                           setQuickCommands((cmds) =>
@@ -681,7 +681,7 @@ function ProjectEditor({ project, close, save }: {
             </div>
             <div className="project-edit-uploads-row">
               <button
-                className="conn-btn conn-btn-cancel"
+                className="conn-btn"
                 onClick={handleClearUploads}
                 disabled={clearDisabled}
                 title={clearTooltip}

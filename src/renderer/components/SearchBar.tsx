@@ -121,7 +121,7 @@ function SearchBarSession({ activeTabId, useFindInPage, query, setQuery }: Searc
     <div ref={barRef} className="search-bar">
       <input
         ref={inputRef}
-        className="search-input"
+        className="search-input" data-field-independent
         type="text"
         defaultValue={query}
         onChange={e => {

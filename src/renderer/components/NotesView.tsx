@@ -306,7 +306,7 @@ function ProjectNotes({
             {legacyApp.length > 0 && <div className="notes-legacy-footer"><PanelButton onClick={() => setView('legacy')}>Legacy App notes</PanelButton></div>}
           </>
         )}
-      {newMenu && <ShelfModalSurface innerDialog initialFocus="button" dismiss={() => setNewMenu(false)} className="notes-new-menu-surface">
+      {newMenu && <ShelfModalSurface innerDialog initialFocus="button" dismiss={() => setNewMenu(false)} className="notes-new-menu-surface modal-centered">
         <section className="notes-new-menu" role="dialog" aria-modal="true" aria-label="New note">
           <h2>New note</h2>
           <PanelButton onClick={handleNew}>Blank note</PanelButton>

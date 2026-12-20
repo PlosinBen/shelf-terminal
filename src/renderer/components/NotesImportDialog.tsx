@@ -112,7 +112,7 @@ export function NotesImportDialog({ projectId, mode, onClose, onChanged }: Notes
   }
 
   return (
-    <ShelfModalSurface className="notes-import-surface" label={title} initialFocus=".notes-import-title"
+    <ShelfModalSurface className="notes-import-surface modal-centered" label={title} initialFocus=".notes-import-title"
       dismiss={() => { if (!busy) onClose(); }}>
       <div className="notes-import-dialog" aria-busy={busy}>
         <h2 className="notes-import-title" tabIndex={-1}>{title}</h2>
@@ -166,8 +166,8 @@ export function NotesImportDialog({ projectId, mode, onClose, onChanged }: Notes
           {!imported && !!errors.length && <p role="alert">Could not import {errors.length} {errors.length === 1 ? 'file' : 'files'}.</p>}
         </div>
         <div className="notes-import-actions">
-          <button className="secondary-action" disabled={busy} onClick={onClose}>{imported ? 'Done' : 'Cancel'}</button>
-          <button className="secondary-action notes-import-primary" disabled={busy || !checked.size} onClick={() => void importFiles()}>
+          <button className="conn-btn conn-btn-cancel" disabled={busy} onClick={onClose}>{imported ? 'Done' : 'Cancel'}</button>
+          <button className="primary-action" disabled={busy || !checked.size} onClick={() => void importFiles()}>
             Import selected
           </button>
         </div>

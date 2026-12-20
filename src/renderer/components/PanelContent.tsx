@@ -12,10 +12,11 @@ export function PanelActionBar({ className, ...props }: ComponentPropsWithoutRef
   return <div className={classes('panel-action-bar', className)} {...props} />;
 }
 
-export function PanelButton({ className, variant = 'default', type = 'button', ...props }: ComponentPropsWithRef<'button'> & {
-  variant?: 'default' | 'primary' | 'danger' | 'icon';
+export function PanelButton({ className, variant = 'default', size = 'compact', type = 'button', ...props }: ComponentPropsWithRef<'button'> & {
+  variant?: 'default' | 'primary' | 'secondary' | 'danger' | 'icon';
+  size?: 'standard' | 'compact';
 }) {
-  return <button className={classes('panel-button', className)} data-variant={variant} type={type} {...props} />;
+  return <button className={classes('panel-button', className)} data-variant={variant} data-size={size} type={type} {...props} />;
 }
 
 export function PanelFilterBar({ as: Element = 'div', className, ...props }: ComponentPropsWithoutRef<'div'> & {

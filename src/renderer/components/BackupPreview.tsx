@@ -15,7 +15,7 @@ export function BackupPreview({ direction, preview, close }: {
   const [split, setSplit] = useState(false);
   const destination = direction === 'backup' ? 'Backup' : 'Local';
   return (
-    <ShelfModalSurface className="backup-preview-surface" innerDialog
+    <ShelfModalSurface className="backup-preview-surface modal-centered" innerDialog
       initialFocus=".backup-preview-close" dismiss={close}>
       <div className="backup-preview" role="dialog" aria-modal="true" aria-label={'Diff for ' + preview.item.name}>
         <header>

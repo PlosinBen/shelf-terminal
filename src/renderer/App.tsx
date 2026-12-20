@@ -1241,13 +1241,15 @@ export function App() {
     return () => window.removeEventListener('focus', onWindowFocus);
   }, []);
 
-  // Restore terminal focus when the existing panels close.
+  // Restore terminal focus if an overlay closed without a surviving focus target.
   useEffect(() => {
     if (!settingsVisible && !commandPickerVisible && !devToolsVisible && editingProjectIndex === null) {
-      requestAnimationFrame(() => {
+      const frame = requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
         const textarea = document.querySelector<HTMLElement>('.terminal-container:not([style*="display: none"]) .xterm-helper-textarea');
         textarea?.focus();
       });
+      return () => cancelAnimationFrame(frame);
     }
   }, [settingsVisible, commandPickerVisible, devToolsVisible, editingProjectIndex]);
 

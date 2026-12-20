@@ -123,18 +123,6 @@
   font-size: var(--text-sm);
 }
 
-.notes-preview code {
-  background: var(--surface);
-  padding: 1px var(--space-1);
-  border-radius: var(--radius-control);
-  font-size: var(--text-sm);
-}
-
-.notes-preview pre code {
-  background: transparent;
-  padding: 0;
-}
-
 .notes-preview h1, .notes-preview h2, .notes-preview h3 {
   margin: var(--space-4) 0 var(--space-2);
 }
@@ -278,12 +266,6 @@
 
 .skills-github-import input {
   min-width: 0;
-  padding: var(--space-2) var(--space-2);
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  font: inherit;
 }
 
 .skills-github-import-body strong {
@@ -428,12 +410,6 @@
   flex: 1;
   min-width: 0;
   font-family: var(--font-mono, monospace);
-  font-size: var(--text-base);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--bg);
-  color: var(--text);
 }
 .notes-list-time {
   white-space: nowrap;
@@ -457,7 +433,6 @@
 }
 
 .notes-title-input::placeholder {
-  color: var(--text-muted);
   font-weight: 400;
 }
 
@@ -540,10 +515,6 @@
   min-height: 140px;
 }
 
-.quick-note-textarea::placeholder {
-  color: var(--text-muted);
-}
-
 .quick-note-save-error {
   color: var(--agent-error);
   overflow-wrap: anywhere;
@@ -598,19 +569,9 @@
   min-inline-size: 24px;
 }
 .web-tab-nav:enabled:hover { background: var(--surface); color: var(--text); }
-.web-tab-nav:disabled { cursor: default; opacity: 0.45; }
 .web-tab-address {
   flex: 1;
   min-width: 0;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  color: var(--text);
-  font-size: var(--text-base);
-  padding: var(--space-1) var(--space-2);
-}
-.web-tab-address:focus {
-  border-color: var(--accent);
 }
 .web-tab-identity {
   color: var(--text-muted);
@@ -729,13 +690,6 @@
 .web-label-editor .web-list-stack { flex-basis: 12ch; }
 .web-label-editor input {
   min-width: 0;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-base);
-  padding: var(--space-1) var(--space-2);
 }
 .web-label-error {
   color: var(--agent-error);
@@ -771,18 +725,9 @@
 }
 .backup-input {
   width: 100%;
-  box-sizing: border-box;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  color: var(--text);
-  font-size: var(--text-base);
-  padding: var(--space-2) var(--space-2);
 }
 .backup-field-hint {
   display: block;
-  font-size: var(--text-sm);
-  color: var(--text-muted);
   margin-top: var(--space-1);
 }
 .backup-view {
@@ -1005,12 +950,6 @@
 .backup-status-ok { color: var(--agent-success); }
 .backup-status-err { color: var(--agent-error); }
 
-.shelf-modal-surface.backup-preview-surface[open] {
-  display: grid;
-  place-items: center;
-  background: var(--scrim);
-}
-
 .backup-preview {
   display: flex;
   flex-direction: column;
@@ -1223,9 +1162,6 @@
 .mcp-list-name,
 .mcp-list-summary {
   display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .mcp-list-summary {
   font-family: var(--font-mono, monospace);
@@ -1248,23 +1184,10 @@
 }
 .mcp-form-row { display: flex; flex-direction: column; gap: var(--space-1); }
 .mcp-form-row label { font-size: var(--text-base); color: var(--text); }
-.mcp-form-hint { color: var(--text-muted); font-weight: 400; font-size: var(--text-sm); }
-.mcp-form-row input,
-.mcp-form-row select,
-.mcp-form-row textarea {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  font-size: var(--text-base);
-  padding: var(--space-2) var(--space-2);
-  font-family: inherit;
-}
+.mcp-form-hint { font-weight: 400; }
 .mcp-form-row textarea { font-family: var(--font-mono, monospace); resize: vertical; }
-.mcp-form-row [aria-invalid="true"],
-.conn-input[aria-invalid="true"] { border-color: var(--agent-error); }
 
-.mcp-form-error { color: var(--agent-error); font-size: var(--text-sm); margin: 0; }
+.mcp-form-error { margin: 0; }
 .web-grants-project {
   font-size: var(--text-sm);
   font-weight: 600;
@@ -1351,12 +1274,6 @@
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
   pointer-events: none;
-}
-
-.shelf-modal-surface.git-review-surface[open] {
-  display: grid;
-  place-items: center;
-  background: var(--scrim);
 }
 
 .git-review-dialog {
@@ -1707,12 +1624,6 @@ button.git-line-number:hover {
   border-top: 1px solid var(--border);
 }
 
-.shelf-modal-surface.notes-new-menu-surface[open] {
-  display: grid;
-  place-items: center;
-  background: var(--scrim);
-}
-
 .notes-new-menu {
   display: grid;
   gap: var(--space-2);
@@ -1887,6 +1798,11 @@ button.git-line-number:hover {
 
 .notes-accept-action {
   position: relative;
+  min-width: 0;
+}
+
+.notes-accept-action > .panel-button {
+  white-space: normal;
 }
 
 .notes-accept-action .right-panel-tooltip {

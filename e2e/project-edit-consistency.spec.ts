@@ -1,4 +1,4 @@
-import { connectToProject, modalDismissed, projectContents, shelfModalPanel, test, expect } from './helpers';
+import { connectToProject, modalDismissed, projectContents, selectTheme, shelfModalPanel, test, expect } from './helpers';
 import type { Page } from '@playwright/test';
 import { IPC } from '../src/shared/ipc-channels';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
@@ -160,7 +160,9 @@ test('same-field conflict keeps the draft and rejects the whole edit', async ({ 
   await expect(panel).not.toBeVisible();
 });
 
-test('invalid environment rows block Save and retain the draft until corrected', async ({ shelfApp: { page } }) => {
+test('invalid environment rows block Save and retain the draft until corrected', async ({ shelfApp: { page } }, testInfo) => {
+  await page.setViewportSize({ width: 1050, height: 900 });
+  await selectTheme(page, 'tokyo-night');
   const project = await setup(page);
   const panel = await edit(page);
   await panel.locator('.settings-input').first().fill('env draft');
@@ -175,6 +177,27 @@ test('invalid environment rows block Save and retain the draft until corrected',
   await keys.nth(3).fill('DUPLICATE');
   await values.nth(3).fill('second');
   await values.nth(4).fill('value without a name');
+  const invalidKey = keys.first();
+  const standard = panel.locator('.settings-input').first();
+  const baseStyle = (field: import('@playwright/test').Locator) => field.evaluate(element => {
+    const style = getComputedStyle(element);
+    return [style.backgroundColor, style.borderRadius, style.fontSize, style.paddingInline];
+  });
+  expect(await baseStyle(invalidKey)).toEqual(await baseStyle(standard));
+  await expect(standard).toHaveCSS('padding-block', '8px');
+  await expect(invalidKey).toHaveCSS('padding-block', '4px');
+  const invalidBorder = await invalidKey.evaluate(element => getComputedStyle(element).borderTopColor);
+  await invalidKey.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('tokyo-night-compact-invalid.png'), animations: 'disabled' });
+  await invalidKey.click();
+  await expect(invalidKey).not.toHaveCSS('border-top-color', invalidBorder);
+  await invalidKey.press('Tab');
+  await expect(invalidKey).toHaveCSS('border-top-color', invalidBorder);
+  await values.first().press('Shift+Tab');
+  await expect(invalidKey).toBeFocused();
+  await expect(invalidKey).not.toHaveCSS('border-top-color', invalidBorder);
+  await expect(invalidKey).toHaveAccessibleDescription('Invalid variable name');
+  await page.screenshot({ path: testInfo.outputPath('tokyo-night-compact-invalid-focused.png'), animations: 'disabled' });
 
   const save = panel.getByRole('button', { name: 'Save', exact: true });
   await save.click();

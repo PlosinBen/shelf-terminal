@@ -445,7 +445,7 @@ export function WorktreeDialog() {
 
   return (
     <ShelfModalSurface workspaceShortcuts label="New Worktree" initialFocus=".worktree-input" dismiss={dismiss}>
-    <div className="settings-overlay" onMouseDown={e => dismissOnBackdrop(e, dismiss)}>
+    <div className="settings-overlay modal-centered" onMouseDown={e => dismissOnBackdrop(e, dismiss)}>
       <div className="worktree-dialog" aria-busy={creating} {...tabFieldScope}>
         <div className="settings-header">
           <span>New Worktree</span>

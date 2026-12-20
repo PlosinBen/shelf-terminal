@@ -49,7 +49,7 @@ export function RemoveProjectDialog({ confirmation, dismiss, confirm }: {
 
   return (
     <ShelfModalSurface label="Remove Project" initialFocus=".conn-btn-cancel" dismiss={cancel}>
-      <div className="settings-overlay" onMouseDown={event => dismissOnBackdrop(event, cancel)}>
+      <div className="settings-overlay modal-centered" onMouseDown={event => dismissOnBackdrop(event, cancel)}>
         <div className="worktree-dialog" aria-busy={pending}>
           <div className="settings-header">
             <span>Remove Project</span>

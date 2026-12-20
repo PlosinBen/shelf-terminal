@@ -82,8 +82,7 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
   const themeBorder = await theme.evaluate(element => getComputedStyle(element).borderTopColor);
   await panel.getByText('Theme', { exact: true }).click();
   await expect(theme).toBeFocused();
-  await expect(theme).toHaveCSS('outline-style', 'solid');
-  await expect(theme).toHaveCSS('outline-width', '2px');
+  await expect(theme).toHaveCSS('outline-style', 'none');
   await expect(theme).not.toHaveCSS('border-top-color', themeBorder);
 
   await panel.getByRole('tab', { name: 'General', exact: true }).click();

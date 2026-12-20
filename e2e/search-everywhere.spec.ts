@@ -297,22 +297,30 @@ test.describe('Search Everywhere', () => {
     await expect(page.locator('.tab-bar:visible .tab')).toHaveCount(1);
   });
 
-  test('restores Terminal focus on Escape and delivers subsequent typing to the PTY', async () => {
-    await connect(page, 'Alpha Workspace');
-    const terminal = page.locator('.xterm-helper-textarea:visible');
-    await expect.poll(() => readActiveTerminalText(page)).toMatch(/[%$#>]\s*$/);
-    await terminal.focus();
-    await expect(terminal).toBeFocused();
-    await openSearchWithShortcut(page);
-    await escapeAndExpectFocus(page, terminal);
+  for (const origin of ['shortcut', 'mouse'] as const) {
+    test(`restores Terminal focus on Escape from the ${origin} and delivers typing to the PTY`, async () => {
+      await connect(page, 'Alpha Workspace');
+      const terminal = page.locator('.xterm-helper-textarea:visible');
+      await expect.poll(() => readActiveTerminalText(page)).toMatch(/[%$#>]\s*$/);
+      await terminal.focus();
+      await expect(terminal).toBeFocused();
+      if (origin === 'mouse') await searchButton(page).click();
+      else await openSearchWithShortcut(page);
+      await expect(dialog(page)).toBeVisible();
+      await escapeAndExpectFocus(page, terminal);
 
-    await page.keyboard.type('echo search-focus-restored');
-    await page.keyboard.press('Enter');
-    await expect.poll(() => readActiveTerminalText(page)).toMatch(/^search-focus-restored$/m);
-  });
+      await page.keyboard.type('echo search-focus-restored');
+      await page.keyboard.press('Enter');
+      await expect.poll(() => readActiveTerminalText(page)).toMatch(/^search-focus-restored$/m);
+    });
+  }
 
-  for (const split of [false, true]) {
-    test(`restores Agent composer focus and selection on Escape ${split ? 'beside a split Terminal' : 'without a split'}`, async () => {
+  for (const { split, mouse } of [
+    { split: false, mouse: false },
+    { split: true, mouse: false },
+    { split: false, mouse: true },
+  ]) {
+    test(`restores Agent composer focus and selection on Escape ${split ? 'beside a split Terminal' : 'without a split'}${mouse ? ' from a mouse click' : ''}`, async () => {
       await connect(page, 'Alpha Workspace');
       await openAgentTab(page);
       if (split) {
@@ -329,11 +337,15 @@ test.describe('Search Everywhere', () => {
       await composer.focus();
       await composer.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(5, 18));
       await expect(composer).toBeFocused();
-      await openSearchWithShortcut(page);
+      if (mouse) await searchButton(page).click();
+      else await openSearchWithShortcut(page);
+      await expect(dialog(page)).toBeVisible();
       await escapeAndExpectFocus(page, composer);
       await expect(composer).toHaveValue(draft);
       await expect(composer).toHaveJSProperty('selectionStart', 5);
       await expect(composer).toHaveJSProperty('selectionEnd', 18);
+      await page.keyboard.type('edited');
+      await expect(composer).toHaveValue(`${draft.slice(0, 5)}edited${draft.slice(18)}`);
     });
   }
 
@@ -354,6 +366,8 @@ test.describe('Search Everywhere', () => {
     await button.focus();
     await expect(button).toBeFocused();
     await button.click();
+    await escapeAndExpectFocus(page, button);
+    await button.press('Enter');
     await escapeAndExpectFocus(page, button);
   });
 

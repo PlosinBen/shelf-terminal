@@ -197,7 +197,7 @@ export function WebTabView({ projectId, tabId, initialUrl, documentPartition, co
         >{loading ? '×' : '⟳'}</button>
         <input
           ref={addressRef}
-          className={WEB_ADDRESS_CLASS}
+          className={WEB_ADDRESS_CLASS + " field-compact"}
           value={address}
           placeholder="Enter a URL or .md/.html path"
           spellCheck={false}

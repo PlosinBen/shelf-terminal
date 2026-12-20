@@ -2,6 +2,7 @@ import { CheckIcon, CopyIcon } from './icons';
 import { useEffect, useRef, useState } from 'react';
 import { useStore, closeRightSidebar } from '../store';
 import { RightPanel } from './RightPanel';
+import { PanelButton } from './PanelContent';
 
 // ── Tool definitions ──
 
@@ -207,34 +208,34 @@ function ToolActions({ id, onAction }: { id: ToolId; onAction: (action: string) 
     case 'base64':
       return (
         <>
-          <button className="devtools-btn" onClick={() => onAction('encode')}>Encode</button>
-          <button className="devtools-btn" onClick={() => onAction('decode')}>Decode</button>
+          <PanelButton variant="secondary" onClick={() => onAction('encode')}>Encode</PanelButton>
+          <PanelButton variant="secondary" onClick={() => onAction('decode')}>Decode</PanelButton>
         </>
       );
     case 'json':
       return (
         <>
-          <button className="devtools-btn" onClick={() => onAction('format')}>Format</button>
-          <button className="devtools-btn" onClick={() => onAction('minify')}>Minify</button>
+          <PanelButton variant="secondary" onClick={() => onAction('format')}>Format</PanelButton>
+          <PanelButton variant="secondary" onClick={() => onAction('minify')}>Minify</PanelButton>
         </>
       );
     case 'url':
       return (
         <>
-          <button className="devtools-btn" onClick={() => onAction('encode')}>Encode</button>
-          <button className="devtools-btn" onClick={() => onAction('decode')}>Decode</button>
+          <PanelButton variant="secondary" onClick={() => onAction('encode')}>Encode</PanelButton>
+          <PanelButton variant="secondary" onClick={() => onAction('decode')}>Decode</PanelButton>
         </>
       );
     case 'uuid':
-      return <button className="devtools-btn" onClick={() => onAction('generate')}>Generate</button>;
+      return <PanelButton variant="secondary" onClick={() => onAction('generate')}>Generate</PanelButton>;
     case 'timestamp':
-      return <button className="devtools-btn" onClick={() => onAction('convert')}>Convert</button>;
+      return <PanelButton variant="secondary" onClick={() => onAction('convert')}>Convert</PanelButton>;
     case 'hash':
       return (
         <>
-          <button className="devtools-btn" onClick={() => onAction('SHA-256')}>SHA-256</button>
-          <button className="devtools-btn" onClick={() => onAction('SHA-1')}>SHA-1</button>
-          <button className="devtools-btn" onClick={() => onAction('SHA-512')}>SHA-512</button>
+          <PanelButton variant="secondary" onClick={() => onAction('SHA-256')}>SHA-256</PanelButton>
+          <PanelButton variant="secondary" onClick={() => onAction('SHA-1')}>SHA-1</PanelButton>
+          <PanelButton variant="secondary" onClick={() => onAction('SHA-512')}>SHA-512</PanelButton>
         </>
       );
   }
