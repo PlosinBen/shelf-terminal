@@ -6,7 +6,7 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { closeTestApp, shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, selectTheme, stopDelegationDialog, worktreePanel, globalRequestPanel, openAttentionAuthorization } from './helpers';
+import { closeTestApp, shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, selectTheme, stopDelegationDialog, worktreePanel, globalRequestPanel, openAttentionAuthorization, expectDisabledButtonStyle, holdIpcUntilReleased } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../src/agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
@@ -1159,7 +1159,19 @@ test.describe('user-initiated worktree create', () => {
     await expectReadableTooltip(tooltip('Autopilot permissions'), 'Autopilot permissions');
     await pause.hover();
     await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');
-    await pause.click();
+    const gate = await holdIpcUntilReleased(app, AUTOPILOT.IPC.CONTROL);
+    try {
+      await pause.click();
+      await expect(pause).toHaveAttribute('aria-disabled', 'true');
+      await expectDisabledButtonStyle(pause);
+      await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');
+      await page.screenshot({ path: testInfo.outputPath('autopilot-toolbar-disabled.png') });
+      await expectDisabledButtonStyle(gear);
+    } finally {
+      await gate.evaluate(release => release());
+      await gate.dispose();
+    }
+    await resume.hover();
     await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
     await page.mouse.move(composerBox.x + 10, composerBox.y + 10);
     await textarea.click();

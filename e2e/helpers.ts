@@ -404,3 +404,44 @@ export async function selectedProjectPage(shell: Page): Promise<Page> {
   await expect(shell.locator('.tab-bar .tab').first()).toBeVisible();
   return shell;
 }
+
+export function holdIpcUntilReleased(app: ElectronApplication, channel: string) {
+  return app.evaluateHandle(({ ipcMain }, name) => {
+    const handlers = (ipcMain as any)._invokeHandlers;
+    const original = handlers.get(name);
+    if (!original) throw new Error(`No IPC handler for ${name}`);
+    let release = () => {};
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    ipcMain.removeHandler(name);
+    ipcMain.handle(name, async (...args) => {
+      await pending;
+      return original(...args);
+    });
+    return () => {
+      ipcMain.removeHandler(name);
+      ipcMain.handle(name, original);
+      release();
+    };
+  }, channel);
+}
+
+export async function expectDisabledButtonStyle(button: import('@playwright/test').Locator) {
+  const page = button.page();
+  await expect(button).toBeDisabled();
+  await page.mouse.move(0, 0);
+  const appearance = () => button.evaluate(element => {
+    const { backgroundColor, borderColor, color, filter } = getComputedStyle(element);
+    return { backgroundColor, borderColor, color, filter };
+  });
+  const idle = await appearance();
+  await button.hover();
+  await expect.soft(button).toHaveCSS('opacity', '0.5');
+  await expect.soft(button).toHaveCSS('cursor', 'default');
+  await expect.poll(appearance).toEqual(idle);
+  await page.mouse.down();
+  try {
+    await expect.poll(appearance).toEqual(idle);
+  } finally {
+    await page.mouse.up();
+  }
+}

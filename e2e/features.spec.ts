@@ -712,6 +712,48 @@ test('switching tabs within a project shows correct terminal', async ({ shelfApp
   await expect(visibleTerminal).toBeVisible({ timeout: 3_000 });
 });
 
+test('dragging a tab title preserves the active terminal and its contents', async ({ shelfApp: { page } }, info) => {
+  const runtime = await ensureConnected(page);
+  const labels = runtime.locator('.tab-bar .tab-label');
+  const activeLabel = runtime.locator('.tab-bar .tab.active .tab-label');
+  const input = runtime.locator('.xterm-helper-textarea:visible');
+  const rename = async (index: number, name: string) => {
+    await labels.nth(index).dblclick();
+    const field = runtime.getByRole('textbox', { name: 'Tab name' });
+    await field.fill(name);
+    await field.press('Enter');
+    await expect(labels.nth(index)).toHaveText(name);
+  };
+  await rename(0, 'First terminal');
+  await runtime.keyboard.press(`${modifier}+t`);
+  await expect(labels).toHaveCount(2);
+  await rename(1, 'Second terminal');
+  await expect(activeLabel).toHaveText('Second terminal');
+  await input.focus();
+  await expect(input).toBeFocused();
+  await runtime.keyboard.type('echo ACTIVE_TAB_CONTENT');
+  await runtime.keyboard.press('Enter');
+  await expect.poll(() => readActiveTerminalText(runtime)).toMatch(/^ACTIVE_TAB_CONTENT$/m);
+
+  await labels.nth(1).dragTo(labels.nth(0));
+  await expect(labels).toHaveText(['Second terminal', 'First terminal']);
+  await expect(activeLabel).toHaveText('Second terminal');
+  await expect(input).toBeFocused();
+  await expect.poll(() => readActiveTerminalText(runtime)).toMatch(/^ACTIVE_TAB_CONTENT$/m);
+
+  await labels.nth(0).dblclick();
+  await runtime.getByRole('textbox', { name: 'Tab name' }).fill('Renamed by clicking away');
+  await runtime.locator('.terminal-container:visible .xterm-screen').click({ position: { x: 10, y: 40 } });
+  await expect(labels).toHaveText(['Renamed by clicking away', 'First terminal']);
+  await labels.nth(1).click();
+  await expect(activeLabel).toHaveText('First terminal');
+  await expect(input).toBeFocused();
+  await runtime.keyboard.press(`${modifier}+1`);
+  await expect(activeLabel).toHaveText('Renamed by clicking away');
+  await expect.poll(() => readActiveTerminalText(runtime)).toMatch(/^ACTIVE_TAB_CONTENT$/m);
+  await runtime.screenshot({ path: info.outputPath('tab-drag-terminal.png') });
+});
+
 // ── Project Switch via Keyboard ──
 
 test('mod+ArrowDown/ArrowUp switches active project', async ({ shelfApp: { page } }) => {

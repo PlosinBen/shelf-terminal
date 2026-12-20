@@ -455,7 +455,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     disabled={!hasAgentTab || sending || stagingImages || (body.trim() === '' && images.length === 0)}
     onClick={handleSendToChat} />;
   const more = <DetailPopover label="More actions" icon={MoreIcon}>{close => <>
-    <PanelButton variant="danger" className="notes-delete-btn" aria-disabled={trashIssue ? true : undefined}
+    <PanelButton variant="danger" aria-disabled={trashIssue ? true : undefined}
       aria-describedby={trashIssue ? trashReasonId : undefined}
       onClick={trashIssue ? undefined : () => { close(); void handleRemove(); }}>Move to Trash</PanelButton>
     {trashIssue && <p className="notes-trash-reason" id={trashReasonId}>{trashIssue}</p>}

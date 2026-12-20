@@ -27,7 +27,9 @@ async function startRenderer() {
   window.addEventListener('mousedown', event => {
     if (event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
     const button = event.target.closest('button');
-    if (button && !button.matches(':disabled, [data-mouse-focus]')) event.preventDefault();
+    if (!button || button.matches(':disabled, [data-mouse-focus]')) return;
+    if (event.target.closest('[draggable]')?.matches('[draggable="true"]')) return;
+    event.preventDefault();
   });
   root.render(<App />);
 }

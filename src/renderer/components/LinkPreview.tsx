@@ -31,8 +31,9 @@ export function LinkPreview({ result, close, openDocument, pointerOrigin }: {
   const copyStatus = copyFeedback?.result === result ? copyFeedback.status : undefined;
   const [documentAction, setDocumentAction] = useState<{ result: LinkPreviewResult; error?: string }>();
   const currentAction = documentAction?.result === result ? documentAction : undefined;
-  const open = async () => {
+  const open = async (button: HTMLButtonElement) => {
     if (!openDocument || (currentAction && !currentAction.error)) return;
+    button.focus({ preventScroll: true });
     setDocumentAction({ result });
     try {
       await openDocument();
@@ -41,7 +42,8 @@ export function LinkPreview({ result, close, openDocument, pointerOrigin }: {
         ? { result, error: error instanceof Error ? error.message : 'Could not open local document' } : current);
     }
   };
-  const copyLink = async () => {
+  const copyLink = async (button: HTMLButtonElement) => {
+    button.focus({ preventScroll: true });
     const attempt = ++copyAttempt.current;
     setCopyFeedback(undefined);
     try {
@@ -75,7 +77,7 @@ export function LinkPreview({ result, close, openDocument, pointerOrigin }: {
     : result.path.slice(result.path.lastIndexOf(result.path.startsWith('/') ? '/' : '\\') + 1);
   const titleIsOriginal = title === result.url;
   const copyButton = <button type="button" className="link-preview-copy" aria-label="Copy link"
-    aria-describedby={originalId} title="Copy link" onClick={() => { void copyLink(); }}>
+    aria-describedby={originalId} title="Copy link" onClick={event => { void copyLink(event.currentTarget); }}>
     <span id={originalId} className="link-preview-original">{result.url}</span>
     <CopyIcon />
   </button>;
@@ -102,7 +104,7 @@ export function LinkPreview({ result, close, openDocument, pointerOrigin }: {
       <div className="project-edit-footer link-preview-actions">
         <button type="button" className="conn-btn conn-btn-cancel" autoFocus onClick={close}>Close</button>
         {openDocument && <button type="button" className="conn-btn conn-btn-next" aria-disabled={!!currentAction && !currentAction.error}
-          onClick={() => { void open(); }}>Open in Web tab</button>}
+          onClick={event => { void open(event.currentTarget); }}>Open in Web tab</button>}
       </div>
     </div>
   </div>

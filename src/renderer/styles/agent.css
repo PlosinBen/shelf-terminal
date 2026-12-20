@@ -234,7 +234,6 @@
   overflow-wrap: anywhere;
   flex-shrink: 0;
 }
-.agent-status-interactive[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .agent-config-feedback[data-state="uncertain"],
 .agent-config-feedback[data-state="rejected"] { color: var(--agent-warning); }
 
@@ -306,7 +305,7 @@
   padding: 1px var(--space-1);
 }
 
-.agent-status-interactive:hover {
+.agent-status-interactive:enabled:hover:not([aria-disabled="true"]) {
   background: var(--surface-hover);
 }
 

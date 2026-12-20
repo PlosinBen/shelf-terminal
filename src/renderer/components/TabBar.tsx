@@ -82,6 +82,7 @@ export function TabBar() {
     return [{ sessionId, provider, label: view.name ?? providerLabel(provider) }];
   }) : [];
   const inputRef = useRef<HTMLInputElement>(null);
+  const pointerTabFocus = useRef<{ trigger: HTMLButtonElement; previous: Element | null } | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const activeTabRef = useRef<HTMLDivElement>(null);
   const menuRef = useMenuPosition(contextMenu);
@@ -226,9 +227,18 @@ export function TabBar() {
     setDragOverIndex(null);
   };
 
+  const restorePointerTabFocus = () => {
+    const origin = pointerTabFocus.current;
+    pointerTabFocus.current = null;
+    if (origin && document.activeElement === origin.trigger && origin.previous instanceof HTMLElement && origin.previous.isConnected) {
+      origin.previous.focus({ preventScroll: true });
+    }
+  };
+
   const handleDragEnd = () => {
     setDragIndex(null);
     setDragOverIndex(null);
+    restorePointerTabFocus();
   };
 
   return (
@@ -289,7 +299,17 @@ export function TabBar() {
               ) : (
                 <button type="button" className="tab-activate" tabIndex={-1}
                   aria-label={tab.label} aria-description={providerDescription} aria-current={isActive || undefined}
-                  onClick={() => { clearUnread(activeProjectIndex, i); setActiveTab(activeProjectIndex, i); }}
+                  onMouseDown={event => {
+                    if (event.button === 0) {
+                      pointerTabFocus.current = { trigger: event.currentTarget, previous: document.activeElement };
+                    }
+                  }}
+                  onClick={event => {
+                    clearUnread(activeProjectIndex, i);
+                    setActiveTab(activeProjectIndex, i);
+                    if (isActive && event.detail > 0) restorePointerTabFocus();
+                    else pointerTabFocus.current = null;
+                  }}
                   onKeyDown={event => {
                     if (!isContextMenuKey(event)) return;
                     event.preventDefault();
@@ -306,6 +326,7 @@ export function TabBar() {
               )}
               <button
                 className="tab-close"
+                draggable={false}
                 aria-label={`Close ${tab.label}`}
                 tabIndex={-1}
                 onClick={(e) => handleCloseTab(i, e)}

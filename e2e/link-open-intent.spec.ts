@@ -1,4 +1,4 @@
-import { expect, test, connectToProject, modalDismissed, openAgentTab, projectPage, selectTheme, sendAgentPrompt, shelfModalPanel, stubLocalFonts, globalRequestPanel, findGlobalRequestPanel } from './helpers';
+import { expect, test, connectToProject, modalDismissed, openAgentTab, projectPage, selectTheme, sendAgentPrompt, shelfModalPanel, stubLocalFonts, globalRequestPanel, findGlobalRequestPanel, expectDisabledButtonStyle, holdIpcUntilReleased } from './helpers';
 import { LINK_OPEN, LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 import { IPC } from '../src/shared/ipc-channels';
 import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
@@ -144,7 +144,7 @@ test('Agent image links open isolated Web tabs directly and return to the conver
   }
 });
 
-test('saved tab limits apply immediately to local document previews and the tab bar', async ({ shelfApp: { page: shell, userDataDir } }) => {
+test('saved tab limits apply immediately to local document previews and the tab bar', async ({ shelfApp: { page: shell, userDataDir } }, info) => {
   fs.writeFileSync(path.join(userDataDir, 'limit.html'), '<h1>Tab limit demo</h1>');
   await shell.evaluate(async cwd => {
     await window.shelfApi.project.add({ name: 'Tab limit project', cwd, connection: { type: 'local' }, maxTabs: 5 });
@@ -167,8 +167,9 @@ test('saved tab limits apply immediately to local document previews and the tab 
   await expect(tabs).toHaveCount(1);
   await saveLimit('1');
   const full = 'Tab limit reached (1 of 1 tabs)';
-  await expect(add).toBeDisabled();
+  await expectDisabledButtonStyle(add);
   await add.hover();
+  await page.screenshot({ path: info.outputPath('tab-limit-disabled.png') });
   await expect(page.getByRole('tooltip', { name: full })).toBeVisible();
   await page.mouse.move(0, 150);
   const tabTrigger = tabs.first().locator('.tab-activate');
@@ -219,7 +220,7 @@ test('saved tab limits apply immediately to local document previews and the tab 
   await expect(add).toHaveAccessibleDescription(full);
 });
 
-test('local document tabs from Notes render interactive HTML and Markdown in their source project', async ({ shelfApp: { app, page, userDataDir } }) => {
+test('local document tabs from Notes render interactive HTML and Markdown in their source project', async ({ shelfApp: { app, page, userDataDir } }, info) => {
   const cwd = path.join(userDataDir, 'document-project');
   const other = path.join(userDataDir, 'other-project');
   fs.mkdirSync(cwd);
@@ -275,7 +276,16 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   await expect(preview.locator('.link-preview-content')).toContainText('<button onclick=');
   // Change the active project while the preview is open, without consuming the modal click.
   await elsewhere.evaluate((element: HTMLElement) => element.click());
-  await open.click();
+  const gate = await holdIpcUntilReleased(app, LINK_OPEN.openDocument);
+  try {
+    await open.click();
+    await expect(open).toHaveAttribute('aria-disabled', 'true');
+    await expectDisabledButtonStyle(open);
+    await page.screenshot({ path: info.outputPath('link-preview-opening-disabled.png') });
+  } finally {
+    await gate.evaluate(release => release());
+    await gate.dispose();
+  }
   await expect(preview).toHaveCount(0);
   const runtime = await projectPage(page, id);
   const activeWeb = runtime.locator('.web-tab:visible');
@@ -416,8 +426,7 @@ test('local Markdown width follows both handles and belongs to the current docum
   const notesToggle = shell.getByRole('button', { name: 'Notes', exact: true });
   await notesToggle.click();
   await openBlankNote(shell);
-  await shell.getByPlaceholder('Title', { exact: true }).fill('Reading fixture');
-  await shell.locator('.notes-textarea').fill(`[Reading](./${filename})`);
+  await shell.locator('.notes-textarea').fill(`# Reading fixture\n\n[Reading](./${filename})`);
   await shell.getByRole('complementary', { name: 'Notes' }).getByRole('button', { name: 'Preview', exact: true }).click();
   const open = async () => {
     await shell.locator('.notes-preview').getByRole('link', { name: 'Reading' }).click();

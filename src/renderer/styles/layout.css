@@ -666,14 +666,9 @@
   color: var(--text-muted);
 }
 
-.tab-add:hover:not([aria-disabled="true"]) {
+.tab-add:enabled:hover:not([aria-disabled="true"]) {
   background: var(--bg);
   color: var(--text);
-}
-
-.tab-add[aria-disabled="true"] {
-  opacity: 0.3;
-  cursor: default;
 }
 
 .tab-add-tooltip {

@@ -1814,12 +1814,6 @@ button.git-line-number:hover {
   display: block;
 }
 
-.notes-accept-action > [aria-disabled="true"],
-.notes-delete-btn[aria-disabled="true"] {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .notes-trash-reason {
   color: var(--text-muted);
   margin: var(--space-1) var(--space-2);

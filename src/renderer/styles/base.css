@@ -114,7 +114,8 @@ button {
   opacity: 1;
 }
 
-:is(button, input, textarea, select):disabled {
+:is(button, input, textarea, select):disabled,
+button[aria-disabled="true"]:not([role="option"]) {
   opacity: 0.5;
   cursor: default;
 }

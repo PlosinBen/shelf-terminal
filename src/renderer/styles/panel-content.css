@@ -78,7 +78,7 @@
   color: var(--on-danger);
 }
 
-.conn-btn.conn-btn-danger:enabled:hover {
+.conn-btn.conn-btn-danger:enabled:hover:where(:not([aria-disabled="true"])) {
   background: var(--danger-hover);
   color: var(--on-danger);
 }
