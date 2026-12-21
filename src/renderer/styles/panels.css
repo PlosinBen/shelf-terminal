@@ -1791,7 +1791,8 @@ button.git-line-number:hover {
   margin: var(--space-1) var(--space-2);
 }
 
-.notes-details-worker {
+.notes-details-worker,
+.notes-details-id {
   margin-top: var(--space-2);
 }
 

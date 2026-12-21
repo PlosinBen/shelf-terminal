@@ -181,7 +181,7 @@ The provider captures confirmed session configuration before the first patch and
 
 Agent image/file input uses the shared `AgentAttachment` contract in `src/shared/types.ts`.
 
-Notes 編輯器和 Quick Note 在貼圖寫入期間顯示進度。Quick Note 等待寫入完成才接受 Enter 儲存。Notes 的 Send to Chat 將圖片上傳至 Agent 的目標主機，composer 顯示上傳進度並暫停 Send，完成後以縮圖呈現可移除的待送圖片。
+Notes 編輯器和 Quick Note 在貼圖寫入期間顯示進度。Quick Note 等待寫入完成才接受 Enter 儲存。
 
 Images pasted/dropped in AgentView are uploaded through the same connector path as Terminal file
 uploads, landing under the target cwd's `.tmp/shelf/`; the resulting absolute target-host path is

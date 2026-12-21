@@ -31,6 +31,6 @@ title: Shelf — 待評估改善項目
 
 下次調整 session 通訊協定時，依[路由與 session 識別契約](contracts/agent-wire-protocol.md)評估哪些固定欄位可以只在開啟 session 時傳送。
 
-## IMP-9 — InputZone 細粒度 store 訂閱與 slash 篩選早退
+## IMP-9 — InputZone slash 篩選早退
 
-下次修改 [InputZone.tsx](../src/renderer/components/agent/InputZone.tsx) 時，順手將全量 `useStore()`（只讀取 `settings` 與 `chatStage`）改為 `useStoreSelector`，並在 `showSlashMenu === false` 時略過 `useSlashCommands` 篩選與 `findIndex` 計算。
+下次修改 [InputZone.tsx](../src/renderer/components/agent/InputZone.tsx) 時，可在 `showSlashMenu === false` 時略過 `useSlashCommands` 篩選與 `findIndex` 計算。

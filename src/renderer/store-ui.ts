@@ -4,12 +4,6 @@ import { mergeSettingsDraft } from '@shared/settings-draft';
 import { closeBackupPanelSession, openBackupPanelSession } from './backup-panel-store';
 import { emitStoreChange } from './store-core';
 
-export interface ChatStage {
-  projectId: string;
-  text: string;
-  images: string[];
-}
-
 export interface UiSliceSnapshot {
   appExitPreparing: boolean;
   sidebarVisible: boolean;
@@ -27,7 +21,6 @@ export interface UiSliceSnapshot {
   autopilotVisible: boolean;
   autopilotAttention: boolean;
   quickNoteProjectId: string | null;
-  chatStage: ChatStage | null;
 }
 
 let sidebarVisible = true;
@@ -46,7 +39,6 @@ let settings: AppSettings = { ...DEFAULT_SETTINGS };
 let autopilotVisible = false;
 let autopilotAttention = false;
 let quickNoteProjectId: string | null = null;
-let chatStage: ChatStage | null = null;
 
 function publishUiSlice() {
   emitStoreChange();
@@ -70,7 +62,6 @@ export function getUiSliceSnapshot(): UiSliceSnapshot {
     autopilotVisible,
     autopilotAttention,
     quickNoteProjectId,
-    chatStage,
   };
 }
 
@@ -238,11 +229,6 @@ export function closeQuickNote() {
   publishUiSlice();
 }
 
-export function setChatStage(stage: ChatStage | null) {
-  chatStage = stage;
-  publishUiSlice();
-}
-
 export function resetUiStoreForTests() {
   appExitPreparing = false;
   sidebarVisible = true;
@@ -260,6 +246,5 @@ export function resetUiStoreForTests() {
   autopilotVisible = false;
   autopilotAttention = false;
   quickNoteProjectId = null;
-  chatStage = null;
   publishUiSlice();
 }

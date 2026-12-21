@@ -1500,60 +1500,31 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-attachment-chip')).toHaveCount(0);
   });
 
-  test('audit staging shows Notes image uploads in the Agent composer until Send is ready', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  test('copying a Note with an image keeps the Agent draft and attachments intact', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
     const page = await setupAttachmentProject(shell, userDataDir);
     await openAgentTab(page);
-    await shell.locator('.right-tab-btn', { hasText: 'Notes' }).click();
-    await shell.locator('.notes-new-btn').click();
-    await shell.getByRole('dialog', { name: 'New note' }).getByRole('button', { name: 'Blank note' }).click();
-    const note = shell.locator('.notes-textarea');
-    await expect(note).toBeFocused();
-    await note.fill('text:pasted note');
-    await shell.getByRole('button', { name: 'Back to Notes', exact: true }).click();
-    // Seed a detached image on the saved note. The editor now inserts inline
-    // Markdown for pasted images, while this case checks image-only staging
-    // alongside the unchanged plain-text note body.
-    await shell.evaluate(async () => {
+    const input = page.locator('.agent-textarea:visible');
+    await input.fill('Existing Agent draft');
+    const note = await shell.evaluate(async () => {
       const [project] = await window.shelfApi.project.getAll();
-      const [summary] = await window.shelfApi.notes.listRoot(project.id);
-      const saved = await window.shelfApi.notes.getRoot(project.id, summary.id);
-      if (!saved) throw new Error('Expected the saved note');
+      const note = await window.shelfApi.notes.quickCreate(project.id, 'Project note with image');
       const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
-      const filename = await window.shelfApi.notes.saveImage(project.id, saved.id, bytes.buffer, 'png');
-      await window.shelfApi.notes.update(project.id, saved.id, { expectedRevision: saved.revision, images: [filename] });
+      const filename = await window.shelfApi.notes.saveImage(project.id, note.id, bytes.buffer, 'png');
+      await window.shelfApi.notes.update(project.id, note.id, { expectedRevision: note.revision, images: [filename] });
+      return note;
     });
-    await shell.getByRole('button', { name: /text:pasted note/ }).click();
-    await expect(shell.locator('.notes-images .notes-image-wrap')).toHaveCount(1);
-    await app.evaluate(({ ipcMain }, channel) => {
-      const original = (ipcMain as any)._invokeHandlers.get(channel);
-      ipcMain.removeHandler(channel);
-      ipcMain.handle(channel, async (event, payload) => {
-        await new Promise<void>(resolve => { (globalThis as any).__releaseStagedImage = resolve; });
-        return original(event, payload);
-      });
-    }, IPC.FILE_UPLOAD);
-    await shell.getByRole('button', { name: 'Send to Agent', exact: true }).click();
-    await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseStagedImage)).toBe('function');
-    const pane = page.locator('.agent-view:visible');
-    const staging = pane.getByRole('status').filter({ hasText: 'Adding images from Notes…' });
-    const input = pane.locator('.agent-textarea');
-    const send = pane.getByRole('button', { name: 'Send', exact: true });
-    try {
-      await expect(staging).toBeVisible();
-      await expect(input).toHaveValue('text:pasted note');
-      await expect(send).toBeDisabled();
-      await input.press('Enter');
-      await expect(input).toHaveValue('text:pasted note');
-    } finally {
-      await app.evaluate(() => (globalThis as any).__releaseStagedImage());
-    }
-    await expect(staging).toHaveCount(0);
-    await expect(pane.locator('.agent-attachment-preview')).toBeVisible();
-    await send.click();
-    await expect(pane.locator('.agent-msg-reply')).toContainText('pasted note');
-    await expect.poll(async () => (await storedAgentMessages(page)).find(row => row.content === 'text:pasted note')?.inputMessage?.attachments, { timeout: 15_000 }).toEqual([
-      expect.objectContaining({ kind: 'image', name: 'note-image-1.png' }),
-    ]);
+    await shell.getByRole('button', { name: 'Notes', exact: true }).click();
+    const panel = shell.getByRole('complementary', { name: 'Notes' });
+    await panel.getByRole('button', { name: /Project note with image/ }).click();
+    await expect(panel.locator('.notes-images img')).toBeVisible();
+
+    await panel.getByRole('button', { name: 'Copy Note ID', exact: true }).click();
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(note.id);
+    await expect(panel.locator('.notes-images img')).toBeVisible();
+    await expect(input).toHaveValue('Existing Agent draft');
+    await expect(page.locator('.agent-attachment-chip')).toHaveCount(0);
+    await expect(page.locator('.agent-msg-user')).toHaveCount(0);
+    expect(fs.existsSync(path.join(userDataDir, 'attachment-workspace', '.tmp', 'shelf'))).toBe(false);
   });
 
   test('sends attachment-only input and previews its screenshot from Agent history', async ({ shelfApp: { page: shell, userDataDir } }, info) => {

@@ -5,7 +5,7 @@ import type { AgentAttachment, Connection } from '@shared/types';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { CODEX_PROVIDER, COPILOT_PROVIDER } from '@shared/agent-providers';
 import { parseSlashPrefix } from '@shared/slash-prefix';
-import { useTabConnectionHealth, useStore, setChatStage } from '../../store';
+import { useTabConnectionHealth, useStoreSelector } from '../../store';
 import {
   clearPendingSends,
   enqueuePendingSend,
@@ -47,69 +47,8 @@ function getSendEligibility(
   return 'disabled';
 }
 
-function imageExtFromMime(mimeType: string): string {
-  switch (mimeType.toLowerCase()) {
-    case 'image/jpeg':
-      return 'jpg';
-    case 'image/png':
-      return 'png';
-    case 'image/gif':
-      return 'gif';
-    case 'image/webp':
-      return 'webp';
-    default:
-      return 'png';
-  }
-}
-
-async function stageImagesForSend(
-  dataUrls: string[],
-  connection: Connection,
-  cwd: string,
-): Promise<PendingImageAttachment[]> {
-  const staged: PendingImageAttachment[] = [];
-  const failures: string[] = [];
-  const cwdPrefix = cwd.replace(/\/+$/, '') + '/';
-
-  for (const [i, dataUrl] of dataUrls.entries()) {
-    try {
-      const response = await fetch(dataUrl);
-      const buffer = await response.arrayBuffer();
-      const mimeType = response.headers.get('content-type') || /^data:([^;]+);base64,/i.exec(dataUrl)?.[1] || 'image/png';
-      const name = `note-image-${i + 1}.${imageExtFromMime(mimeType)}`;
-      const result = await window.shelfApi.connector.uploadFile(connection, cwd, name, buffer);
-      if (!result.ok) {
-        failures.push(`${name}: ${result.reason}`);
-        continue;
-      }
-      const displayPath = result.remotePath.startsWith(cwdPrefix)
-        ? result.remotePath.slice(cwdPrefix.length)
-        : result.remotePath;
-      staged.push({
-        previewUrl: dataUrl,
-        attachment: {
-          kind: 'image',
-          path: result.remotePath,
-          displayPath,
-          name,
-          mimeType,
-          size: buffer.byteLength,
-        },
-      });
-    } catch (err: any) {
-      failures.push(`image ${i + 1}: ${err?.message ?? String(err)}`);
-    }
-  }
-
-  if (failures.length > 0) {
-    void window.shelfApi.dialog.warn('Upload failed', failures.join('\n'));
-  }
-  return staged;
-}
-
 interface Props {
   tabId: string;
-  projectId: string;
   cwd: string;
   connection: Connection;
   visible: boolean;
@@ -137,11 +76,11 @@ interface Props {
  * (/model) opens the renderer-local picker via setLocalPicker (DecisionPanel
  * renders it and emits the config-edit execution on select).
  */
-export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef, inputRef, composing }: Props) {
+export function InputZone({ tabId, cwd, connection, visible, rootRef, inputRef, composing }: Props) {
   const delegationLocked = isDelegationLocked(tabId, useDelegations().entries);
   const tab = useAgentTab(tabId);
   const hidden = !!tab?.authRequired;
-  const { settings, chatStage } = useStore();
+  const settings = useStoreSelector(snapshot => snapshot.settings);
 
   // "Busy" = a execution is running OR sends are still queued. Used for ESC-to-stop
   // and the streaming→idle reset so ESC keeps working across the brief inter-execution
@@ -181,7 +120,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
   useEffect(() => reconcileSkillCommandSelection(tabId, input), [tabId, input]);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [highlightedSlashKey, setHighlightedSlashKey] = useState<string | null>(null);
-  const [stagingImages, setStagingImages] = useState(false);
   const [escPending, setEscPending] = useState(false);
   const armedEscape = useRef<KeyboardEvent | null>(null);
   const escTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -240,30 +178,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
     },
   }, !hidden);
 
-  // Consume Notes' "Send to Chat" payload. Single-slot stage —
-  // clearing on consumption prevents other agent tabs in the same
-  // project from re-applying. Append to current input (preserve
-  // typing) + append images to pendingImages.
-  useEffect(() => {
-    if (!visible || hidden || !chatStage) return;
-    if (chatStage.projectId !== projectId) return;
-    const incoming = chatStage;
-    setInput((prev) => {
-      const trimmed = prev.trimEnd();
-      return trimmed ? `${trimmed}\n\n${incoming.text}` : incoming.text;
-    });
-    if (incoming.images.length > 0) {
-      setStagingImages(true);
-      void stageImagesForSend(incoming.images, connection, cwd)
-        .then((images) => {
-          if (images.length > 0) setPendingImages((prev) => [...prev, ...images]);
-        })
-        .finally(() => setStagingImages(false));
-    }
-    setChatStage(null);
-    requestAnimationFrame(() => inputRef.current?.focus());
-  }, [visible, hidden, chatStage, projectId, connection, cwd, inputRef, setInput, setPendingImages]);
-
   useEffect(() => () => {
     if (escTimerRef.current) clearTimeout(escTimerRef.current);
   }, []);
@@ -293,7 +207,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
   };
 
 
-  const draftReady = !!(input.trim() || pendingFiles.length || pendingImages.length) && !stagingImages;
+  const draftReady = !!(input.trim() || pendingFiles.length || pendingImages.length);
   const sendEligibility = getSendEligibility(tab, {
     draftReady: draftReady && !runningShell,
     delegationLocked,
@@ -556,7 +470,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
   return (
     <div className="agent-input-area" style={hidden ? { display: 'none' } : undefined}>
       {tab?.skillCommandMenu?.error && <div className="agent-command-error" role="status">App commands unavailable: {tab.skillCommandMenu.error}</div>}
-      <div className="agent-attachment-staging" role="status">{stagingImages ? 'Adding images from Notes…' : ''}</div>
       {runningShell && <div className="agent-attachment-staging" role="status">Running shell command…</div>}
       {mention.error && <div className="agent-command-error" role="status">File search unavailable: {mention.error}</div>}
       {mention.files.length > 0 && (

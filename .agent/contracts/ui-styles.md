@@ -129,7 +129,7 @@ Agent composer、Notes、Skills Editor、Quick Note、Search Everywhere、Comman
 
 Notes 編輯器與 Skills 的 Markdown Preview 透過 `markdown-preview-tables` 共用 [Agent Reply 的表格樣式](../../src/renderer/styles/agent.css)，包含主題邊框、表頭底色、字級與儲存格內距。面板內寬表由 [panels.css](../../src/renderer/styles/panels.css) 限制在預覽寬度內，並可在表格內橫向捲動。
 
-Notes、Skills、Git commit 與 MCP server 內頁使用 [RightPanelDetail](../../src/renderer/components/RightPanelDetail.tsx)。完整標題在可獨立捲動的內容中，完全捲出視區後才在原 43px 標頭顯示可點回頂的單行識別資訊。Git 用短 hash。次要資訊由原生 popover 延伸標頭，面板自行選擇可公開的欄位。MCP 僅顯示作用範圍與傳輸類型。內頁供應的動作固定排列於底部，唯讀 commit 無底欄。清單與其他右側面板仍使用原本的入口。
+Notes、Skills、Git commit 與 MCP server 內頁使用 [RightPanelDetail](../../src/renderer/components/RightPanelDetail.tsx)。完整標題在可獨立捲動的內容中，完全捲出視區後才在原 43px 標頭顯示可點回頂的單行識別資訊。Git 用短 hash。次要資訊由原生 popover 延伸標頭，最大寬度依圖示按鈕的對齊邊及面板左緣的可用空間計算。面板自行選擇可公開的欄位。MCP 僅顯示作用範圍與傳輸類型。內頁供應的動作固定排列於底部，唯讀 commit 無底欄。清單與其他右側面板仍使用原本的入口。
 
 ## Git diff
 

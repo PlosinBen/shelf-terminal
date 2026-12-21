@@ -1095,20 +1095,38 @@ test('Notes offers creation only after a project is selected', async ({ shelfApp
   await expect(notes.getByRole('button', { name: 'New note', exact: true })).toHaveCount(0);
 });
 
-test('Notes stages a draft in the first Agent tab in the same project', async ({ shelfApp: { page } }) => {
+test('Copy Note ID keeps a blank note and its edit draft on the current tab', async ({ shelfApp: { app, page } }) => {
   await setupProject(page);
   await openAgentTab(page);
-  await page.locator('.tab-bar .tab').first().click();
+  const terminal = page.locator('.tab-bar .tab').first();
+  await terminal.click();
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   const notes = page.getByRole('complementary', { name: 'Notes' });
   await notes.getByRole('button', { name: 'New note' }).click();
   await notes.getByRole('dialog', { name: 'New note' }).getByRole('button', { name: 'Blank note' }).click();
-  await notes.locator('.notes-textarea').fill('Review the local project changes');
-  await notes.getByRole('button', { name: 'Send to Agent', exact: true }).click();
-  await expect(page.locator('.tab-bar .tab.active')).toContainText('Claude');
-  await expect(page.locator('.agent-textarea:visible')).toHaveValue('Review the local project changes');
-  await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);
-  await expect(notes).toBeHidden();
+  const copy = notes.getByRole('button', { name: 'Copy Note ID', exact: true });
+  const editor = notes.getByRole('textbox', { name: 'Markdown body' });
+  await expect(editor).toHaveValue('');
+  const readNotes = () => page.evaluate(async () => {
+    const [project] = await window.shelfApi.project.getAll();
+    return window.shelfApi.notes.listRoot(project.id);
+  });
+  const [blank] = await readNotes();
+  const readClipboard = () => app.evaluate(({ clipboard }) => clipboard.readText());
+  await copy.click();
+  await expect.poll(readClipboard).toBe(blank.id);
+
+  // Freeze renderer time so a write here can only come from the action itself.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await editor.fill('Review the local project changes');
+  await app.evaluate(({ clipboard }) => clipboard.writeText('sentinel'));
+  await copy.click();
+  await expect.poll(readClipboard).toBe(blank.id);
+  expect(await readNotes()).toEqual([blank]);
+  await expect(terminal).toHaveClass(/active/);
+  await expect(editor).toHaveValue('Review the local project changes');
+  await expect(notes.getByRole('button', { name: 'Preview', exact: true })).toBeVisible();
 });
 
 test('destructive confirmation uses the dark and light theme button pairs', async ({ shelfApp: { page } }, info) => {

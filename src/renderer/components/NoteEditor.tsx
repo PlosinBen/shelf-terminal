@@ -2,7 +2,6 @@ import { acceptanceIssue, acceptanceLabel, confirmNoteAction } from './note-assi
 import { NOTE_ASSIGNMENT, type NoteAssignmentView } from '@shared/note-assignment';
 import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useId, forwardRef, useImperativeHandle } from 'react';
-import { useStore, closeRightSidebar, setChatStage, setActiveTab, getProjectById, getProjectIndexById } from '../store';
 import { renderMarkdown } from '../utils/markdown';
 import { parseDataTransfer, type PastedItem } from '../utils/parse-data-transfer';
 import { NoteImage } from './NoteImage';
@@ -10,7 +9,7 @@ import type { Mode } from './notes-types';
 import type { MarkdownNote } from '@shared/markdown-note';
 import { DetailPopover, RightPanelDetail } from './RightPanelDetail';
 import { RightPanelIconButton } from './RightPanel';
-import { CheckIcon, EditIcon, MoreIcon, SendIcon } from './icons';
+import { CheckIcon, CopyIcon, EditIcon, MoreIcon } from './icons';
 import { notePreview } from '../utils/note-preview';
 import { NoteDetails } from './NotesList';
 import { noteImageLinks, noteImageReference, unlinkNoteImage } from './note-image-references';
@@ -58,11 +57,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const acceptIssue = assignment && acceptanceIssue(assignment);
   const trashReasonId = useId();
   const acceptancePending = assignment?.acceptingRevision !== undefined;
-  const { projects } = useStore();
-  const project = projects.find(project => project.id === projectId);
-  // Send to Chat is only enabled when this project has at least one agent
-  // tab to consume the staged payload.
-  const hasAgentTab = !!project && project.tabs.some((t) => t.type === 'agent');
 
   const [note, setNote] = useState<MarkdownNote | null>(null);
   const [mode, setMode] = useState<Mode>('edit');
@@ -71,7 +65,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const [body, setBody] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [isDone, setIsDone] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [idCopyFeedback, setIdCopyFeedback] = useState<{ status: 'success' | 'error' }>();
+  const idCopyAttempt = useRef(0);
   const [closing, setClosing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [stagingImages, setStagingImages] = useState(false);
@@ -98,6 +93,22 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     draftRef.current = { title, body, images, isDone };
   }, [title, body, images, isDone]);
   const lastSavedRef = useRef<SavedSnapshot>({ title: '', body: '', images: [], isDone: false });
+
+  useEffect(() => {
+    if (idCopyFeedback?.status !== 'success') return;
+    const timer = setTimeout(() => setIdCopyFeedback(undefined), 1500);
+    return () => clearTimeout(timer);
+  }, [idCopyFeedback]);
+
+  const copyNoteId = async () => {
+    const attempt = ++idCopyAttempt.current;
+    try {
+      await navigator.clipboard.writeText(noteId);
+      if (attempt === idCopyAttempt.current) setIdCopyFeedback({ status: 'success' });
+    } catch {
+      if (attempt === idCopyAttempt.current) setIdCopyFeedback({ status: 'error' });
+    }
+  };
 
   useLayoutEffect(() => {
     let cancelled = false;
@@ -388,42 +399,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     revisionRef.current === undefined || !managedImages.current.has(name) || imageLinks.names.has(name),
   ), [images, imageLinks]);
 
-  const handleSendToChat = useCallback(async () => {
-    if (sending) return;
-    setSending(true);
-    try {
-      if (!(await save())) return;
-      // Read every attachment into a data URI so the agent IPC pipeline (which
-      // expects strings, see AgentView's pendingImages) can carry them through.
-      const dataUris = await Promise.all(visibleImages.map(async (filename) => {
-        const buf = await data.readImage(projectId, noteId, filename);
-        if (!buf) return null;
-        const ext = filename.toLowerCase().split('.').pop() ?? 'png';
-        const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
-        return await new Promise<string | null>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(new Blob([buf], { type: mime }));
-        });
-      }));
-      const cleanImages = dataUris.filter((u): u is string => typeof u === 'string');
-      const index = getProjectIndexById(projectId);
-      const agentIndex = getProjectById(projectId)?.tabs.findIndex(tab => tab.type === 'agent') ?? -1;
-      if (agentIndex < 0) throw new Error('Project Agent is unavailable');
-      setChatStage({ projectId, text: body, images: cleanImages });
-      // Switch to the agent tab in this project so the consumer effect fires
-      // immediately. If multiple agent tabs, we go to the first — the staged
-      // payload is single-slot so this is unambiguous.
-      setActiveTab(index, agentIndex);
-      closeRightSidebar('notes');
-    } catch (error) {
-      setSaveError(String(error));
-    } finally {
-      setSending(false);
-    }
-  }, [data, sending, visibleImages, noteId, projectId, body, save]);
-
   const preview = useMemo(() => notePreview(title, body), [title, body]);
   const html = useMemo(() => renderMarkdown(preview.body, { breaks: true }), [preview.body]);
 
@@ -451,9 +426,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const actionIssue = blocked ? 'Resolve the draft conflict before changing this note.' : statusBlocked
     ? 'Assignment status is unavailable.' : undefined;
   const trashIssue = actionIssue ?? (assignment ? 'Move to Trash becomes available after the assignment ends.' : undefined);
-  const send = <RightPanelIconButton icon={SendIcon} label={sending ? 'Sending…' : 'Send to Agent'}
-    disabled={!hasAgentTab || sending || stagingImages || (body.trim() === '' && images.length === 0)}
-    onClick={handleSendToChat} />;
+  const idCopied = idCopyFeedback?.status === 'success';
+  const copyId = <RightPanelIconButton icon={idCopied ? CheckIcon : CopyIcon} label="Copy Note ID"
+    aria-description={idCopied ? 'Copied' : undefined} onClick={copyNoteId} />;
   const more = <DetailPopover label="More actions" icon={MoreIcon}>{close => <>
     <PanelButton variant="danger" aria-disabled={trashIssue ? true : undefined}
       aria-describedby={trashIssue ? trashReasonId : undefined}
@@ -474,21 +449,23 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       addImages(parseDataTransfer(transfer).filter(item => item.kind === 'file' && item.isImage));
       event.currentTarget.value = '';
     }} />
-    {send}{more}
+    {copyId}{more}
   </> : <>
     <PanelButton ref={editButtonRef} onClick={() => switchMode('edit')} disabled={acceptancePending}><EditIcon size={14} />Edit</PanelButton>
     <span className="right-detail-spacer" />
     {assignment ? <NoteAcceptanceButton label={acceptanceLabel(assignment)} reason={actionIssue ?? acceptIssue} onClick={handleAccept} />
       : <RightPanelIconButton icon={CheckIcon} label={isDone ? 'Mark active' : 'Mark done'}
         aria-pressed={isDone} disabled={!!blocked || statusBlocked} onClick={() => handleToggleDone(!isDone)} />}
-    {send}{more}
+    {copyId}{more}
   </>;
 
   return (
     <RightPanelDetail title={preview.title} editing={mode === 'edit'} inert={closing} arrival={arrival}
+      actionFeedback={idCopyFeedback?.status === 'error' && <div className="notes-save-error" role="alert">Could not copy Note ID.</div>}
       metadata={<><NoteDetails note={{ ...note, author, sourceProject, isDone: isDone && !assignment }} />
         {workerStatus && <div className="notes-details-worker">{workerStatus}</div>}
-        {preview.title !== title && title && <div>{title}</div>}</>}
+        {preview.title !== title && title && <div>{title}</div>}
+        <div className="notes-details-id">Note ID <code>{noteId}</code></div></>}
       subtitle={workNoteProjectName ? <><div>{workNoteProjectName}</div>{subtitle}</> : subtitle} actions={actions}>
       {mode === 'edit' && <input className="notes-title-input" data-field-independent placeholder="Title" aria-label="Note title"
         readOnly={acceptancePending} maxLength={300} value={title}

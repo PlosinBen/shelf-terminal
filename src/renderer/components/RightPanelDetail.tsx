@@ -6,7 +6,7 @@ import { RightPanelHeaderContext, RightPanelIconButton } from './RightPanel';
 import { InfoIcon } from './icons';
 import { showNavigationArrival } from '../work-note-navigation';
 
-export function RightPanelDetail({ title, identity, metadata, metadataPopover, subtitle, children, actions, editing, inert, arrival }: {
+export function RightPanelDetail({ title, identity, metadata, metadataPopover, subtitle, children, actions, actionFeedback, editing, inert, arrival }: {
   title: string;
   identity?: string;
   metadata: ReactNode;
@@ -14,6 +14,7 @@ export function RightPanelDetail({ title, identity, metadata, metadataPopover, s
   subtitle?: ReactNode;
   children: ReactNode;
   actions?: ReactNode;
+  actionFeedback?: ReactNode;
   editing?: boolean;
   inert?: boolean;
   arrival?: { changed: boolean };
@@ -63,6 +64,7 @@ export function RightPanelDetail({ title, identity, metadata, metadataPopover, s
       </div>}
       {children}
     </div>
+    {actionFeedback}
     {actions && <PanelActionBar inert={inert} className="right-detail-actions">{actions}</PanelActionBar>}
   </>;
 }
@@ -115,9 +117,13 @@ export function DetailPopover({ label, icon, children, trigger, alignToPanelEnd,
           return;
         }
         const rightEdge = alignToPanelEnd && panel ? panel.right - 8 : bounds.right;
-        style.maxWidth = `${Math.min(280, (panel?.width ?? innerWidth) - 16)}px`;
+        const rightInset = Math.max(8, innerWidth - rightEdge);
+        const availableWidth = panel && !trigger
+          ? innerWidth - rightInset - panel.left - 8
+          : (panel?.width ?? innerWidth) - 16;
+        style.maxWidth = `${Math.min(280, availableWidth)}px`;
         style.left = trigger ? `${Math.max(8, Math.min(bounds.left, (panel?.left ?? 0) + 16))}px` : 'auto';
-        style.right = trigger ? 'auto' : `${Math.max(8, innerWidth - rightEdge)}px`;
+        style.right = trigger ? 'auto' : `${rightInset}px`;
         const above = button.current.closest('.right-detail-actions') || innerHeight - bounds.bottom < 140;
         if (above) {
           style.bottom = `${innerHeight - bounds.top + 4}px`;

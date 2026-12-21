@@ -103,6 +103,8 @@ Import 過期預覽案例在來源固定後推進遠端分支、修改本機檔�
 
 Notes 的編輯尺寸案例以一般高度 400px 和矮視窗 280px 量測單行標題、正文剩餘高度和左右對齊，並保存實際截圖。指派案例使用有正文的 Note，核對執行中閱讀畫面、鍵盤可取得的驗收與 Trash 原因、收合及編輯時的 Details，以及未知狀態持續禁止驗收。Link Open Intent 從 Notes 的 Markdown H1 開啟本機連結，核對連結維持可操作且沿用來源專案。
 
+Notes 的 Copy Note ID 案例從 Electron 剪貼簿核對保留前導零的完整 ID，並覆蓋拒絕寫入與鍵盤重試。擷取 Dracula 400px 的 Details、複製提示、成功勾號和編輯態，以及 280px 的編輯 Details。Features E2E 在凍結 autosave 計時的情況下核對空白 Note、原分頁及未寫入的編輯草稿。
+
 ## 唯讀諮詢
 
 `npm run test:e2e -- e2e/agent-consultation.spec.ts` 使用 Electron 與 fake provider，從 Project Edit 開啟授權，核對 transcript 歷史、即時事件、關閉、完成後保留、啟動失敗及行內結束確認。窄窗格案例核對 Read-only consultant 標籤可見，以及關閉按鈕置於標頭右側並與顧問標題上緣對齊。Playwright test output 保存窄版與一般寬度的並排 transcript，以及展開的 Consult 卡片。案例確認 SQLite 留存 owner 結論而未寫入顧問回覆。Renderer 單元測試涵蓋 owner tab 隔離、重播與串流重疊、teardown 與確認期限。
@@ -286,7 +288,7 @@ Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 
 Renderer 串流回歸由 `src/renderer/agentTabStore.test.ts` 的假計時器驗證 50 ms 批次、非 delta 事件同步發布、finalize 去重及移除 tab 後取消 timer。`src/renderer/components/agent/MessageList.test.ts` 使用 React DOM 與 jsdom，核對 sibling 串流、nested array 重建、diff alignment 重用、記憶體摘要發布和隱藏 View 的 running spinner。上述 Agent flows E2E 暫停 renderer 時鐘後注入兩段 delta 及工具卡片，核對文字立即合併並先於工具卡片呈現，也核對執行中的隱藏 View 已移除 spinner。CPU、GPU 與 energy impact 仍需在實際桌面負載下量測。
 
 
-`e2e/agent-flows.spec.ts` 延遲 Notes 的 Send to Chat 圖片上傳，核對 composer 進度、Send 停用、縮圖及送出後保存的附件。附件案例驗證圖片解碼、長路徑移除鍵的可及名稱及滑鼠和鍵盤操作。這些案例使用獨立專案路徑，避免其他 Electron 例項的上傳檔清理影響附件驗證。
+`e2e/agent-flows.spec.ts` 以獨立專案路徑驗證 Agent 圖片及檔案貼上、預覽解碼、長路徑移除鍵的可及名稱，以及只帶附件的輸入送出後保存的附件。Notes 附圖案例另外核對複製 ID 後草稿、待送附件及上傳目錄的狀態。
 
 `npm run test:e2e -- e2e/antigravity-provider.spec.ts -g 'reads the uploaded file'` 在隔離 HOME 與 Project 中貼上文字檔，核對 composer chip，以及 ACP SDK fixture 依資源 URI 讀回檔名和內容標記。ACP unit 涵蓋附件單獨送出、混合圖片與文字、URI 編碼、遺失檔案與越界路徑拒絕。Copilot unit 核對一般對話送出資源連結及原生 slash 指令拒絕附件。官方 CLI 或模型服務如何讀取連結需另行驗證。
 

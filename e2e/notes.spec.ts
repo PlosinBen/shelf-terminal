@@ -1,8 +1,9 @@
+import { encodeMarkdownNote } from '../src/main/records/markdown-note-codec';
 import { NOTE_ASSIGNMENT } from '../src/shared/note-assignment';
 import { captureRightPanelDetail } from './fixtures/right-panel-detail';
 import { expectPanelContrast, withPanelThemes } from './fixtures/panel-contrast';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { closeTestApp, connectToProject, openAgentFromProject, selectTheme, test as shelfTest } from './helpers';
+import { closeTestApp, connectToProject, selectTheme, test as shelfTest } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
@@ -119,23 +120,6 @@ shelfTest('Notes Preview styles Markdown tables and contains wide tables', async
   await expect(editor).toHaveValue(body);
 });
 
-shelfTest('Send to Agent saves a root note and fills the composer', async ({ shelfApp: { page, userDataDir } }) => {
-  await page.evaluate(cwd => window.shelfApi.project.add({
-    name: 'Note to Agent', cwd, connection: { type: 'local' }, maxTabs: 5,
-  }), userDataDir);
-  await page.reload();
-  await page.getByRole('group', { name: 'Note to Agent', exact: true }).click();
-  const runtime = await openAgentFromProject(page);
-  await openNotesPanel(runtime);
-  await openBlankNote(runtime);
-  await runtime.getByRole('textbox', { name: 'Markdown body' }).fill('Draft for Agent');
-  await runtime.getByRole('button', { name: 'Send to Agent' }).click();
-  await expect(runtime.locator('.agent-textarea:visible')).toHaveValue('Draft for Agent');
-  await expect(runtime.getByRole('complementary', { name: 'Notes' })).toHaveCount(0);
-  await openNotesPanel(runtime);
-  await expect(runtime.getByRole('button', { name: /^Draft for Agent/ })).toBeVisible();
-});
-
 shelfTest('Notes form cycles title and body without landing on its actions', async ({ shelfApp: { page, userDataDir } }) => {
   await page.evaluate(cwd => window.shelfApi.project.add({
     name: 'Note focus project', cwd, connection: { type: 'local' }, maxTabs: 5,
@@ -184,6 +168,101 @@ test.describe('Notes panel', () => {
   test('Notes toggle shows in footer', async () => {
     const btn = page.locator('.right-tab-btn', { hasText: 'Notes' });
     await expect(btn).toBeVisible({ timeout: 5_000 });
+  });
+
+  test('shows and copies the full Note ID in preview and edit', async ({}, testInfo) => {
+    const id = '0000a123';
+    const title = '展覽場地｜開幕前確認動線、指標與設備';
+    const body = '## 場地確認\n\n檢查入口指標、各區動線和無障礙通道。\n\n## 待辦\n\n核對開幕前的設備清單並確認場地聯絡人。';
+    const timestamp = new Date().toISOString();
+    const folder = path.join(userDataDir, 'projects', PROJECT_ID, 'notes', `${id}-note`);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'note.md'), encodeMarkdownNote({
+      id, title, body, rootProjectId: PROJECT_ID, origin: 'user', source: { projectId: PROJECT_ID },
+      category: 'note', isDone: false, revision: 1, images: [], createdAt: timestamp, updatedAt: timestamp,
+    }));
+    await selectTheme(page, 'dracula');
+    await openNotesPanel(page);
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    await panel.getByRole('button', { name: title }).click();
+    await expect(panel.getByRole('heading', { name: title })).toBeVisible();
+    await expect(panel).toHaveCSS('width', '400px');
+    const details = panel.getByRole('button', { name: 'Details', exact: true });
+    const metadata = panel.getByRole('dialog', { name: 'Details', exact: true });
+    const copy = panel.getByRole('button', { name: 'Copy Note ID', exact: true });
+    const screenshot = (name: string) => panel.screenshot({ scale: 'css', path: testInfo.outputPath(`notes-copy-id-${name}.png`) });
+    await expect(metadata).toBeHidden();
+    await details.click();
+    await expect(metadata).toContainText(`Note ID ${id}`);
+    await page.mouse.move(0, 0);
+    await screenshot('details-400');
+    await page.keyboard.press('Escape');
+    await expect(metadata).toBeHidden();
+
+    const actions = panel.locator('.right-detail-actions').getByRole('button');
+    await expect(actions).toHaveCount(4);
+    for (const [index, label] of ['Edit', 'Mark done', 'Copy Note ID', 'More actions'].entries()) {
+      await expect(actions.nth(index)).toHaveAccessibleName(label);
+    }
+    await copy.hover();
+    await expect(panel.getByRole('tooltip', { name: 'Copy Note ID' })).toBeVisible();
+    await screenshot('tooltip-400');
+
+    await app.evaluate(({ clipboard }) => clipboard.writeText('sentinel'));
+    const readClipboard = () => app.evaluate(({ clipboard }) => clipboard.readText());
+    await page.evaluate(() => {
+      const writeText = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = async () => {
+        navigator.clipboard.writeText = writeText;
+        throw new Error('clipboard denied');
+      };
+    });
+    await copy.click();
+    const error = panel.getByRole('alert').filter({ hasText: 'Could not copy Note ID.' });
+    await expect(error).toBeVisible();
+    expect(await readClipboard()).toBe('sentinel');
+    await copy.press('Enter');
+    await expect(copy).toHaveAccessibleDescription('Copied');
+    await page.mouse.move(0, 0);
+    await panel.getByRole('heading', { name: title }).focus();
+    await screenshot('success-400');
+    await expect.poll(readClipboard).toBe(id);
+    await expect(error).toHaveCount(0);
+    await expect(panel.getByRole('heading', { name: title })).toBeVisible();
+
+    const more = panel.getByRole('button', { name: 'More actions', exact: true });
+    await more.click();
+    await expect(panel.getByRole('dialog', { name: 'More actions' }).getByRole('button')).toHaveText(['Move to Trash']);
+    await page.keyboard.press('Escape');
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = panel.getByRole('textbox', { name: 'Markdown body' });
+    await expect(editor).toHaveValue(body);
+    await expect(copy).toHaveAccessibleDescription('');
+    await screenshot('edit-400');
+    await panel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+    await expect(panel).toHaveCSS('width', '280px');
+    await editor.focus();
+    await details.click();
+    await expect(metadata).toContainText(`Note ID ${id}`);
+    await expect.poll(() => metadata.evaluate(el => {
+      const popup = el.getBoundingClientRect();
+      const panel = el.closest('.right-panel')!.getBoundingClientRect();
+      return popup.left >= panel.left && popup.right <= panel.right;
+    })).toBe(true);
+    await expect.poll(() => metadata.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.mouse.move(0, 0);
+    await screenshot('edit-details-280');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => copy.evaluate(el => {
+      const button = el.getBoundingClientRect();
+      const panel = el.closest('.right-panel')!.getBoundingClientRect();
+      return button.left >= panel.left && button.right <= panel.right;
+    })).toBe(true);
+    await app.evaluate(({ clipboard }) => clipboard.writeText('sentinel'));
+    await copy.click();
+    await expect.poll(readClipboard).toBe(id);
+    await expect(editor).toHaveValue(body);
+    expect((await persistedNotes(page))[0]?.revision).toBe(1);
   });
 
   test('opens a note from the list by keyboard', async () => {

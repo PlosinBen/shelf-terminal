@@ -175,7 +175,6 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
         {authRequired && <AuthPane tabId={tabId} connectionBlocked={connectionBlocked} />}
         <InputZone
           tabId={tabId}
-          projectId={projectId}
           cwd={cwd}
           connection={connection}
           visible={visible}
