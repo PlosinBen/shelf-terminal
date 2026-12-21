@@ -73,6 +73,7 @@ class FakeAppServer {
     const handler = this.handlers.get(method);
     if (handler) return await handler(params) as T;
     if (method === 'initialize') return {} as T;
+    if (method === 'config/read') return { config: {} } as T;
     if (method === 'thread/start' || method === 'thread/resume') {
       const p = params as Record<string, any>;
       this.settings.model = p.model ?? this.settings.model;
@@ -423,10 +424,10 @@ describe('Codex official app-server backend lifecycle', () => {
 
     await backend.query({ prompt: 'hi', cwd: '/repo', appId: 'app-1' }, (m) => out.push(m));
 
-    expect(app.calls.map((call) => call.method)).toEqual(['initialize', 'thread/start', 'turn/start']);
+    expect(app.calls.map((call) => call.method)).toEqual(['initialize', 'config/read', 'thread/start', 'turn/start']);
     expect(app.calls.find((call) => call.method === 'thread/start')?.params).toMatchObject({
       cwd: '/repo', sessionStartSource: 'startup',
-      config: { tools: { update_plan: { enabled: true } } },
+      config: { 'features.omit_skill_descriptions': false, tools: { update_plan: { enabled: true } } },
     });
     expect(app.calls.find((call) => call.method === 'turn/start')?.params).toMatchObject({
       threadId: 'thread-1',
@@ -442,6 +443,23 @@ describe('Codex official app-server backend lifecycle', () => {
       tag: 'codex-app-server',
       msg: expect.stringContaining('turn/completed thread=thread-1 turn=turn-1 status=completed durationMs=12'),
     }));
+  });
+
+  it.each([true, false, undefined])('only defaults missing native skill description settings on resume (%s)', async explicit => {
+    const app = new FakeAppServer({
+      'config/read': () => {
+        if (explicit === undefined) throw new Error('Config unavailable');
+        return { config: { features: { omit_skill_descriptions: explicit } } };
+      },
+    });
+    const backend = createCodexBackend({ createAppServer: () => app });
+    try {
+      await backend.query({ prompt: 'resume', cwd: '/project', restoreContext: restoreContext('thread-1') }, () => {});
+      expect(app.calls).toContainEqual({ method: 'config/read', params: { cwd: '/project', includeLayers: false } });
+      const params = app.calls.find(call => call.method === 'thread/resume')?.params as { config: Record<string, unknown> };
+      expect(params.config).not.toHaveProperty(['features.omit_skill_descriptions']);
+      expect(app.calls.some(call => call.method === 'turn/start')).toBe(true);
+    } finally { backend.dispose(); }
   });
 
   it('reports transient retries only for the active turn and clears them on progress', async () => {
@@ -720,7 +738,7 @@ describe('Codex official app-server backend lifecycle', () => {
       (m) => out.push(m),
     );
 
-    expect(app.calls.map((call) => call.method)).toEqual(['initialize', 'thread/resume', 'thread/start', 'turn/start']);
+    expect(app.calls.map((call) => call.method)).toEqual(['initialize', 'config/read', 'thread/resume', 'thread/start', 'turn/start']);
     expect(out).toContainEqual({ type: 'context_patch', patch: { lastSdkSessionId: null } });
     expect(out).toContainEqual({ type: 'context_patch', patch: { lastSdkSessionId: 'thread-1' } });
     expect(out).toContainEqual(expect.objectContaining({
@@ -763,7 +781,7 @@ describe('Codex official app-server backend lifecycle', () => {
       (m) => out.push(m),
     );
 
-    expect(app.calls.map((call) => call.method)).toEqual(['initialize', 'thread/resume']);
+    expect(app.calls.map((call) => call.method)).toEqual(['initialize', 'config/read', 'thread/resume']);
     expect(out.find((m) => m.type === 'context_patch')).toBeUndefined();
     expect(out).toContainEqual(expect.objectContaining({
       type: 'error',
@@ -1544,7 +1562,7 @@ describe('Codex official app-server backend lifecycle', () => {
 
     await backend.query({ prompt: '/compact', cwd: '/repo' }, (m) => out.push(m));
 
-    expect(app.calls.map((call) => call.method)).toEqual(['initialize', 'thread/start', 'thread/compact/start']);
+    expect(app.calls.map((call) => call.method)).toEqual(['initialize', 'config/read', 'thread/start', 'thread/compact/start']);
     expect(out).toContainEqual({ type: 'message', msgId: 'compact-1', msgType: 'system', content: 'Context compacted.' });
     expect(out.at(-1)).toEqual({ type: 'status', state: 'idle' });
   });
@@ -1585,6 +1603,7 @@ describe('Codex official app-server backend lifecycle', () => {
 
     expect(app.calls.map((call) => call.method)).toEqual([
       'initialize',
+      'config/read',
       'thread/start',
       'thread/goal/get',
       'thread/goal/set',

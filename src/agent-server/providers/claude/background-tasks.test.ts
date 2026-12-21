@@ -18,7 +18,11 @@ import type { OutgoingMessage } from '../types';
 // in-process bridge-tool builders `tool` / `createSdkMcpServer`).
 const sdkQueryMock = vi.fn();
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
-  query: (...args: unknown[]) => sdkQueryMock(...args),
+  query: (options: { prompt: AsyncIterable<unknown> }) => {
+    const query = sdkQueryMock(options);
+    query.bindPrompt(options.prompt);
+    return query;
+  },
   tool: (name: string, description: string, inputSchema: unknown, handler: unknown) => ({ name, description, inputSchema, handler }),
   createSdkMcpServer: (opts: { name: string }) => ({ type: 'sdk', name: opts.name, instance: {} }),
 }));
@@ -29,13 +33,18 @@ import { createClaudeBackend } from './index';
  *  then yields `after` and ends. Returns the iterator + a `release` trigger. */
 function controllableQuery(before: any[], after: any[]) {
   let release!: () => void;
+  let prompt: AsyncIterable<unknown>;
   const gate = new Promise<void>((r) => { release = r; });
   async function* gen() {
+    // Like the real SDK, wait for a dispatched user message before the reply.
+    if ((await prompt[Symbol.asyncIterator]().next()).done) return;
     for (const m of before) yield m;
     await gate;
     for (const m of after) yield m;
   }
   const it: any = gen();
+  it.bindPrompt = (input: AsyncIterable<unknown>) => { prompt = input; };
+  it.getSettings = async () => ({ effective: { skillListingBudgetFraction: 0.01 }, sources: [] });
   it.supportedModels = async () => [];
   it.supportedCommands = async () => [];
   it.mcpServerStatus = async () => [];

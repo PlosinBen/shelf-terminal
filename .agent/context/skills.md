@@ -245,3 +245,11 @@ The runtime derives an entry from the source directory name. A persisted alias k
 **Boundary**：POSIX 主機須由檔案系統落實 mode bits。同 UID 擁有者仍可主動 chmod，也可經可寫的上層目錄更動整個掛載路徑。root 或被授權略過檔案權限的程序可繞過。原生 Windows 使用檔案唯讀屬性，目錄仍可寫，檔案替換取決於 Windows API 與 ACL。這些權限用於避免一般檔案操作誤寫。對 app skill 的授權仍在正式來源。
 
 **Related**：`architecture/skills-projection`、`contracts/persistence-formats`、`src/shared/skill-projection-fs.ts`、`src/agent-server/cleanup.ts`。
+
+## skills#22 — Codex 與 Claude 的 On-demand 說明預設值  ·  [Decision]
+
+**Decision**　Shelf 維持 provider 原生技能清單與按需載入。Codex 在建立或恢復 thread 前讀取該工作目錄的原生有效設定。只有未設定 `features.omit_skill_descriptions` 時才以 thread 設定補上 `false`，且保留同層其他功能旗標。Claude 在送出 prompt 前讀取 SDK 有效設定及來源，未指定時才以 session flag 補上 `skillListingBudgetFraction=0.025`。既有 SDK 設定來源照常載入。若 Claude 在對話中由原生設定來源讀到明確值，先移除 Shelf 的 flag 再派送 prompt。
+
+**Reason**　完整說明讓模型可判斷何時選用技能。兩家原生覆寫介面均具有較高優先序，因此必須先由 provider 解譯使用者設定。讀取失敗時保留原生值。若已套用 Claude 預設且 SDK 拒絕移除，該輪會回報失敗。
+
+**Boundary**　預算是清單容量，並無固定的技能份數門檻。Claude 還受模型上下文大小、`SLASH_COMMAND_TOOL_CHAR_BUDGET`、單項長度與其他外掛影響。即使 Claude 的有效設定已更新，後續請求仍可能帶有該對話已送出的說明。需用新對話驗證較低的預算。Codex 仍依原生可見性與清單處理規則產生請求。清單完整度、正文載入、明確指令派送與模型自動選用各自需要證據。回檢方式見 [Provider SDK 升級驗收](../verification.md#provider-sdk-升級驗收與後續驗證)。

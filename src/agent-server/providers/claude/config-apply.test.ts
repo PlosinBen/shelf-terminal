@@ -30,6 +30,10 @@ vi.mock('./auth-status', () => ({
 import { createClaudeBackend } from './index';
 
 let backend: ReturnType<typeof createClaudeBackend>;
+let skillListingBudgetFraction: number | undefined;
+let readSettingsFails: boolean;
+let settingsGate: Promise<void> | undefined;
+let applyFlagSettings: ReturnType<typeof vi.fn>;
 const sessions: Array<{ options: any; setModel: ReturnType<typeof vi.fn>; setPermissionMode: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> }> = [];
 beforeEach(() => {
   modelInputs.length = 0;
@@ -38,6 +42,9 @@ beforeEach(() => {
   effortCap = undefined;
   resumeError = undefined;
   interruptError = undefined;
+  skillListingBudgetFraction = undefined;
+  readSettingsFails = false;
+  settingsGate = undefined;
   sessions.length = 0;
   sdk.query.mockImplementation(({ prompt, options }) => {
     async function* messages() {
@@ -51,14 +58,29 @@ beforeEach(() => {
     }
     let appliedModel = 'default-model';
     let appliedEffort = 'low';
+    let flagBudget: number | null = null;
     const query = Object.assign(messages(), {
       supportedModels: async () => sdkModels, supportedCommands: async () => [], mcpServerStatus: async () => [],
       initializationResult: async () => {
         if (resumeError && options.resume) throw resumeError;
         return { models: sdkModels, commands: [] };
       },
-      getSettings: async () => ({ applied: { model: appliedModel, effort: appliedEffort } }),
-      applyFlagSettings: async ({ effortLevel }: { effortLevel: string }) => { appliedEffort = effortCap ?? effortLevel; },
+      getSettings: async () => {
+        await settingsGate;
+        if (readSettingsFails) throw new Error('Settings unavailable');
+        return {
+          applied: { model: appliedModel, effort: appliedEffort },
+          effective: { skillListingBudgetFraction: flagBudget ?? skillListingBudgetFraction },
+          sources: skillListingBudgetFraction === undefined
+            ? []
+            : [{ source: 'userSettings', settings: { skillListingBudgetFraction } }],
+        };
+      },
+      applyFlagSettings: applyFlagSettings = vi.fn(async (settings: { effortLevel?: string; skillListingBudgetFraction?: number | null }) => {
+        const { effortLevel } = settings;
+        if (effortLevel) appliedEffort = effortCap ?? effortLevel;
+        if (settings.skillListingBudgetFraction !== undefined) flagBudget = settings.skillListingBudgetFraction;
+      }),
       setModel: vi.fn(async (model: string) => { appliedModel = sdkModels.find(row => row.value === model)?.resolvedModel ?? model; }),
       setPermissionMode: vi.fn(async () => {}), close: vi.fn(),
       interrupt: async () => { if (interruptError) throw interruptError; },
@@ -69,6 +91,47 @@ beforeEach(() => {
   backend = createClaudeBackend();
 });
 afterEach(() => backend.dispose());
+
+it.each([undefined, 0.01, 0.04])('defaults the skill listing budget only when unset (%s)', async explicit => {
+  skillListingBudgetFraction = explicit;
+  await backend.query({ prompt: 'first', cwd: '/tmp' }, () => {});
+  await backend.query({ prompt: 'second', cwd: '/tmp' }, () => {});
+  expect(applyFlagSettings.mock.calls).toEqual(explicit === undefined ? [[{ skillListingBudgetFraction: 0.025 }]] : []);
+  expect(modelInputs.map(input => input.message.content)).toEqual(['first', 'second']);
+  expect(sessions[0].options.settingSources).toBeUndefined();
+});
+
+it('retains native behavior when the SDK cannot report the skill listing budget', async () => {
+  readSettingsFails = true;
+  await backend.query({ prompt: 'first', cwd: '/tmp' }, () => {});
+  expect(applyFlagSettings).not.toHaveBeenCalled();
+  expect(modelInputs[0].message.content).toBe('first');
+});
+
+it('yields the Shelf budget when a native setting appears during the session', async () => {
+  await backend.query({ prompt: 'first', cwd: '/tmp' }, () => {});
+  skillListingBudgetFraction = 0.01;
+  await backend.query({ prompt: 'second', cwd: '/tmp' }, () => {});
+  skillListingBudgetFraction = undefined;
+  await backend.query({ prompt: 'third', cwd: '/tmp' }, () => {});
+  expect(applyFlagSettings.mock.calls).toEqual([
+    [{ skillListingBudgetFraction: 0.025 }],
+    [{ skillListingBudgetFraction: null }],
+    [{ skillListingBudgetFraction: 0.025 }],
+  ]);
+  expect(sessions).toHaveLength(1);
+});
+
+it('does not dispatch a prompt stopped while checking native skill settings', async () => {
+  let release!: () => void;
+  settingsGate = new Promise(resolve => { release = resolve; });
+  const stopped = backend.query({ prompt: 'stop this', cwd: '/tmp' }, () => {});
+  await backend.stop!();
+  release();
+  await stopped;
+  await backend.query({ prompt: 'continue', cwd: '/tmp' }, () => {});
+  expect(modelInputs.map(input => input.message.content)).toEqual(['continue']);
+});
 
 async function warm() {
   await backend.gatherCapabilities!('/tmp', undefined, { model: 'old', effort: 'low', permissionMode: 'default' });

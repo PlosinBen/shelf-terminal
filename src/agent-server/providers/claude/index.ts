@@ -216,13 +216,43 @@ function resolveClaudeBinary(): string | undefined {
 // re-running existsSync per query is wasted work and clutters call sites.
 const CLAUDE_BINARY_PATH = resolveClaudeBinary();
 
-// The pinned SDK implements this control method, though its public Query
-// declaration omits it. Fail closed if the runtime or response changes.
+// The pinned SDK implements this control method, though Query omits it.
+type ClaudeSettingsQuery = Query & {
+  getSettings?: () => Promise<{
+    applied?: { model?: unknown; effort?: unknown };
+    effective?: { skillListingBudgetFraction?: unknown };
+    sources?: Array<{ source: string; settings?: { skillListingBudgetFraction?: unknown } }>;
+  }>;
+};
+
 async function readAppliedPrefs(query: Query): Promise<{ model: string; effort?: string }> {
-  const getSettings = (query as Query & { getSettings?: () => Promise<{ applied?: { model?: unknown; effort?: unknown } }> }).getSettings;
-  const applied = (await getSettings?.call(query))?.applied;
+  const applied = (await (query as ClaudeSettingsQuery).getSettings?.())?.applied;
   if (typeof applied?.model !== 'string') throw new Error('Claude did not report its applied settings');
   return { model: applied.model, ...(typeof applied.effort === 'string' ? { effort: applied.effort } : {}) };
+}
+
+async function syncSkillListingDefault(query: ClaudeSettingsQuery, applied: boolean): Promise<boolean> {
+  let useDefault = false;
+  try {
+    const settings = await query.getSettings?.();
+    if (!settings?.effective || !Array.isArray(settings.sources)) throw new Error('Settings unavailable');
+    // The CLI live-reloads its native settings. The Shelf overlay sits at flag
+    // precedence, so read the native sources beneath it before each prompt.
+    useDefault = applied
+      ? !settings.sources.some(layer => layer.source !== 'flagSettings' && layer.settings?.skillListingBudgetFraction !== undefined)
+      : settings.effective.skillListingBudgetFraction === undefined;
+  } catch {
+    serverLog('warn', 'claude', 'Could not read native settings for the skill listing budget default');
+  }
+  if (useDefault === applied) return applied;
+  try {
+    await query.applyFlagSettings({ skillListingBudgetFraction: useDefault ? 0.025 : null });
+    return useDefault;
+  } catch {
+    if (applied) throw new Error('Claude could not clear the Shelf skill listing budget to honor native settings');
+    serverLog('warn', 'claude', 'Could not apply the skill listing budget default');
+    return false;
+  }
 }
 
 /**
@@ -360,6 +390,7 @@ export function createClaudeBackend(): ServerBackend {
   interface Session {
     appId?: string;
     query: Query;
+    skillListingDefaultApplied: boolean;
     skillPluginRoot: string | null;
     abort: AbortController;
     pushUser: (content: SDKUserMessage['message']['content']) => void;
@@ -812,6 +843,7 @@ export function createClaudeBackend(): ServerBackend {
     const s: Session = {
       appId,
       query: q,
+      skillListingDefaultApplied: false,
       skillPluginRoot: skillsPluginRoot ? realpathSync(skillsPluginRoot) : null,
       abort,
       pushUser: (content) => {
@@ -1520,6 +1552,18 @@ export function createClaudeBackend(): ServerBackend {
       // lazily on the first real turn; reused thereafter — Architecture B).
       const s = ensureSession(input.cwd, input.resume, input.appId);
       const epoch = invocationEpoch;
+      const turnModelRevision = modelRevision;
+      try {
+        s.skillListingDefaultApplied = await syncSkillListingDefault(s.query, s.skillListingDefaultApplied);
+      } catch (err) {
+        send({ type: 'error', error: (err as Error).message });
+        send({ type: 'status', state: 'idle' });
+        return;
+      }
+      if (epoch !== invocationEpoch || session !== s) {
+        send({ type: 'status', state: 'idle' });
+        return;
+      }
       let nativePrompt: string | undefined;
       if (input.invocation) {
         try {
@@ -1628,7 +1672,7 @@ export function createClaudeBackend(): ServerBackend {
       // Register the foreground turn, then push its prompt into the live
       // session. The consumer loop attributes the SDK's reply back to this
       // entry (FIFO) and resolves `done` at the foreground result.
-      const turn: ForegroundTurn = { send, executionSend, blockMsgIds, cwd: input.cwd, pendingCompactMsgId, modelRevision, resolve: () => {} };
+      const turn: ForegroundTurn = { send, executionSend, blockMsgIds, cwd: input.cwd, pendingCompactMsgId, modelRevision: turnModelRevision, resolve: () => {} };
       const done = new Promise<void>((r) => { turn.resolve = r; });
       if (input.bindWorkInterrupt) {
         const opened = new Promise<void>(resolve => { turn.opened = resolve; });

@@ -479,6 +479,8 @@ Claude 真人服務 smoke 排入後續，不阻擋 SDK 升級結案。既有真�
 
 Windows／WSL 不列為這輪升級的待完成驗收；日後收到平台問題時另開 issue note，使用實際平台重現與驗證。真實認證／FIPS／未測 TLS 路徑仍屬覆蓋限制，不因結案視為已通過。Alpine 的回檢條件見 [IMP-4](improvements.md)，Codex moderation/display 的決策與回檢條件見 [agent-providers#57](context/agent-providers.md)，Copilot MCP／usage 等上游限制見 [UPSTREAM_WATCH.md](UPSTREAM_WATCH.md)。
 
+重新驗證 On-demand skill 說明時，將固定樣本的名稱與 description 放在隔離的投影，正文換成可辨識的測試標記。用固定版本的 Codex CLI／Claude SDK，經 Shelf adapter 傳送首輪一般訊息到本機模擬端。逐項核對模型請求中的名稱和完整說明，確認正文標記未出現。比較未設定、明確設定、原生設定優先序與 Claude 字元預算。記錄版本、模型、完整數、缺漏和輸入增量，並標明增量的單位是字元或 token。SDK／CLI、模型上下文、外掛或說明組合有顯著變動時回檢。Slash 清單和手動呼叫只能驗證對應的入口。自動選用與遵循正文需要另外的模型驗證。容量限制見 [skills#22](context/skills.md)。
+
 ### App skill command 驗證界線
 
 App skill command 的自動選單、既有別名、原生命令衝突、Copilot 重複入口、提交、queue 與 history 由 unit 和 `e2e/agent-flows.spec.ts` 的 fake-provider 案例覆蓋。 `e2e/skills.spec.ts` 與 `e2e/config-backup.spec.ts` 核對編輯和匯入保留別名。 `e2e/antigravity-provider.spec.ts` 以 ACP fixture 核對缺少 invocation capability 時的選單。SSH dispatcher／direct 測試驗證遠端投影與控制路由，實際模型服務需獨立驗證。Codex 有正式 adapter 的真實服務證據；Claude／Copilot 的正式 adapter native dispatch 以真實 CLI 搭配本機模擬推論驗證，probe 的 main receipt approval 為模擬，不能宣稱完整真實服務端到端通過。

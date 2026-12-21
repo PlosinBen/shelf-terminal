@@ -6,6 +6,7 @@ import type { ProviderCapabilities } from '../types';
 
 export const CODEX_NATIVE_RPC = {
   PROFILES: 'permissionProfile/list', MODES: 'collaborationMode/list', REQUIREMENTS: 'configRequirements/read',
+  CONFIG_READ: 'config/read',
   UPDATE: 'thread/settings/update', UPDATED: 'thread/settings/updated',
 } as const;
 const APPROVALS = ['untrusted', 'on-request', 'never'] as const;

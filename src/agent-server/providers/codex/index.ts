@@ -885,7 +885,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         let selectedModel = draft.model;
         if (!selectedModel) {
           try {
-            const config = asRecord(asRecord(await client.request('config/read', { cwd, includeLayers: false }))?.config);
+            const config = asRecord(asRecord(await client.request(CODEX_NATIVE_RPC.CONFIG_READ, { cwd, includeLayers: false }))?.config);
             if (config) selectedModel = stringValue(config.model) ?? catalog.defaultModel ?? currentModel;
           } catch (error) {
             serverLog('warn', 'codex-app-server', `Could not read the preview default model: ${String(error)}`);
@@ -1160,13 +1160,14 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           throw new Error(mcp.errors.join('; '));
         }
         const shelfMcp = await resolveShelfMcp();
+        const nativeConfig = await readThreadConfig(client, input.cwd);
         const mapped = buildCodexRuntimeConfig({
           cwd: input.cwd,
           baseEnv,
           mcpServers: withoutBuiltinShelfMcp(mcp.servers, message => serverLog('warn', 'codex', message)),
           shelfMcp: shelfMcp ?? undefined,
           isAutopilotWorker,
-          disabledMcpServers: isConsultant ? await readConsultantMcpOverrides(client, input.cwd) : undefined,
+          disabledMcpServers: isConsultant ? consultantMcpOverrides(nativeConfig) : undefined,
         });
         if (!mapped.ok) {
           throw new Error(mapped.errors.join('; '));
@@ -1174,7 +1175,14 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         recovery?.signal.throwIfAborted();
         const resumeId = recovery?.threadId ?? input.restoreContext?.lastSdkSessionId;
         const unconfirmed = recovery?.unconfirmed;
-        const config = { ...mapped.codexOptions.config, ...(initialEffort ? { model_reasoning_effort: initialEffort } : {}) };
+        const config = {
+          ...mapped.codexOptions.config,
+          // A dotted override preserves sibling features from the native layers.
+          ...(nativeConfig && asRecord(nativeConfig.features)?.omit_skill_descriptions === undefined
+            ? { 'features.omit_skill_descriptions': false }
+            : {}),
+          ...(initialEffort ? { model_reasoning_effort: initialEffort } : {}),
+        };
         const params = {
           ...(unconfirmed && !isConsultant ? { cwd: input.cwd } : threadOverrides(input)),
           config: Object.keys(config).length ? config : undefined,
@@ -1284,10 +1292,21 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     sendSlashMessage(send, 'system', `Set Codex goal: ${redactCodexAccountText(trimmed)}`);
   }
 
-  async function readConsultantMcpOverrides(client: CodexAppServerLike, cwd: string): Promise<string[]> {
+  async function readThreadConfig(client: CodexAppServerLike, cwd: string): Promise<Record<string, unknown> | undefined> {
+    try {
+      const response = asRecord(await client.request(CODEX_NATIVE_RPC.CONFIG_READ, { cwd, includeLayers: false }));
+      const config = asRecord(response?.config);
+      if (config) return config;
+    } catch {
+      // An unknown native value must never be replaced by the Shelf default.
+    }
+    serverLog('warn', 'codex', 'Could not read native configuration for the skill description default');
+    return undefined;
+  }
+
+  function consultantMcpOverrides(config: Record<string, unknown> | undefined): string[] {
     // The app-server merges native MCP entries into the thread's config.
     // Explicitly disable those entries before starting the consultant thread.
-    const config = asRecord(asRecord(await client.request('config/read', { cwd, includeLayers: false }))?.config);
     if (!config) throw new Error('Codex did not return the configuration needed to restrict consultant MCP tools');
     const names = Object.keys(asRecord(config.mcp_servers) ?? {});
     if (names.includes(SHELF_MCP_SERVER_NAME)) {
