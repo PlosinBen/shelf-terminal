@@ -59,6 +59,7 @@ const cases = [
   { name: 'write_app_skill_file', op: 'app_skill.write_file', args: { name: 'sample', path: 'ref.md', content: 'text' } },
   { name: 'delete_app_skill_file', op: 'app_skill.delete_file', args: { name: 'sample', path: 'ref.md' } },
   { name: 'browser_fetch', op: 'web.fetch', args: { url: 'https://example.com', method: 'POST', headers: { test: 'value' }, body: 'query' } },
+  { name: 'browser_download', op: 'web.download', args: { url: 'https://example.com/report.pdf' } },
   { name: 'browser_open', op: 'web.open', args: { url: 'https://example.com', reason: 'login' } },
   { name: 'propose_worktree_create', op: 'worktree.propose_create', args: { branch: 'feature', note: 'one.md', notes: ['two.md'], agent: CODEX_PROVIDER } },
   { name: M.TOOL, op: M.OP, args: { targetBranch: 'main' } },

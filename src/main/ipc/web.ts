@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type { WebSessionEntry, WebGrantsByProject } from '@shared/web-session';
 import { listSessions, deleteSession } from '../web-session';
+import { listDownloadGrants, revokeDownloadGrant } from '../web-download-grants';
 import { listAllGrants, revoke } from '../web-grants';
 import { listOriginLabels, setOriginLabel } from '../web-origin-labels';
 import { requireMainWindowFrame } from './main-frame';
@@ -19,6 +20,18 @@ export function registerWebHandlers(): void {
   });
 
   ipcMain.handle(IPC.WEB_LIST_GRANTS, (): WebGrantsByProject => listAllGrants());
+
+  ipcMain.handle(IPC.WEB_LIST_DOWNLOAD_GRANTS, event => {
+    requireMainWindowFrame(event);
+    return listDownloadGrants();
+  });
+
+  ipcMain.handle(IPC.WEB_REVOKE_DOWNLOAD_GRANT, (event, payload: unknown) => {
+    requireMainWindowFrame(event);
+    const { projectId, origin, destinationKey } = (payload ?? {}) as Record<string, unknown>;
+    if (typeof projectId !== 'string' || typeof origin !== 'string' || typeof destinationKey !== 'string') return;
+    revokeDownloadGrant(projectId, origin, destinationKey);
+  });
 
   ipcMain.handle(IPC.WEB_LIST_ORIGIN_LABELS, event => {
     requireMainWindowFrame(event);

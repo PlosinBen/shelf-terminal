@@ -1,3 +1,4 @@
+import { WEB_DOWNLOAD } from '@shared/web-session';
 import { BOARD_OP } from '@shared/agent-message-board';
 import { isNotesTrashOperation } from '@shared/notes-trash';
 import { isNotesOperation } from '@shared/markdown-note';
@@ -44,6 +45,7 @@ export interface DispatcherProc {
 
 /** Per-session sinks — same set the per-tab path threads into its execution-dispatcher. */
 export interface SessionSinks {
+  downloadTarget?: AppToolContext['downloadTarget'];
   agentViewId?: string;
   agentTabId?: string;
   provider?: AgentProvider;
@@ -103,6 +105,7 @@ export interface DispatcherConnection {
 }
 
 interface ChannelState {
+  downloadEpoch: number;
   sid: string;
   sinks: SessionSinks;
   dispatcher: ReturnType<typeof createExecutionDispatcher>;
@@ -240,6 +243,7 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
 
     // The session's provider execution went down (crashed or unresponsive).
     if (type === SESSION_DOWN) {
+      ch.downloadEpoch++;
       const now = Date.now();
       const willReconnect = parsed.willReconnect !== false;
       log.error('dispatcher-conn', 'exec_down', {
@@ -281,11 +285,16 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
         ? buildWorktreeAppToolAuditEvent({ requestId, op, args })
         : null;
       if (auditStarted) ch.sinks.onSessionEvent?.(auditStarted);
+      const epoch = ch.downloadEpoch;
       const resultPromise = !active && (isDelegationOperation(op) || isNotesTrashOperation(op) || op === M.OP)
         ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
         : deps.handleAppTool(op, args, { projectId: ch.sinks.projectId, agentSessionId: sid,
           agentViewId: ch.sinks.agentViewId, agentTabId: ch.sinks.agentTabId,
           provider: ch.sinks.provider, consultationId: ch.sinks.consultationId,
+          ...(op === WEB_DOWNLOAD.op ? {
+            downloadTarget: ch.sinks.downloadTarget,
+            isActive: () => active && channels.get(sid) === ch && epoch === ch.downloadEpoch,
+          } : {}),
           ...(isConsultationOperation(op) || isNotesOperation(op) || isNotesTrashOperation(op) || op === M.OP || isTaskOperation(op) || op === D.OP.SEND || op === D.OP.RESULT || op === BOARD_OP.POST ? { isActive: () => active && channels.get(sid) === ch } : {}) });
       void resultPromise.then((result) => {
         if (typeof requestId === 'string') {
@@ -337,7 +346,7 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
       sinks.onSessionEvent,
     );
     const state: ChannelState = {
-      sid, sinks, dispatcher,
+      sid, sinks, dispatcher, downloadEpoch: 0,
       lastActivityAt: Date.now(),
       diagnostics: {
         sid,
@@ -357,7 +366,10 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
     sinks.onHealth?.(health.evaluate(Date.now()));
 
     return {
-      sendLine: (msg) => writeToProc({ ...msg, sid }, state),
+      sendLine: (msg) => {
+        if ((msg as { type?: string }).type === 'stop') state.downloadEpoch++;
+        writeToProc({ ...msg, sid }, state);
+      },
       registerExecution: dispatcher.registerExecution,
       registerSkillValidation: dispatcher.registerSkillValidation,
       awaitReady: dispatcher.awaitReady,

@@ -46,6 +46,10 @@ Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 She
 
 `e2e/shelf-modal.spec.ts` 核對同文件的 Terminal、Agent composer 與對話框鍵盤操作。Remove Project 保持背景 Terminal 可見，在確認前新增子專案時要求重新確認。全域請求使用隔離 fixture 觀察 web.fetch、browser_open 和 External URL intent 的取消、composer 草稿與游標。負載案例沿用持續輸出的 local Terminal 和背景 fake Agent 串流，記錄 Settings 點擊到 dialog 進入 top layer、淡入後首個可見 frame 與下一個 frame 的時間。Mocha 和 Latte 下的 Settings、Remove Project 截圖保存在 Playwright test output。
 
+`npm run test:e2e -- e2e/browser-download.spec.ts e2e/web-tab.spec.ts e2e/shelf-modal.spec.ts e2e/web-quicklinks.spec.ts e2e/attention-queue.spec.ts` 經 Electron 與 fake Agent 驗證共用授權介面、Web Session、持久授權及撤銷。下載 spec 使用隔離登入 cookie、loopback HTTP 服務與實際 Git worktree，核對二進位內容、同名與含路徑的檔名、拒絕、重啟、重定向、超限、中斷、附件清理及 Chromium Web guest 的原生下載禁令。Playwright 保存 fetch 授權、download 授權及 Settings 撤銷的 Electron 截圖。單元測試以替身注入連線更換、通道取消與 Connector 失敗，並在本機檔案系統執行 POSIX 遠端寫入腳本。
+
+`npm run test:agent-deploy -- e2e/connector/agent-deploy.spec.ts -g "browser download writes"` 在實際 Docker 容器啟動 Agent，確認 Electron 授權視窗顯示目的容器與工作目錄，並從容器內讀回回傳路徑的位元組。Playwright 保存 Docker 目的地的授權截圖。
+
 `e2e/web-tab.spec.ts` 從實際 Web guest 聚焦內容欄位，記錄背景鍵鼠事件，核對 Settings 開啟期間零事件，以及 Escape 後的 guest 焦點、草稿和游標。
 
 `e2e/web-quicklinks.spec.ts` 在 Electron 核對 Settings → Web 的 Site names 跨專案顯示、編輯取消、清空、`+` 選單名稱與 origin 提示，以及開啟分頁後的實際網址與分頁標題。Playwright output 保存 Settings 與選單截圖。

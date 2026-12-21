@@ -144,6 +144,7 @@ describe('shelf MCP bridge server', () => {
     } finally { log.mockRestore(); }
 
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'browser_download',
       'browser_fetch',
       'browser_open',
       'create_app_skill',

@@ -1,3 +1,4 @@
+import { WEB_DOWNLOAD_AUTHORIZATION_KIND } from '@shared/web-session';
 import { BrowserWindow, ipcMain, type WebContents } from 'electron';
 import { AUTHORIZATION_IPC, type AuthorizationDecision, type AuthorizationPane, type AuthorizationRequest } from '@shared/authorization';
 import type { AttentionBlocker } from '@shared/attention';
@@ -38,7 +39,7 @@ export function authorizationAttention(): AttentionBlocker[] {
     key: request.requestId, kind: 'authorization', projectId: request.projectId,
     destination: { requestId: request.requestId, tabId: request.tabId },
     title: { 'browser-open': 'Open Web tab', 'web-fetch': 'Allow browser session access',
-      'worker-authorization': 'Authorize Autopilot worker' }[request.kind],
+      [WEB_DOWNLOAD_AUTHORIZATION_KIND]: 'Allow browser download', 'worker-authorization': 'Authorize Autopilot worker' }[request.kind],
     detail: getProjectsRepository().get(request.projectId)?.name ?? request.projectId, expiresAt: request.expiresAt,
   }));
 }

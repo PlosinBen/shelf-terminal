@@ -127,6 +127,7 @@ Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/ma
 | `app_skill.update` | `{ name: string, content: string }` | `{ name, warnings?: string[] }` (final folder name) | no (write — confirm) | `update_app_skill` |
 | `app_skill.write_file` | `{ name, path, content }` | `{ name, path }` | no (write — confirm) | `write_app_skill_file` |
 | `app_skill.delete_file` | `{ name, path }` | `{ name, path }` | no (write — confirm) | `delete_app_skill_file` |
+| `web.download` | `{ url }` | `{ path, filename, size, mimeType }` | no — download grant in Main | `browser_download` |
 | `web.fetch` | `{ url, method?, headers?, body? }` | `{ status, headers, body }` (raw response) | no — gated **in main** per origin (not the provider confirm; see below) | `browser_fetch` |
 | `web.open` | `{ url, reason? }` | `{ opened: true, url, message }` | no — gated **in main** per call, Open/Deny only (see below) | `browser_open` |
 | `worktree.propose_create` | `{ branch?, workNote?, referenceNotes?, agent? }` | `{ opened: true, branch?, workNote?, referenceNotes?, agent?, message }` | no — opens UI only; errors from a worktree child | `propose_worktree_create` |
@@ -192,7 +193,15 @@ Successful writes preserve the submitted text and return `{ name }`. The result 
 
 `web.fetch` rides the user's logged-in web session (cookies in main), so unlike the skill ops its authorization is **NOT** the provider tool-confirm. Claude registers `browser_fetch` as skip-confirm; Copilot ACP and Codex app-server receive it through the Shelf MCP bridge. Provider-native MCP approval may still occur, but the real gate runs inside `handleAppTool('web.fetch')`: parse the origin (`parseHttpOrigin`, anti-spoof), check the per-`(projectId, origin)` grant (`web-grants.ts`), and on a miss raise a dedicated app-global permission popup via `requestWebPermission` (`web-permission.ts`). `allow always` persists the grant; `deny` → `{ ok:false }`. Because the tool always executes `handleAppTool`, this gate holds under every provider permission mode. Named `browser_fetch`, not `web_fetch`, because the Claude SDK ships a conflicting built-in `web_fetch`. Returns the raw response.
 
-Both web ops need context the skill ops don't: `handleAppTool(op, args, ctx)` carries required `ctx.projectId`, threaded from `createRemoteBackend` → `spawnAgentServer` → `wrapProcess` → the `app_tool` handler. `web.fetch` includes it in `WebPermissionMeta`; `web.open` includes it in `BrowserOpenMeta`. Missing context fails with `{ ok:false }` before a request or tab is opened.
+Web operations require a trusted Project: `handleAppTool(op, args, ctx)` carries required `ctx.projectId`, threaded from `createRemoteBackend` → `spawnAgentServer` → `wrapProcess` → the `app_tool` handler. `web.fetch` includes it in `WebPermissionMeta`; `web.open` includes it in `BrowserOpenMeta`. Missing context fails with `{ ok:false }` before a request or tab is opened.
+
+### `web.download` — authenticated file transfer
+
+`browser_download({ url })` performs one HTTP(S) GET using the same Main-owned browser session. It requires a complete HTTP 200 response, rejects redirects and URL credentials, and limits received bytes incrementally to 25 MiB. It returns the destination path, sanitized source filename, actual byte count and MIME type. Request cookies, query parameters and response bytes stay out of the receipt. Download a direct file URL after opening and completing any required login in a Web tab.
+
+Direct exec and dispatcher bind the caller to a Project, Connector runtime and working directory at startup. Main checks that binding before approval, before reading, and before writing. The download grant is keyed by Project, canonical origin and destination. Allow once applies to the pending call. Always allow persists in that Project's `web-download-grants.json`. Settings → Web revokes the selected download grant. Provider-native policy and consultant tool restrictions still apply. Shelf's download gate applies independently of Agent permission mode and existing fetch permissions.
+
+Shelf writes completed bytes to the authorized environment's `<projectCwd>/.tmp/shelf/<prefix>-<filename>` using the Connector Buffer upload path. A changed destination, denied or expired authorization, interrupted response, size limit or write failure returns an error. See [Web session design](../context/web-tab.md#web-tab15--browser-download).
 
 ### `web.open` — open a visible Web tab for the user to log in (`context/web-tab` web-tab#8)
 

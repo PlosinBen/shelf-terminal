@@ -184,3 +184,12 @@ App menu 不定義 reload 或 forceReload accelerator，讓上述事件路徑負
 ## web-tab#14 — 遠端專案的本機 Web 分頁顯示 Local · [Decision]
 
 專案的 View 預設與專案同環境。一般 HTTP(S) 分頁與 `browser_fetch` 使用 Shelf 主機網路和 `persist:web` 登入態。從遠端專案開啟一般網頁時，網址列旁顯示 `Local` 並說明本機網路與登入態。遠端專案內若承載本機文件分頁，`Local` 的提示文字說明文件存於本機。同環境的 Web 分頁與純文字浮層省略來源標記。
+
+
+## web-tab#15 — Browser download
+
+下載屬於用戶的瀏覽器身分與 Agent 環境之間的資料傳送。沿用 `persist:web`、`WebPermissionPrompt` 與五分鐘授權期限。下載確認顯示發起專案、canonical origin 與儲存環境。Allow once 僅授權當次。Always allow 綁定專案、origin、連線及工作目錄，與既有網頁讀寫授權分開保存。Settings → Web 的 Agent web access 可撤銷單筆下載授權。一般 Web 分頁的 `will-download` 仍封鎖 Chromium 下載。
+
+Main 從 Agent transport 取得 runtime 和 cwd，並和即時 Project 設定核對。Worker 使用自己工作樹的 cwd。下載寫入使用原本核准的 Connector。Docker 綁定 container ID，本機核對實際目錄身分。關閉 Agent、停止執行或切換目的地會取消待確認的要求或中止接收。HTTP 回應完成後再檢查目的地與持久授權，使用附件命名和清理，先暫存完整內容再由目的端發布。固定的暫存目錄拒絕符號連結，發布拒絕覆寫同名目的檔。
+
+HTTP 只跟一個直接 GET，收到 3xx 即失敗。Main 依實際讀入的 bytes 限制 25 MiB。服務若以 HTTP 200 回傳登入頁，下載結果仍是該次 HTTP 回應的檔案。Agent 可依 MIME type 和預期格式判斷是否需要請使用者先登入。

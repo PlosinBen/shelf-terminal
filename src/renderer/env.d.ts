@@ -247,6 +247,8 @@ interface ShelfApi {
     onSwitchTab: (callback: (number: number) => void) => () => void;
     listSessions: () => Promise<import('../shared/web-session').WebSessionEntry[]>;
     deleteSession: (domain: string) => Promise<void>;
+    listDownloadGrants: () => Promise<import('../shared/web-session').WebDownloadGrantsByProject>;
+    revokeDownloadGrant: (projectId: string, origin: string, destinationKey: string) => Promise<void>;
     listGrants: () => Promise<import('../shared/web-session').WebGrantsByProject>;
     listOriginLabels: () => Promise<import('../shared/web-session').WebOriginLabels>;
     setOriginLabel: (origin: string, label: string) => Promise<import('../shared/web-session').WebOriginLabels>;

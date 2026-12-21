@@ -1,3 +1,4 @@
+import { WEB_DOWNLOAD } from '@shared/web-session';
 import { WORKTREE_PROPOSE_CREATE_OP } from '@shared/worktree-dispatch-compat';
 import { ownConversationRestore } from '../conversation-restore';
 import { CONSULTANT_ROLE, CONSULTATION_OP } from '@shared/agent-consultation';
@@ -663,6 +664,12 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     // per-origin gate (main handleAppTool → web-permission popup) is exercised
     // E2E. The actual network fetch will fail in tests (unreachable host); we're
     // testing the gate, so the result is just echoed.
+    if (step.startsWith(`${WEB_DOWNLOAD.tool}:`)) {
+      const url = step.slice(WEB_DOWNLOAD.tool.length + 1);
+      const res = await callMain(WEB_DOWNLOAD.op, { url });
+      send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: `${WEB_DOWNLOAD.tool} ${JSON.stringify(res)}` });
+      return;
+    }
     if (step.startsWith('webfetch:')) {
       const url = step.slice('webfetch:'.length);
       const res = await callMain('web.fetch', { url, method: 'GET' });

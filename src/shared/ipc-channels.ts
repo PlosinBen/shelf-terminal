@@ -171,6 +171,8 @@ export const IPC = {
   // Web session (login surface + agent web.fetch management)
   WEB_LIST_SESSIONS: 'web:list-sessions',
   WEB_DELETE_SESSION: 'web:delete-session',
+  WEB_LIST_DOWNLOAD_GRANTS: 'web:list-download-grants',
+  WEB_REVOKE_DOWNLOAD_GRANT: 'web:revoke-download-grant',
   WEB_LIST_GRANTS: 'web:list-grants',
   WEB_LIST_ORIGIN_LABELS: 'web:list-origin-labels',
   WEB_SET_ORIGIN_LABEL: 'web:set-origin-label',

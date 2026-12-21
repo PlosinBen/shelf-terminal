@@ -36,6 +36,8 @@ import { SKILL_MAIN_FILE, SKILL_READ_BATCH_MAX_BYTES, SKILL_READ_BATCH_MAX_ITEMS
 import { validateSkillMcpContent } from '../skill-mcp-validation';
 import { onSkillsChanged } from '../skills-sync';
 import { webFetch } from '../web-session';
+import { WEB_DOWNLOAD } from '@shared/web-session';
+import { browserDownload, type AgentDownloadTarget } from '../browser-download';
 import { parseHttpOrigin } from '../web-session-helpers';
 import { isGranted, grant } from '../web-grants';
 import { requestWebPermission } from '../web-permission';
@@ -55,6 +57,7 @@ import type { NotesActor } from '../records/note-assignment-access';
 export interface AppToolContext {
   /** Owning project — the web.fetch grant key is (projectId, origin). */
   projectId?: string;
+  downloadTarget?: AgentDownloadTarget;
   /** Transport liveness rechecked before a direct Git mutation. */
   isActive?: () => boolean;
   /** Trusted transport session, never supplied by model tool arguments. */
@@ -432,6 +435,7 @@ const REGISTRY: Record<string, AppToolDef> = {
       return warnings.length ? { name, warnings } : { name };
     },
   },
+  [WEB_DOWNLOAD.op]: { safe: false, run: browserDownload },
   'web.fetch': {
     // The per-(project,origin) gate lives HERE — the single provider-agnostic
     // choke point both Claude and Copilot funnel through (so behaviour is

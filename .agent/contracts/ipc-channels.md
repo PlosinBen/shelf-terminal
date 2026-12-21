@@ -259,17 +259,19 @@ App-Level Config Backup & Copy（Skills + MCP）。Backup = selected live items 
 
 `onSwitchTab(callback)` subscribes to `web:switch-tab` and receives the tab number requested by a focused webview. It returns an unsubscribe function.
 
-Manage the shared web session and the app-global `web.fetch` permission popup. Regular Web guests use `persist:web`. Local document guests use the partition issued by Link Open. See `context/web-tab`.
+Manage shared Web sessions, fetch grants and destination-specific download grants. Regular Web guests use `persist:web`. Local document guests use the partition issued by Link Open. See `context/web-tab`.
 
 | Method | Shape |
 |--------|-------|
 | `listSessions()` | invoke `web:list-sessions` → `WebSessionEntry[]` (`{ domain, cookieCount }`, grouped by registrable domain; see `src/shared/web-session.ts`) |
 | `deleteSession(domain)` | invoke `web:delete-session` (log out of a registrable domain) |
 | `listGrants()` | invoke `web:list-grants` → `WebGrantsByProject` (`{ [projectId]: origin[] }`) |
+| `listDownloadGrants()` | invoke `web:list-download-grants` → `WebDownloadGrantsByProject`, Shelf main-window frame only |
+| `revokeDownloadGrant(projectId, origin, destinationKey)` | invoke `web:revoke-download-grant`, Shelf main-window frame only |
 | `listOriginLabels()` | invoke `web:list-origin-labels` → `WebOriginLabels` (`{ [origin]: label }`), Shelf main-window frame only |
 | `setOriginLabel(origin, label)` | invoke `web:set-origin-label` with two strings → updated `WebOriginLabels`, Shelf main-window frame only. Canonicalizes HTTP(S) origin, trims the name, rejects names longer than 80 UTF-16 code units after trimming, and clears an empty name. |
 | `revokeGrant(projectId, origin)` | invoke `web:revoke-grant` |
-| `resolvePermission(requestId, decision: 'once'|'always'|'deny')` | invoke `web:permission-resolve` |
+| `resolvePermission(requestId, decision: 'once'|'always'|'deny')` | invoke `web:permission-resolve` for the broker-owned `web-fetch` or `web-download` request, from its owning top frame |
 | `resolveBrowserOpen(requestId, decision: 'open'|'deny')` | invoke `web:browser-open-resolve` |
 | `onOpenTab(cb(projectId, url))` | recv `web:open-tab` → unsubscribe fn. Post-approval: route through the project presentation owner, with delivery buffered during detach or return |
 
