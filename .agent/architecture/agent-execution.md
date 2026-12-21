@@ -226,3 +226,7 @@ Native app dispatch preserves the selected source across provider resolution. Cl
 Main creates a timing collector per submitted turn for Agent Views, Autopilot Workers, and Consultants. Content retains session-scoped display delivery. A separate observation tag lets a collector see content emitted for its own live execution, even while other executions wait in the send queue. The collector keeps first-event and first-visible-text offsets, unique tool-card counts, and reported usage. It subtracts the union of interactive permission waits and records that wait separately.
 
 Main also records cold start, wake, hibernation, reconnect, disconnect, and initialization failures at session lifecycle boundaries. The process-memory manager snapshots coarse resident memory rollups every five minutes. Both streams write to the local metrics store. An isolated singleton window requests filtered aggregates and can reset the store after an inline confirmation.
+
+## System sleep and wake diagnostics
+
+The application observes system suspend and resume alongside the existing Agent execution readers. Display events retain their session delivery route and contribute progress only when the reader identity is known. Power events delimit bounded snapshots of original turns, including turns that finish before observation. Session connection health and execution progress are independent observations. See [Agent observability](../context/agent-observability.md) for log interpretation.

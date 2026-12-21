@@ -70,6 +70,12 @@ interface ExecutionState {
   observeContent?: (event: AgentEvent) => void;
 }
 
+export type ServerExecutionSink = (
+  executionId: string,
+  events: AsyncGenerator<AgentEvent>,
+  observeContent: (observer: (event: AgentEvent) => void) => void,
+) => void;
+
 export function createExecutionDispatcher(
   parseRemoteMessage: (msg: any) => AgentEvent | null,
   // Session-level sink for background-task events. These carry NO executionId
@@ -83,7 +89,7 @@ export function createExecutionDispatcher(
   // provider-minted executionId and hands the caller the execution's AsyncGenerator to
   // drain into the renderer. Permissionless (noop handler) — the auto-resume
   // path doesn't route tool permissions in v1. See background-tasks#2.
-  onServerExecution?: (executionId: string, events: AsyncGenerator<AgentEvent>) => void,
+  onServerExecution?: ServerExecutionSink,
   // Session-level sink for the server-owned send-queue snapshot. Like
   // task_event, these carry NO executionId (the queue is session-scoped) so they're
   // routed here BEFORE the per-execution executionId check. See message-queue-ownership.
@@ -242,7 +248,10 @@ export function createExecutionDispatcher(
     if (m?.type === 'execution_started' && typeof m.executionId === 'string' && m.executionId) {
       if (executions.has(m.executionId)) return; // dup announcement — ignore
       const events = registerExecution(m.executionId, () => {});
-      onServerExecution?.(m.executionId, events);
+      onServerExecution?.(m.executionId, events, observer => {
+        const state = executions.get(m.executionId);
+        if (state) state.observeContent = observer;
+      });
       return;
     }
 

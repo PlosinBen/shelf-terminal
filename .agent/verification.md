@@ -688,3 +688,9 @@ The recents store unit tests cover atomic file round-trips, independent project 
 `npm run test:e2e -- e2e/worktree-manual-create.spec.ts e2e/agent-delegation.spec.ts e2e/notes.spec.ts e2e/notes-trash.spec.ts` 驗證實際 Electron renderer、Main IPC 與 app-tool。使用隔離 Git 工作樹、Notes root 與 fake provider。Worktree spec 驗證 root Work Note 與參考 Notes 選取、指派互斥、收回再派與過期指派拒絕。Finish／Abandon specs 使用實際隔離 checkout 核對舊附檔保護、Only merge、明確放棄及 Remove Project。用合成 Note 與圖片比對 child 關閉並重啟後的 root 資料。Finish spec 暫停 Agent 關閉確認後加入乾淨的新提交，驗證 Finish／Abandon 保留 checkout 與新 tip。它也保留 Remove Project 的舊目錄警示畫面。Main unit 用真實 Git 在條件式 ref 刪除前改動 tip。設定 `SHELF_WORKTREE_DOCKER_IMAGE` 時，舊目錄 unit 使用隔離 DockerConnector 核對附檔與無法讀取的盤點。Autopilot spec 覆蓋追加、退回續派、過期提交、同 Worker 多份工作及參考、重新啟動、指派驗收和離線收回。驗收復原 E2E 以測試資料重建 Done 已寫入且解除仍未完成的持久狀態，再走實際 IPC 重試。Main unit 則各自在寫入意圖、Markdown 與解除的失敗點注入錯誤。受測版本的 UI 截圖由 Playwright 保存。
 
 The Work Note round acceptance regression in `e2e/agent-delegation.spec.ts` holds the fake provider after report submission. It checks real IPC and app-tool rejection during that round, compares both acceptance controls at 280px, and waits for automatic re-enablement. A second Note on the same Worker can run independently. The test holds a native confirmation across a newer round of the same Note, then checks that the old work ID is rejected after the newer round settles.
+
+## Agent 睡眠與喚醒診斷
+
+`npm run test:e2e -- e2e/agent-wake-diagnostics.spec.ts` 透過 Electron main 的 `powerMonitor` 模擬 suspend／resume。預設 dispatcher 執行隔離 profile 裡的兩個 fake-provider View，檢查實際 log 的 30／60 秒取樣、開始有進度的回合與安靜回合、手動 Stop 和後續獨立送出。輸出目錄保留去識別化 tag 行，供時間序和隱私對照。
+
+`src/main/agent/wake-diagnostics.test.ts` 用假時鐘檢查未配對的 resume、重複週期、View 消失或重建、取樣取消、Worker 識別與有限的進度紀錄。驗證使用合成資料，真實 OS 睡眠交付及真實 provider／遠端主機行為需由實際重現觀測。

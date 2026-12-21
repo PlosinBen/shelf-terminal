@@ -30,7 +30,7 @@ import * as fs from 'fs';
 import { shellSingleQuote } from '../connector/file-utils';
 import { resolveProjectEnv } from '../project-env';
 import type { EnvMap } from '@shared/project-env';
-import { createExecutionDispatcher, type PermissionHandler } from './execution-dispatcher';
+import { createExecutionDispatcher, type PermissionHandler, type ServerExecutionSink } from './execution-dispatcher';
 import { createDispatcherConnection, type DispatcherConnection, type DispatcherProc } from './dispatcher-connection';
 import { getAppInstanceId } from '../app-instance-id';
 import {
@@ -158,7 +158,7 @@ export function createRemoteBackend(
   // Optional sink for a server-initiated execution (auto-resume prose after a
   // background task finishes). Receives the executionId + the execution's event
   // generator to drain into the renderer. See background-tasks#2.
-  onServerExecution?: (executionId: string, events: AsyncGenerator<AgentEvent>) => void,
+  onServerExecution?: ServerExecutionSink,
   // Optional per-connection health sink — main wires it to
   // AGENT_CONNECTION_HEALTH. Driven by the heartbeat round-trip (see §5.9 /
   // connection-health.ts). Fires only on health-state change.
@@ -1245,7 +1245,7 @@ async function spawnAgentServer(
   initScript?: string,
   projectEnv: EnvMap = {},
   onTaskEvent?: (ev: TaskEvent) => void,
-  onServerExecution?: (executionId: string, events: AsyncGenerator<AgentEvent>) => void,
+  onServerExecution?: ServerExecutionSink,
   onHealth?: (health: ConnectionHealth) => void,
   onQueue?: (items: AgentQueueItem[]) => void,
   onSkillsReloaded?: (ok: boolean, error?: string) => void,
@@ -1415,7 +1415,7 @@ function ensureDispatcher(
 export function wrapProcess(
   proc: ChildProcess,
   onTaskEvent?: (ev: TaskEvent) => void,
-  onServerExecution?: (executionId: string, events: AsyncGenerator<AgentEvent>) => void,
+  onServerExecution?: ServerExecutionSink,
   onHealth?: (health: ConnectionHealth) => void,
   onQueue?: (items: AgentQueueItem[]) => void,
   onSkillsReloaded?: (ok: boolean, error?: string) => void,

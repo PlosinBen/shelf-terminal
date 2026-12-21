@@ -16,7 +16,7 @@ import { cleanupConnectors } from './connector';
 import { log, setLogLevel, setFileWriter } from '@shared/logger';
 import { initializeChannelLog } from './channel-log';
 import { applyUserDataIsolation } from './user-data-path';
-import { initAgentManager, disposeAllAgents, hasPendingProjectPermission } from './agent';
+import { initAgentManager, disposeAllAgents, hasPendingProjectPermission, agentWakeDiagnostics } from './agent';
 import { getMainWindow, setMainWindow, setSettings } from './app-state';
 import { setProjectsRepository } from './projects/repository-provider';
 import { getRootNotesCleanup } from './records/root-notes';
@@ -262,6 +262,8 @@ app.whenReady().then(async () => {
 
   // Agent View wiring
   initAgentManager(() => getMainWindow(), presentWorkerAuthorization);
+  powerMonitor.on('suspend', agentWakeDiagnostics.suspend);
+  powerMonitor.on('resume', agentWakeDiagnostics.resume);
 
   setPtyObserver({
     onExternalUrl: (projectId, tabId, url) => {
@@ -294,6 +296,9 @@ let shutdownStarted = false;
 function shutdown() {
   if (shutdownStarted) return;
   shutdownStarted = true;
+  powerMonitor.removeListener('suspend', agentWakeDiagnostics.suspend);
+  powerMonitor.removeListener('resume', agentWakeDiagnostics.resume);
+  agentWakeDiagnostics.dispose();
   searchRecents?.flush();
   disposeProcessMemory();
   killAllPtys();

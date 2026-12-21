@@ -21,7 +21,7 @@ import { parseExecDownCause, SESSION_DOWN } from '@shared/exec-lifecycle';
 import { formatTabLogId } from '@shared/tab-id';
 import type { AgentEvent } from './types';
 import { ConnectionHealthTracker, DEFAULT_HEALTH_THRESHOLDS } from './connection-health';
-import { createExecutionDispatcher, type PermissionHandler } from './execution-dispatcher';
+import { createExecutionDispatcher, type PermissionHandler, type ServerExecutionSink } from './execution-dispatcher';
 import { buildWorktreeAppToolAuditEvent } from './app-tool-audit';
 import type { AppToolContext, AppToolResult } from './app-tool';
 import { SHELF_MCP } from '@shared/shelf-mcp';
@@ -51,7 +51,7 @@ export interface SessionSinks {
   provider?: AgentProvider;
   consultationId?: string;
   onTaskEvent?: (ev: any) => void;
-  onServerExecution?: (executionId: string, events: AsyncGenerator<AgentEvent>) => void;
+  onServerExecution?: ServerExecutionSink;
   onHealth?: (health: ConnectionHealth) => void;
   onQueue?: (items: any[]) => void;
   onSkillsReloaded?: (ok: boolean, error?: string) => void;

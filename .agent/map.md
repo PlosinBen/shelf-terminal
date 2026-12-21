@@ -160,6 +160,7 @@ title: shelf-terminal — Intent → File Index
 | Intent | File | Role |
 |--------|------|------|
 | Session manager + IPC handlers | `index.ts` | `initAgentManager()`：註冊 agent IPC、管理 tab→session、permission bridging |
+| Agent 睡眠與喚醒診斷 | `wake-diagnostics.ts` | 比對電源事件前後的回合識別、進度與既有狀態 |
 | Agent @filepath | `file-mentions.ts` + `renderer/components/agent/{file-mention,use-file-mentions,FileMentionMenu}` | 依 Agent session 目標列舉檔案，依游標範圍查詢與補全 |
 | Agent `!` shell | `shell-command.ts` + `src/agent-server/input-prompt.ts` | 經 Connector 在 session 工作目錄執行，下一則一般 prompt 帶入結果 |
 | Remote backend | `remote.ts` | Agent wire lifecycle、依 runtime kind 分派遠端備料、skills mirror 與共用 dispatcher / per-tab fallback 啟動 |

@@ -21,6 +21,8 @@ import { createSkillInvocationRegistry } from './skill-invocations';
 import { skillsCollectionDir } from '../skills-store';
 import { parseShelfCommandPrefix } from '@shared/skill-commands';
 import type { AgentBackendRequest } from './types';
+import type { ConnectionHealthState } from '@shared/types';
+import { AGENT_WAKE_LOG_TAG, createAgentWakeDiagnostics } from './wake-diagnostics';
 import { recoveryFromError } from '@shared/agent-init-recovery';
 import { validConfigControl, CONFIG_CONTROL as CC } from '@shared/agent-config-control';
 import { BrowserWindow, ipcMain } from 'electron';
@@ -87,6 +89,7 @@ interface SessionInstance {
   displayName: string;
   ready: boolean;
   connectionDead?: boolean;
+  wakeConnectionHealth?: ConnectionHealthState;
   disconnecting?: boolean;
   tabId: string;
   sessionId: string;
@@ -121,6 +124,18 @@ interface SessionInstance {
 }
 
 const sessions = new Map<string, SessionInstance>();
+let wakeLogWriteFailed = false;
+export const agentWakeDiagnostics = createAgentWakeDiagnostics(
+  (event, fields) => {
+    try {
+      log.debug(AGENT_WAKE_LOG_TAG, event, fields);
+    } catch {
+      if (!wakeLogWriteFailed) console.warn(`[${AGENT_WAKE_LOG_TAG}] could not write diagnostics to the application log`);
+      wakeLogWriteFailed = true;
+    }
+  },
+  tabId => sessions.get(tabId),
+);
 const MAX_SHELL_RESULTS = 4;
 const mentionScans = new WeakMap<SessionInstance, { generation: string; files: Promise<string[]> }>();
 const CHILD_AUTH_REQUIRED = 'Child Agent requires authentication';
@@ -801,9 +816,13 @@ export function initAgentManager(
     if (!hasRegisteredTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const { tabId } = payload;
     const session = sessions.get(tabId);
+    const reportStop = session && agentWakeDiagnostics.stop(session, payload.showFeedback !== false);
     try {
-      return await stopSession(tabId, payload.showFeedback !== false);
+      const confirmed = await stopSession(tabId, payload.showFeedback !== false);
+      reportStop?.(confirmed);
+      return confirmed;
     } catch (error) {
+      reportStop?.(false);
       if (session && sessions.get(tabId) === session) {
         send(IPC.AGENT_MESSAGE, tabId, { type: 'error', content: `Stop was not confirmed: ${(error as Error).message}` });
       }
@@ -1010,18 +1029,24 @@ async function startSession(
     // can no longer clear a live foreground spinner. The old suppression here
     // (skip server status while a foreground execution streams) is therefore redundant
     // and removed. See features/claude-content-execution-unify.
-    (executionId, events) => {
+    (executionId, events, observeContent) => {
       const owner = sessions.get(tabId);
+      const wakeTurn = owner?.backend === backend ? agentWakeDiagnostics.begin(owner, undefined, executionId) : undefined;
+      if (wakeTurn) observeContent(event => agentWakeDiagnostics.observe(wakeTurn, event));
       if (owner) owner.serverExecutions++;
       publishWorkerExecution(owner);
       void (async () => {
+        let failed = false;
         try {
           for await (const ev of events) {
+            if (wakeTurn) agentWakeDiagnostics.observe(wakeTurn, ev);
             dispatchEvent(tabId, ev);
           }
         } catch (err: any) {
+          failed = true;
           log.error('agent', `${tag} server-execution ${executionId} drain error: ${err?.message ?? err}`);
         } finally {
+          if (wakeTurn) agentWakeDiagnostics.end(wakeTurn, failed ? 'failed' : 'drained');
           if (owner) owner.serverExecutions--;
           publishWorkerExecution(owner);
           if (sessions.get(tabId) === owner) dispatchWorktreeHandoff(tabId);
@@ -1034,6 +1059,7 @@ async function startSession(
     (healthState) => {
       const current = sessions.get(tabId);
       if (current) {
+        if (current.backend === backend) current.wakeConnectionHealth = healthState.state;
         const wasDead = current.connectionDead;
         current.connectionDead = healthState.state === 'dead';
         if (current.connectionDead && !wasDead) {
@@ -1231,13 +1257,20 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
   const caps = session.capabilities;
   const model = caps?.currentModel ?? (caps?.models.length === 1 ? caps.models[0].value : undefined);
   const turn = input.inputMessage && beginTurn(sessionMetrics(session), { model, effort: caps?.currentEffort, wakeMs });
+  const wakeTurn = agentWakeDiagnostics.begin(session, input.inputMessage);
   let failed = false;
+  let aborted = false;
   const executionPermissions = new Map<string, (result: PermissionResult) => void>();
   const canUseTool = async (toolUseId: string, toolName: string, input: Record<string, unknown>, constraints?: PermissionPromptConstraints) => {
+    agentWakeDiagnostics.milestone(wakeTurn, 'permission-requested');
     send(IPC.AGENT_PERMISSION_REQUEST, tabId, { toolUseId, toolName, input, constraints });
     const endWait = turn ? turn.permission() : undefined;
     return new Promise<PermissionResult>((resolve) => {
-      const settle = (result: PermissionResult) => { endWait?.(); resolve(result); };
+      const settle = (result: PermissionResult) => {
+        agentWakeDiagnostics.milestone(wakeTurn, result.behavior === 'allow' ? 'permission-allowed' : 'permission-denied');
+        endWait?.();
+        resolve(result);
+      };
       session.pendingPermissions.set(toolUseId, settle);
       executionPermissions.set(toolUseId, settle);
     });
@@ -1246,13 +1279,23 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
   try {
     for await (const event of session.backend.query(input, session.cwd, {
       canUseTool,
-      observeContent: turn ? turn.event : undefined,
-      onExecution: input.invocation ? executionId => skillInvocations.attach(session, input.invocation!, input.inputMessage!.msgId, executionId) : undefined,
+      observeContent: event => {
+        turn && turn.event(event);
+        agentWakeDiagnostics.observe(wakeTurn, event);
+      },
+      onExecution: executionId => {
+        wakeTurn.executionId = executionId;
+        if (input.invocation) skillInvocations.attach(session, input.invocation, input.inputMessage!.msgId, executionId);
+      },
       validateSkillInvocation: request => sessions.get(tabId) === session ? skillInvocations.validate(session, request) : Promise.resolve({ ok: false, code: SKILL_COMMAND_ERROR.CHANGED, error: 'Agent View was replaced' }),
       clientMsgId: queueMessageId,
-      onSubmitted,
+      onSubmitted: () => {
+        onSubmitted?.();
+        agentWakeDiagnostics.submitted(wakeTurn);
+      },
     })) {
       if (turn) turn.event(event);
+      agentWakeDiagnostics.observe(wakeTurn, event);
       // A per-execution `status` event is execution-lifecycle plumbing (it closes THIS
       // execution's generator), NOT a session-level signal. The renderer's streaming
       // flag is a SESSION fact owned here via `activeExecutions` — so we must not let
@@ -1265,6 +1308,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
       // session-level idle exclusively from `finally` (post-decrement → race-free
       // vs. multiple idles arriving together).
       if (event.type === 'status') {
+        aborted ||= event.executionAborted === true;
         if (event.preDispatchFailure) {
           if (sessions.get(tabId) === session && (!event.executionAborted || input.inputMessage?.source.kind === AGENT_INPUT_SOURCE.AGENT)) {
             if (input.inputMessage?.source.kind === AGENT_INPUT_SOURCE.AGENT_VIEW) mirrorInput(tabId, input.inputMessage, true);
@@ -1311,6 +1355,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
       settledPermissionIds.push(id);
     }
     const currentSession = sessions.get(tabId) === session;
+    agentWakeDiagnostics.end(wakeTurn, aborted ? 'aborted' : failed ? 'failed' : 'drained');
     if (turn) turn.finish(session.stopping || !currentSession ? 'aborted' : failed || session.connectionDead ? 'error' : undefined);
     if (currentSession && settledPermissionIds.length) {
       send(IPC.AGENT_STATUS, tabId, { settledPermissionIds } satisfies AgentPermissionSettlement);
@@ -1325,6 +1370,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
       session.state = 'idle';
       dispatchWorktreeHandoff(tabId);
       send(IPC.AGENT_STATUS, tabId, { state: 'idle' });
+      agentWakeDiagnostics.idle(session);
       // Tab is idle → arm idle-teardown (no-op if disabled / already busy again).
       idleTracker.arm(tabId);
     }
@@ -1503,6 +1549,7 @@ async function stopSession(tabId: string, showFeedback = true): Promise<boolean>
         session.state = 'idle';
         dispatchWorktreeHandoff(tabId);
         send(IPC.AGENT_STATUS, tabId, { state: 'idle' });
+        agentWakeDiagnostics.idle(session);
         idleTracker.arm(tabId);
       }
     }

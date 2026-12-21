@@ -468,3 +468,20 @@ it('observes content for its live turn independently of session-scoped display d
   for await (const _event of firstEvents) { /* release execution registration */ }
   for await (const _event of queuedEvents) { /* release execution registration */ }
 });
+
+it('attributes server-initiated display events to their observer without moving them into the reader', async () => {
+  const display = vi.fn();
+  const observer = vi.fn();
+  const readers: AsyncGenerator<AgentEvent>[] = [];
+  const dispatcher = createExecutionDispatcher(parse, undefined, (_id, events, observeContent) => {
+    readers.push(events);
+    observeContent(observer);
+  }, undefined, undefined, display);
+  dispatcher.feed({ type: 'execution_started', executionId: 'server-turn' });
+  dispatcher.feed({ type: 'message', msgType: 'reply', content: 'server reply', [METRICS_EXECUTION_ID]: 'server-turn' });
+  dispatcher.feed({ type: 'status', state: 'idle', executionId: 'server-turn' });
+  expect(observer).toHaveBeenCalledExactlyOnceWith(display.mock.calls[0][0]);
+  const readerEvents: string[] = [];
+  for await (const ev of readers[0]) readerEvents.push(ev.type);
+  expect(readerEvents).toEqual(['status']);
+});
