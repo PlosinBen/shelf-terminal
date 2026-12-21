@@ -63,6 +63,7 @@ Project 清單的 worktree 子列（含 Autopilot worker）高 28px，標籤使�
 - **對比度門檻**：新增或調整主題語意色時，必須同步擴充 [themes.test.ts](../../src/renderer/themes.test.ts)，驗證所有內建主題（含 Catppuccin Latte / Saffron 等淺色主題）均符合 WCAG AA（一般文字／按鈕 ≥ 4.5:1，非文字／大字 ≥ 3:1）。
 - **Agent 和 Markdown**：狀態列的權限以正文、中黃、紅三階文字表達風險，hover 保留風險色。工具標題把正文色混入 30%，Agent 與共用 Notes 預覽的 Markdown 連結混入 40% 正文色並加底線。表頭與連結中的行內程式碼採正文色，hover 和鍵盤焦點加粗底線。
 - **Theme 選單**：Config 的 Theme 使用 Chromium 可樣式化的原生 select。收合值和每個選項皆以主題定義的背景色與強調色繪製 22×16px 雙色色票。共用圓角及半透明邊框包覆漸層，漸層只繪製在 padding box。選色更新設定草稿。
+- **Search Everywhere 與 Command Picker**：選取列以 `--surface` 搭配左側 2px `--accent` 指示條，標題與 Search Everywhere 的選取圖示用 `--text`。Search Everywhere 未選取列移入使用 `--surface-hover`，選取分頁用正文色及強調色底線，命中字用正文色、700 字重和 9% 強調色底。次要文字使用完整不透明度的 `--text-muted`。Attention Queue 自行定義選取標題色。
 
 ## 間距、圓角與陰影（Spacing, Radius, Elevation）
 

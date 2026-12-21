@@ -5,6 +5,7 @@ import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { closeTestApp, connectToProject, expect, openAgentTab, readActiveTerminalText, selectTheme, test } from './helpers';
 import { launchElectron } from './launch-electron';
 import { IPC } from '../src/shared/ipc-channels';
+import { expectPanelContrast, withPanelThemes } from './fixtures/panel-contrast';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const searchShortcut = `${modifier}+Shift+f`;
@@ -87,7 +88,12 @@ test.describe('Search Everywhere', () => {
       const id = `search-${index}`;
       const cwd = join(userData, id);
       mkdirSync(cwd);
-      return { id, name, cwd, connection: { type: 'local' }, maxTabs: 5 };
+      const quickCommands = [
+        { label: 'Print alpha', command: 'printf "%s\\n" PICKER_ALPHA', target: 'current' },
+        { label: 'Print beta', command: 'printf "%s\\n" PICKER_BETA', target: 'current' },
+        { label: 'List files', command: 'ls', target: 'current' },
+      ];
+      return { id, name, cwd, connection: { type: 'local' }, maxTabs: 5, quickCommands };
     });
     const parent = projects[0];
     const child = {
@@ -204,6 +210,112 @@ test.describe('Search Everywhere', () => {
     await expect(input(page)).toHaveValue('');
     await expect(recent.getByRole('option')).toHaveText(recentNames);
     await expect(recent.getByText('Current', { exact: true })).toHaveCount(0);
+  });
+
+  test('search and command picker selection contrast across themes', async ({}, info) => {
+    test.setTimeout(90_000);
+    await connect(page, 'Alpha Workspace');
+    const measurements: Awaited<ReturnType<typeof expectPanelContrast>>[] = [];
+    const measure: typeof expectPanelContrast = async (target, label, kind) => {
+      const measurement = await expectPanelContrast(target, label, kind);
+      measurements.push(measurement);
+      return measurement;
+    };
+    const picker = page.getByRole('dialog', { name: 'Quick Commands' });
+    const commandInput = picker.getByRole('textbox');
+    const screenshot = async (theme: string, state: string) => {
+      if (['Catppuccin Latte', 'Dracula', 'Nord'].includes(theme)) {
+        await page.screenshot({ path: info.outputPath(`${theme.toLowerCase().replaceAll(' ', '-')}-${state}.png`) });
+      }
+    };
+    try {
+      await withPanelThemes(page, async theme => {
+        await openSearchWithShortcut(page);
+        const scope = dialog(page).getByRole('tab', { name: 'Projects' });
+        await scope.click();
+        await input(page).hover();
+        await input(page).fill('alpha');
+        const alpha = result(page, /Alpha Workspace.*Current/);
+        const worktree = result(page, /^feat\/search-palette /);
+        await expect(alpha).toHaveAttribute('aria-selected', 'true');
+        await expect(worktree).toHaveAttribute('aria-selected', 'false');
+        await expect(scope).toHaveAttribute('aria-selected', 'true');
+        await expect(scope).toHaveCSS('border-bottom-width', '2px');
+        const background = (row: Locator) => row.evaluate(element => getComputedStyle(element).backgroundColor);
+        const selectionBackground = await background(alpha);
+        const normalBackground = await background(worktree);
+        await expect(alpha.locator('.search-everywhere-title mark').first()).toHaveCSS('font-weight', '700');
+        await measure(scope, `${theme} Search scope`);
+        await measure(scope, `${theme} Search scope underline`, 'bottom-border');
+        const searchRow = async (row: Locator, state: string) => {
+          const label = `${theme} Search ${state}`;
+          await measure(row.locator('.search-everywhere-title'), `${label} title`);
+          await measure(row.locator('.search-everywhere-icon'), `${label} icon`, 'glyph');
+          await measure(row.locator('.search-everywhere-subtitle'), `${label} subtitle`);
+          await measure(row.locator('.search-everywhere-badges span:not(.search-everywhere-dot)').first(), `${label} badge`);
+          for (const mark of await row.locator('mark').all()) await measure(mark, `${label} match`);
+          if (await row.getAttribute('aria-selected') === 'true') {
+            await expect(row).toHaveCSS('border-left-width', '2px');
+            await measure(row, `${label} indicator`, 'left-border');
+          }
+        };
+        await searchRow(alpha, 'selected');
+        await searchRow(worktree, 'unselected');
+        await worktree.hover();
+        expect(await background(worktree)).not.toBe(normalBackground);
+        await searchRow(worktree, 'hover');
+        await screenshot(theme, 'search-unselected-hover');
+        await input(page).press('ArrowDown');
+        await expect(worktree).toHaveAttribute('aria-selected', 'true');
+        await expect(worktree).toHaveCSS('background-color', selectionBackground);
+        await searchRow(worktree, 'selected and hovered');
+        await screenshot(theme, 'search-selected-hover');
+        await input(page).hover();
+        await searchRow(worktree, 'keyboard-selected');
+        await screenshot(theme, 'search-keyboard');
+        await input(page).press('Escape');
+        await expect(dialog(page)).toBeHidden();
+
+        await page.keyboard.press(`${modifier}+p`);
+        await expect(commandInput).toBeFocused();
+        await commandInput.fill('print');
+        const first = picker.getByRole('button', { name: /Print alpha/ });
+        const second = picker.getByRole('button', { name: /Print beta/ });
+        await expect(picker.getByRole('button')).toHaveCount(2);
+        const commandRow = async (row: Locator, state: string) => {
+          const label = `${theme} Command Picker ${state}`;
+          for (const role of ['label', 'cmd', 'target']) await measure(row.locator(`.command-picker-${role}`), `${label} ${role}`);
+          if (await row.getAttribute('aria-current') === 'true') {
+            await expect(row).toHaveCSS('border-left-width', '2px');
+            await measure(row, `${label} indicator`, 'left-border');
+          }
+        };
+        await expect(first).toHaveAttribute('aria-current', 'true');
+        await commandRow(first, 'selected');
+        await commandRow(second, 'unselected');
+        await commandInput.press('ArrowDown');
+        await expect(second).toHaveAttribute('aria-current', 'true');
+        await commandRow(second, 'keyboard-selected');
+        await screenshot(theme, 'command-keyboard');
+        await first.hover();
+        await expect(first).toHaveAttribute('aria-current', 'true');
+        await commandRow(first, 'pointer-selected');
+        await screenshot(theme, 'command-pointer');
+        await commandInput.press('Escape');
+        await expect(picker).toBeHidden();
+      });
+      await page.keyboard.press(`${modifier}+p`);
+      await commandInput.fill('print');
+      await commandInput.press('ArrowDown');
+      await commandInput.press('Enter');
+      await expect(picker).toBeHidden();
+      await expect.poll(() => readActiveTerminalText(page)).toContain('\nPICKER_BETA');
+    } finally {
+      const path = info.outputPath('picker-contrast.json');
+      mkdirSync(info.outputDir, { recursive: true });
+      writeFileSync(path, JSON.stringify(measurements, null, 2));
+      await info.attach('picker-contrast', { path, contentType: 'application/json' });
+    }
   });
 
   for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {

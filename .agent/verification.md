@@ -662,6 +662,8 @@ Notes 與 Skills E2E 在 Tokyo Night 核對 Markdown 表格的主題邊框、表
 
 ## Search Everywhere
 
+`e2e/search-everywhere.spec.ts` 的配色案例在 Electron 套用八款 renderer 主題 token，從計算樣式合成文字、背景和指示條，核對 Search Everywhere 的選取、移入、搜尋命中與範圍分頁，以及 Command Picker 的鍵盤與滑鼠選取、指令篩選、執行與 Escape。Playwright output 保存配對色與對比度 JSON，以及 Latte、Dracula 和 Nord 的兩個產品面板截圖。
+
 `npm run test:e2e -- e2e/search-everywhere.spec.ts --workers=1` checks Escape cancellation after deferred renderer focus effects have run. The spec explicitly focuses each origin before opening Search Everywhere. It checks Terminal focus and subsequent shell output from keyboard input, the Agent composer's draft and selected range with and without a visible split Terminal, and persistent footer button focus after the standard search shortcut and a click on Search Everywhere. The macOS Edit menu case also checks that Escape returns focus to the original renderer control in both windows.
 
 The Search Everywhere spec checks that an exact project name ranks above worktrees matching by subtitle, that arrow navigation leaves the `Current` badge on the active destination, and that whitespace and clearing restore the same Recent results. It saves `current-search-result.png` with the worktree selected and the badge on the active project. The macOS Edit menu case checks `Window` and `Current` in the detached renderer and the main window's placeholder.
