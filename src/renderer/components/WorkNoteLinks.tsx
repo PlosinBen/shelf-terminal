@@ -39,10 +39,10 @@ export function useWorkerWorkNotes(projectId: string | undefined, delegationIds:
   return { notes, error };
 }
 
-export function WorkNoteLink({ projectId, assignment, title, showIcon }: {
-  projectId: string; assignment: NoteAssignmentView; title: string; showIcon?: boolean;
+export function WorkNoteLink({ projectId, assignment, title, showIcon, tabIndex }: {
+  projectId: string; assignment: NoteAssignmentView; title: string; showIcon?: boolean; tabIndex?: number;
 }) {
-  return <button type="button" className="work-note-link" title={title} onClick={() => void openWorkNote(projectId, assignment)}>
+  return <button type="button" className="work-note-link" title={title} tabIndex={tabIndex} onClick={() => void openWorkNote(projectId, assignment)}>
     {showIcon && <FileIcon size={13} />}
     <span className="work-note-title truncate">{title}</span><span aria-hidden="true">↗</span>
   </button>;

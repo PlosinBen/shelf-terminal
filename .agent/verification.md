@@ -9,6 +9,10 @@ title: Shelf — 驗證能力與執行入口
 
 ## 共用表單控制項
 
+`e2e/ui-controls.spec.ts` 操作原生 Theme 選單的滑鼠、方向鍵、Enter、Esc、Cancel 與 Save，驗證八款色票及選項可讀性，擷取 Dracula 和 Latte 的收合及展開畫面。`e2e/visual-polish.spec.ts` 和 `e2e/notes.spec.ts` 在 Electron 量測八款主題的 Agent 權限、工具標題與 Markdown 連結一般及 hover 對比，並保存窄版狀態列、表頭和行內程式碼連結畫面。
+
+Git、Notes、Backup 與 Autopilot 的 Electron spec 以 `buildThemeVars` 依序套用內建八個色票，在實際元件量測文字、選取指示條、焦點環及狀態色點。量測會疊合各層 CSS 底色並使用真實 hover 與鍵盤焦點。停用控制項核對 disabled、透明度及游標。Autopilot 核對工作區原有的 Tab 處理，再於測試中讓 Chromium 原生 Tab／Shift+Tab 核對工作 Note 的順序，另驗證滑鼠保焦與開啟。Playwright 保存 Dracula 展開列及 Worker／Note hover，以及 Latte 的選取與焦點同時可見的 Backup diff 畫面。
+
 `e2e/worktree-manual-create.spec.ts` 停止最後一個 Autopilot worker 後，從 Close Autopilot 保留的焦點驗證權限與 Pause 的滑鼠提示。案例比對實際可見的 Tooltip 清單，涵蓋同列切換、等待停用、回到鍵盤提示與原 Agent 輸入，並保存 Electron 截圖。
 
 `e2e/features.spec.ts` 從分頁標題進行原生滑鼠拖曳，核對順序、活躍分頁、終端機內容、焦點與行內改名。 `e2e/link-open-intent.spec.ts` 和 `e2e/worktree-manual-create.spec.ts` 核對分頁上限、等待開啟文件及等待 Autopilot 操作的停用按鈕，包含游標、hover、按壓與可用提示。
@@ -41,6 +45,10 @@ Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 She
 `e2e/sidebar-g.spec.ts` 在 Tokyo Night 的 299px 與 180px 側欄使用本機 Git worktree 和 fake Agent，核對 Pin／Lock 四種組合、11px 鎖頭 SVG 在樹線交點置中並遮住樹線、選取底色內縮，以及 Pin 和狀態點各自對齊。保存兩種欄寬的預設組合、同列 Pin／Lock／混合 Agent，以及正式的右鍵選單截圖。另保存 245px 側欄中相鄰兩筆未選取且未置頂的長期工作樹截圖。`e2e/worktree-grouping.spec.ts` 透過右鍵與 Project Edit 核對置頂、解鎖、重啟持久化、解釘復位、拖曳與快捷切換。
 
 `e2e/shelf-modal.spec.ts` 核對同文件的 Terminal、Agent composer 與對話框鍵盤操作。Remove Project 保持背景 Terminal 可見，在確認前新增子專案時要求重新確認。全域請求使用隔離 fixture 觀察 web.fetch、browser_open 和 External URL intent 的取消、composer 草稿與游標。負載案例沿用持續輸出的 local Terminal 和背景 fake Agent 串流，記錄 Settings 點擊到 dialog 進入 top layer、淡入後首個可見 frame 與下一個 frame 的時間。Mocha 和 Latte 下的 Settings、Remove Project 截圖保存在 Playwright test output。
+
+`npm run test:e2e -- e2e/browser-download.spec.ts e2e/web-tab.spec.ts e2e/shelf-modal.spec.ts e2e/web-quicklinks.spec.ts e2e/attention-queue.spec.ts` 經 Electron 與 fake Agent 驗證共用授權介面、Web Session、持久授權及撤銷。下載 spec 使用隔離登入 cookie、loopback HTTP 服務與實際 Git worktree，核對二進位內容、同名與含路徑的檔名、拒絕、重啟、重定向、超限、中斷、附件清理及 Chromium Web guest 的原生下載禁令。Playwright 保存 fetch 授權、download 授權及 Settings 撤銷的 Electron 截圖。單元測試以替身注入連線更換、通道取消與 Connector 失敗，並在本機檔案系統執行 POSIX 遠端寫入腳本。
+
+`npm run test:agent-deploy -- e2e/connector/agent-deploy.spec.ts -g "browser download writes"` 在實際 Docker 容器啟動 Agent，確認 Electron 授權視窗顯示目的容器與工作目錄，並從容器內讀回回傳路徑的位元組。Playwright 保存 Docker 目的地的授權截圖。
 
 `e2e/web-tab.spec.ts` 從實際 Web guest 聚焦內容欄位，記錄背景鍵鼠事件，核對 Settings 開啟期間零事件，以及 Escape 後的 guest 焦點、草稿和游標。
 
@@ -682,3 +690,9 @@ The recents store unit tests cover atomic file round-trips, independent project 
 `npm run test:e2e -- e2e/worktree-manual-create.spec.ts e2e/agent-delegation.spec.ts e2e/notes.spec.ts e2e/notes-trash.spec.ts` 驗證實際 Electron renderer、Main IPC 與 app-tool。使用隔離 Git 工作樹、Notes root 與 fake provider。Worktree spec 驗證 root Work Note 與參考 Notes 選取、指派互斥、收回再派與過期指派拒絕。Finish／Abandon specs 使用實際隔離 checkout 核對舊附檔保護、Only merge、明確放棄及 Remove Project。用合成 Note 與圖片比對 child 關閉並重啟後的 root 資料。Finish spec 暫停 Agent 關閉確認後加入乾淨的新提交，驗證 Finish／Abandon 保留 checkout 與新 tip。它也保留 Remove Project 的舊目錄警示畫面。Main unit 用真實 Git 在條件式 ref 刪除前改動 tip。設定 `SHELF_WORKTREE_DOCKER_IMAGE` 時，舊目錄 unit 使用隔離 DockerConnector 核對附檔與無法讀取的盤點。Autopilot spec 覆蓋追加、退回續派、過期提交、同 Worker 多份工作及參考、重新啟動、指派驗收和離線收回。驗收復原 E2E 以測試資料重建 Done 已寫入且解除仍未完成的持久狀態，再走實際 IPC 重試。Main unit 則各自在寫入意圖、Markdown 與解除的失敗點注入錯誤。受測版本的 UI 截圖由 Playwright 保存。
 
 The Work Note round acceptance regression in `e2e/agent-delegation.spec.ts` holds the fake provider after report submission. It checks real IPC and app-tool rejection during that round, compares both acceptance controls at 280px, and waits for automatic re-enablement. A second Note on the same Worker can run independently. The test holds a native confirmation across a newer round of the same Note, then checks that the old work ID is rejected after the newer round settles.
+
+## Agent 睡眠與喚醒診斷
+
+`npm run test:e2e -- e2e/agent-wake-diagnostics.spec.ts` 透過 Electron main 的 `powerMonitor` 模擬 suspend／resume。預設 dispatcher 執行隔離 profile 裡的兩個 fake-provider View，檢查實際 log 的 30／60 秒取樣、開始有進度的回合與安靜回合、手動 Stop 和後續獨立送出。輸出目錄保留去識別化 tag 行，供時間序和隱私對照。
+
+`src/main/agent/wake-diagnostics.test.ts` 用假時鐘檢查未配對的 resume、重複週期、View 消失或重建、取樣取消、Worker 識別與有限的進度紀錄。驗證使用合成資料，真實 OS 睡眠交付及真實 provider／遠端主機行為需由實際重現觀測。

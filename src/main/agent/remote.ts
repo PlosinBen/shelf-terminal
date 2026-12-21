@@ -30,7 +30,7 @@ import * as fs from 'fs';
 import { shellSingleQuote } from '../connector/file-utils';
 import { resolveProjectEnv } from '../project-env';
 import type { EnvMap } from '@shared/project-env';
-import { createExecutionDispatcher, type PermissionHandler } from './execution-dispatcher';
+import { createExecutionDispatcher, type PermissionHandler, type ServerExecutionSink } from './execution-dispatcher';
 import { createDispatcherConnection, type DispatcherConnection, type DispatcherProc } from './dispatcher-connection';
 import { getAppInstanceId } from '../app-instance-id';
 import {
@@ -49,6 +49,8 @@ import { SKILL_PROJECTION_BACKUP_SUFFIX, SKILL_PROJECTION_STAGING_SUFFIX } from 
 import { syncMcpForConnection } from '../mcp-remote';
 import { transportPutDir, composeRemotePath } from '../connector/transport';
 import { shelfPlacement, ShelfFileTypeSkill } from '@shared/shelf-paths';
+import { bindDownloadTarget } from '../browser-download';
+import { WEB_DOWNLOAD } from '@shared/web-session';
 import { handleAppTool, type AppToolContext } from './app-tool';
 import { isDelegationOperation, isTaskOperation } from './delegation-runtime';
 import { DELEGATION as D } from '@shared/agent-delegation';
@@ -156,7 +158,7 @@ export function createRemoteBackend(
   // Optional sink for a server-initiated execution (auto-resume prose after a
   // background task finishes). Receives the executionId + the execution's event
   // generator to drain into the renderer. See background-tasks#2.
-  onServerExecution?: (executionId: string, events: AsyncGenerator<AgentEvent>) => void,
+  onServerExecution?: ServerExecutionSink,
   // Optional per-connection health sink — main wires it to
   // AGENT_CONNECTION_HEALTH. Driven by the heartbeat round-trip (see §5.9 /
   // connection-health.ts). Fires only on health-state change.
@@ -255,6 +257,7 @@ export function createRemoteBackend(
           deployResult = await deployAgentServer(connection, provider);
           deployed = true;
         }
+        const downloadTarget = await bindDownloadTarget(connection, cwd);
         signal?.throwIfAborted();
         if (initializationEpoch !== epoch) return null;
         if (reportPhase) onPhase?.('connecting');
@@ -269,16 +272,17 @@ export function createRemoteBackend(
         const handleDown = () => {
           if (channelGeneration === channel) onExecDown();
         };
+        const processConnection = connection.type === 'docker' && downloadTarget ? downloadTarget.writer.config : connection;
         let proc: RemoteProcess | null;
         if (USE_DISPATCHER) {
           // Shared per-host dispatcher: open a session on it (drop-in RemoteProcess).
-          const dc = ensureDispatcher(connection, cwd, deployResult!, initScript, memorySinks);
+          const dc = ensureDispatcher(processConnection, cwd, deployResult!, initScript, memorySinks);
           const sid = sessionId ?? randomUUID();
           proc = dc
-            ? dc.openSession(sid, cwd, { onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent: handleSessionEvent, onExecDown: handleDown, onMemoryUsage: memorySinks?.session, projectId, ...viewContext }, projectEnv, provider)
+            ? dc.openSession(sid, cwd, { onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent: handleSessionEvent, onExecDown: handleDown, onMemoryUsage: memorySinks?.session, projectId, ...viewContext, downloadTarget }, projectEnv, provider)
             : null;
         } else {
-          proc = await spawnAgentServer(connection, cwd, deployResult!, provider, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, handleSessionEvent, projectId, memorySinks?.session, viewContext, handleDown);
+          proc = await spawnAgentServer(processConnection, cwd, deployResult!, provider, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, handleSessionEvent, projectId, memorySinks?.session, viewContext, handleDown, downloadTarget);
         }
         if (!proc) return null;
         if (initializationEpoch !== epoch) {
@@ -1241,7 +1245,7 @@ async function spawnAgentServer(
   initScript?: string,
   projectEnv: EnvMap = {},
   onTaskEvent?: (ev: TaskEvent) => void,
-  onServerExecution?: (executionId: string, events: AsyncGenerator<AgentEvent>) => void,
+  onServerExecution?: ServerExecutionSink,
   onHealth?: (health: ConnectionHealth) => void,
   onQueue?: (items: AgentQueueItem[]) => void,
   onSkillsReloaded?: (ok: boolean, error?: string) => void,
@@ -1250,9 +1254,10 @@ async function spawnAgentServer(
   onMemoryUsage?: (report: MemoryUsageReport) => void,
   viewContext?: Pick<AppToolContext, 'agentViewId' | 'agentTabId' | 'consultationId' | 'provider'>,
   onDown?: () => void,
+  downloadTarget?: AppToolContext['downloadTarget'],
 ): Promise<RemoteProcess | null> {
   const proc = spawnDeployedProcess(connection, cwd, deploy, false, initScript, projectEnv, provider);
-  return wrapProcess(proc, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, onMemoryUsage, viewContext, onDown);
+  return wrapProcess(proc, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, onMemoryUsage, viewContext, onDown, downloadTarget);
 }
 
 /** Test mode and Electron runtime selection are agent startup semantics. */
@@ -1410,7 +1415,7 @@ function ensureDispatcher(
 export function wrapProcess(
   proc: ChildProcess,
   onTaskEvent?: (ev: TaskEvent) => void,
-  onServerExecution?: (executionId: string, events: AsyncGenerator<AgentEvent>) => void,
+  onServerExecution?: ServerExecutionSink,
   onHealth?: (health: ConnectionHealth) => void,
   onQueue?: (items: AgentQueueItem[]) => void,
   onSkillsReloaded?: (ok: boolean, error?: string) => void,
@@ -1419,11 +1424,13 @@ export function wrapProcess(
   onMemoryUsage?: (report: MemoryUsageReport) => void,
   viewContext?: Pick<AppToolContext, 'agentViewId' | 'agentTabId' | 'consultationId' | 'provider'>,
   onDown?: () => void,
+  downloadTarget?: AppToolContext['downloadTarget'],
 ): RemoteProcess {
   const dispatcher = createExecutionDispatcher(parseRemoteMessage, onTaskEvent, onServerExecution, onQueue, onSkillsReloaded, onSessionEvent);
   let buffer = '';
   let active = true;
   const agentSessionId = randomUUID();
+  let downloadEpoch = 0;
 
   // ── Heartbeat: app→agent-server liveness + RTT (see §5.9 / connection-health.ts).
   // The `ping`/`pong` round-trip serves three things off one beat: the version-dir
@@ -1581,9 +1588,11 @@ export function wrapProcess(
           ? buildWorktreeAppToolAuditEvent({ requestId, op, args })
           : null;
         if (auditStarted) onSessionEvent?.(auditStarted);
+        const epoch = downloadEpoch;
         const resultPromise = !active && (isDelegationOperation(op) || isNotesTrashOperation(op) || op === M.OP || Object.values(BOARD_OP).some(value => value === op))
           ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
           : handleAppTool(op, args, { projectId, agentSessionId, ...viewContext,
+            ...(op === WEB_DOWNLOAD.op ? { downloadTarget, isActive: () => active && epoch === downloadEpoch } : {}),
             ...(isConsultationOperation(op) || isNotesOperation(op) || isNotesTrashOperation(op) || op === M.OP || isTaskOperation(op) || op === D.OP.SEND || op === D.OP.RESULT || op === BOARD_OP.POST ? { isActive: () => active } : {}) });
         void resultPromise.then((result) => {
           if (typeof requestId === 'string') {
@@ -1635,6 +1644,7 @@ export function wrapProcess(
 
   wrapped = {
     sendLine: (msg) => {
+      if ((msg as { type?: string }).type === 'stop') downloadEpoch++;
       const w = proc.stdin;
       // Fail-loud on a write to a dead pipe: after a sleep/crash the stdin can be
       // ended/destroyed while the session still thinks it's live, so the send is

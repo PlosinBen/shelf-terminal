@@ -307,6 +307,28 @@
 
 .agent-status-interactive:enabled:hover:not([aria-disabled="true"]) {
   background: var(--surface-hover);
+  color: var(--text);
+}
+
+.agent-status-interactive:enabled:hover:not([aria-disabled="true"]) .agent-status-seg-label {
+  color: var(--text);
+}
+
+.agent-status-interactive[data-permission-risk="warning"] {
+  --permission-risk-color: var(--agent-warning);
+}
+
+.agent-status-interactive[data-permission-risk="critical"] {
+  --permission-risk-color: var(--agent-permission-critical);
+}
+
+.agent-status-interactive:is([data-permission-risk="warning"], [data-permission-risk="critical"]) {
+  color: var(--permission-risk-color);
+}
+
+.agent-status-interactive:is([data-permission-risk="warning"], [data-permission-risk="critical"]):enabled:hover:not([aria-disabled="true"]) {
+  background: var(--bg);
+  color: var(--permission-risk-color);
 }
 
 .agent-status-interactive:focus-visible,
@@ -692,7 +714,7 @@ button.fold-header {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: bold;
-  color: var(--agent-fold-label);
+  color: color-mix(in srgb, var(--agent-fold-label) 70%, var(--text));
   font-size: var(--text-sm);
   flex-shrink: 0;
 }
@@ -1072,15 +1094,26 @@ button.fold-header:focus-visible,
   .reply-block-copy .fold-copy-button { opacity: 1; }
 }
 
-.agent-markdown a {
-  color: var(--accent);
+:is(.agent-markdown, .notes-preview) a {
+  color: color-mix(in srgb, var(--accent) 60%, var(--text));
+}
+
+:is(.agent-markdown, .notes-preview) :is(a, a code) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+:is(.agent-markdown, .notes-preview) :is(th a, a code, a:hover, a:focus-visible) {
+  color: var(--text);
+}
+
+:is(.agent-markdown, .notes-preview) a:is(:hover, :focus-visible),
+:is(.agent-markdown, .notes-preview) a:is(:hover, :focus-visible) code {
+  text-decoration-thickness: 2px;
 }
 
 .agent-markdown a.link-preview-pointer-return:focus-visible {
   outline: none;
-}
-.agent-markdown a:hover {
-  text-decoration: underline;
 }
 
 .agent-markdown blockquote {

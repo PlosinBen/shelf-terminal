@@ -92,6 +92,7 @@ title: shelf-terminal — Intent → File Index
 | Root Notes／Trash | `records/markdown-note-repository.ts`、`records/notes-trash-service.ts`、`ipc/notes-trash.ts`、`agent/notes-trash-tools.ts` | 共用 root 佇列、保留期限、使用者確認與 Parent MCP |
 | 文字檔匯入 Notes | `ipc/notes-import.ts`、`notes-import.ts`、`notes-import-sources.ts` | 專案與選取驗證、本機和遠端唯讀來源、共用建立服務注入 |
 | Web session（cookie jar + agent web.fetch） | `web-session.ts` | `getWebSession()`（`persist:web` 單例）+ `webFetch()`（騎 cookie 回原始回應）+ `listSessions`/`deleteSession` |
+| Agent 瀏覽器下載 | `browser-download.ts`、`web-download-grants.ts` | Project 與 Connector 綁定、獨立下載 grants、目的端寫入協調 |
 | Web session 純 helper | `web-session-helpers.ts` | `parseHttpOrigin()`：`new URL()` 防偽解析 origin + tldts 取 registrable domain（grant key / 提示顯示） |
 | Web.fetch grant 持久化 | `web-grants.ts` | per-`(projectId, origin)` grant CRUD（`projects/<id>/web-grants.json`）+ `listAllGrants` |
 | Web Site names 持久化 | `web-origin-labels.ts` | App-wide origin → display name（`<userData>/web-origin-labels.json`） |
@@ -159,6 +160,7 @@ title: shelf-terminal — Intent → File Index
 | Intent | File | Role |
 |--------|------|------|
 | Session manager + IPC handlers | `index.ts` | `initAgentManager()`：註冊 agent IPC、管理 tab→session、permission bridging |
+| Agent 睡眠與喚醒診斷 | `wake-diagnostics.ts` | 比對電源事件前後的回合識別、進度與既有狀態 |
 | Agent @filepath | `file-mentions.ts` + `renderer/components/agent/{file-mention,use-file-mentions,FileMentionMenu}` | 依 Agent session 目標列舉檔案，依游標範圍查詢與補全 |
 | Agent `!` shell | `shell-command.ts` + `src/agent-server/input-prompt.ts` | 經 Connector 在 session 工作目錄執行，下一則一般 prompt 帶入結果 |
 | Remote backend | `remote.ts` | Agent wire lifecycle、依 runtime kind 分派遠端備料、skills mirror 與共用 dispatcher / per-tab fallback 啟動 |
@@ -296,7 +298,7 @@ title: shelf-terminal — Intent → File Index
 | External URL intent popup/state | `components/ExternalUrlIntentPrompt.tsx` + `store-external-url-intent.ts` | app-global FIFO presentation，Copy 預選，回傳 Copy/Open/Cancel 並顯示精確來源/目的地/URL |
 | Read-only link preview | `components/LinkPreview.tsx` | 剪貼簿回饋、inert file content、行號與本機文件 Web tab 入口 |
 | Copy icon | `components/CopyIcon.tsx` | 連結預覽與 Agent 訊息共用的複製圖示 |
-| Web session/grant 管理 | `components/settings/WebSettingsTab.tsx` | Settings → Web 分頁：已登入 session 清單(刪) + grant whitelist(per-project 分組、revoke) |
+| Web session/grant 管理 | `components/settings/WebSettingsTab.tsx` | Settings → Web 的跨專案登入 session 與各專案 fetch / download 授權管理 |
 | Config 備份/複製 UI | `components/BackupView.tsx` + `components/BackupPreview.tsx` + `backup-panel-store.ts` + `events/backup.ts` + `App.tsx` central handlers | Back up 與 Import 共用右側面板，分別管理設定、固定來源、選取、內容比對和唯讀差異。 |
 | App 層 MCP server 管理 | `components/McpView.tsx` | BottomBar 插頭開啟 MCP 右側欄。共用標題列放置說明與新增，清單主列開啟編輯，列尾選單提供移除。見 [mcp#15](context/mcp.md#mcp15--mcp-server-list-and-focus) |
 | 選擇面板 | `components/SelectionPanel.tsx` | Bottom-anchored 單題 N-way 選單，permission popup + config picker 共用 |

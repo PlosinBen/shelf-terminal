@@ -54,3 +54,17 @@ related:
 `acp` 用 `sessionId`、`runId`、`providerMsgId` 和轉譯後的 `msgId` 記錄 update type 與轉譯結果。用 `runId` 和 `msgId` 串起 `wire-tx` 與 renderer，再用完整 `executionId` 和 `tabId` 篩選。原始 `providerMsgId` 可以對應到多個邏輯 `msgId`，例如同一步驟的 Thinking 與正文。若供應商省略 message ID，`providerMsgId` 欄位會省略。Renderer 的 `received`、`buffered`、`applied-create` 和 `applied-append` 記錄首次走過的階段。
 
 `buffer-merged-type` 表示同 ID 異型片段併入既有 buffer，`targetType` 為 buffer 保留的類型。`apply-skipped-type` 表示異型片段到達套用階段，因 `targetType` 所指的既有卡片類型而略過。診斷依回合、類型與結果去重，`length` 是該筆片段或當次 flush 累積長度（UTF-16 code units）。用這些紀錄判斷經過的分支；逐片段順序與完整文字需由其他證據判讀。
+
+## agent-observability#5 — Agent 睡眠與喚醒診斷  ·  [Decision]
+
+**Decision**：重現前在 Settings → General 將 Log Level 設為 Debug。從同頁的 Log files 開啟目錄，執行 `rg -F '[agent-wake]' <logs-dir>`。這組診斷沿用每日應用程式 log。行首的日期時間與 `lastProgress.at` 分別是 UTC ISO 時間與 Unix epoch 毫秒。
+
+- 使用 `cycleId` 串起 main 的 `suspend`、`resume` 與約 30、60 秒的 `checkpoint`。`sleepMs: null` 代表 main 未收到對應的 suspend，這時以 resume 時仍開啟的回合為比較基準。再次進入 suspend 或 resume 會取消前一輪尚未觸發的取樣。每份清單最多保留 100 筆，`activeCount` 記下截取前的數量。
+- 用完整 `tabId`、`sessionId`、原始 `executionId` 或本機 `turnId` 查一個回合。檢查 `view` 可區分同一 View 實例、消失或重建。原回合結束後仍可出現在取樣中，`phase: ended` 表示 reader 已結束。讀到終止狀態或 drain 完成只證明收到該事件或 reader 已離開。
+- `connectionHealth` 是現有 main 心跳狀態，`executorDownReported` 是 main 的 executor 狀態。實質進度依歸屬到該回合的非空串流、回覆、工具卡或規劃更新計算。即使心跳正常，`progressSinceResume: false` 也只表示到取樣為止沒有觀測到新進度。權限或 picker 請求、排隊等待、尚未回報狀態和 provider 沉默都可能出現在這段時間。
+- `pendingPermissions`、`queueBusy` 和 `stopping` 都是取樣時的 View 範圍觀測，`executionStatus` 只反映原回合已回報的狀態。工具和權限里程碑依每回合、每種狀態記錄首次觀測。有執行結果欄位時用 `tool-*`，否則用 fold 卡片形態。Codex 由既有重試顯示事件取得 `provider-retry-reported` 或 `provider-retry-indicator-cleared`。顯示清除和執行結果是各自的觀測。
+- 用 `stopId` 配對 `stop-requested`、`stop-result`。有使用者回饋的 Stop 標為 `manual-stop`，其他經相同 IPC 的請求保留為 `renderer-stop-without-feedback`。用 `session-idle`、`execution-ended` 與後續 `submitted` 的不同回合 ID 核對何時停止及何時另送一筆。
+
+**Reason**：應用程式 main 同時看得到系統電源事件和 Agent reader 邊界。預設 dispatcher 的正文和工具資訊從 session 顯示路徑發送，以既有回合識別欄位順帶觀測。狀態事件與權限沿既有執行生命週期觀測。
+
+**Do not change casually because**：執行、權限與重連由原本的程式路徑處理。診斷只保留有限的時間、狀態與識別欄位，串流只更新記憶體，勿把提示詞、顯示文字或錯誤正文寫入此 tag。

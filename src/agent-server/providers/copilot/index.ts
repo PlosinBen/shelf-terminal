@@ -328,6 +328,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       options: sessionModes.availableModes.map((option) => ({
         value: option.id,
         displayName: option.name,
+        ...(option.id === COPILOT_AUTOPILOT_MODE_ID ? { severity: 'warning' as const } : {}),
         ...(option.description ? { description: option.description } : {}),
       })),
     } : undefined;
@@ -343,11 +344,13 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
             ? option.options.map((nested) => ({
                 value: nested.value,
                 displayName: nested.name,
+                ...(nested.value === 'on' ? { severity: 'critical' as const } : {}),
                 ...(nested.description ? { description: nested.description } : {}),
               }))
             : [{
                 value: option.value,
                 displayName: option.name,
+                ...(option.value === 'on' ? { severity: 'critical' as const } : {}),
                 ...(option.description ? { description: option.description } : {}),
               }]
         )),

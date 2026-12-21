@@ -197,6 +197,8 @@ export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
         {permissionControls.map((control) => {
           const current = control.options.find((option) => option.value === control.currentValue);
           const displayName = current?.displayName ?? control.currentDisplayName ?? control.currentValue;
+          const risk = current?.severity === 'warning' || current?.severity === 'critical'
+            ? current.severity : 'normal';
           if (!displayName) return null;
           return (
             <button
@@ -204,7 +206,7 @@ export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
               type="button"
               tabIndex={-1}
               className="agent-status-seg agent-status-interactive"
-              data-severity={current?.severity ?? 'normal'}
+              data-permission-risk={risk}
               data-config-key={control.key}
               onClick={() => handleOpenPermissionPicker(control.key)}
               aria-disabled={controlsDisabled}
@@ -221,7 +223,6 @@ export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
             type="button"
             tabIndex={-1}
             className="agent-status-seg agent-status-interactive"
-            data-severity={currentEffortOption?.severity ?? 'normal'}
             onClick={handleOpenEffortPicker}
             aria-disabled={controlsDisabled}
           >

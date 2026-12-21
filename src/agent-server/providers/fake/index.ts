@@ -1,3 +1,4 @@
+import { WEB_DOWNLOAD } from '@shared/web-session';
 import { WORKTREE_PROPOSE_CREATE_OP } from '@shared/worktree-dispatch-compat';
 import { ownConversationRestore } from '../conversation-restore';
 import { CONSULTANT_ROLE, CONSULTATION_OP } from '@shared/agent-consultation';
@@ -273,7 +274,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           options: [
             { value: 'agent', displayName: 'Agent' },
             { value: 'plan', displayName: 'Plan' },
-            { value: 'autopilot', displayName: 'Autopilot' },
+            { value: 'autopilot', displayName: 'Autopilot', severity: 'warning' },
           ],
         },
         permission: {
@@ -281,7 +282,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           currentValue: nativePermission,
           options: [
             { value: 'off', displayName: 'Off' },
-            { value: 'on', displayName: 'On' },
+            { value: 'on', displayName: 'On', severity: 'critical' },
           ],
         },
       },
@@ -289,6 +290,8 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
         { value: 'low', displayName: 'low' },
         { value: 'medium', displayName: 'medium' },
         { value: 'high', displayName: 'high' },
+        { value: 'xhigh', displayName: 'xhigh', severity: 'info' },
+        { value: 'max', displayName: 'max', severity: 'warning' },
       ],
       appSkillCommands: { available: true },
       slashCommands: [],
@@ -661,6 +664,12 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     // per-origin gate (main handleAppTool → web-permission popup) is exercised
     // E2E. The actual network fetch will fail in tests (unreachable host); we're
     // testing the gate, so the result is just echoed.
+    if (step.startsWith(`${WEB_DOWNLOAD.tool}:`)) {
+      const url = step.slice(WEB_DOWNLOAD.tool.length + 1);
+      const res = await callMain(WEB_DOWNLOAD.op, { url });
+      send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: `${WEB_DOWNLOAD.tool} ${JSON.stringify(res)}` });
+      return;
+    }
     if (step.startsWith('webfetch:')) {
       const url = step.slice('webfetch:'.length);
       const res = await callMain('web.fetch', { url, method: 'GET' });

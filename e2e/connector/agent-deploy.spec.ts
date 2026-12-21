@@ -1,7 +1,10 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { WEB_DOWNLOAD } from '../../src/shared/web-session';
 import { makeShelfAppFixture, assertPickerRoundTrip, containerHasNode, expect } from './agent-deploy-helpers';
 import { execFileSync } from 'child_process';
 import { NODE_VERSION } from '../../src/main/agent/agent-runtime-versions';
-import { connectToProject, selectedProjectPage, sendAgentPrompt } from '../helpers';
+import { connectToProject, globalRequestPanel, openAgentTab, selectedProjectPage, sendAgentPrompt, stubFocusedShelfWindow } from '../helpers';
 import { COPILOT_PROVIDER, CLAUDE_PROVIDER } from '../../src/shared/agent-providers';
 import { expectWorkerReplyImage, replyImagePng } from '../fixtures/reply-image';
 
@@ -26,6 +29,40 @@ test('glibc: ships our own Node and runs agent-server (no node on the remote)', 
   execFileSync('docker', ['exec', '-i', 'shelf-agent-test', 'sh', '-c',
     'cat > /tmp/reply-image.png && ln -sf /tmp/reply-image.png /tmp/reply-alias.png'], { input: replyImagePng });
   await expectWorkerReplyImage(runtime, '/tmp');
+});
+
+test('browser download writes to the bound Docker project', async ({ shelfApp: { app, page } }, info) => {
+  const bytes = Buffer.from([0, 128, 255, 13, 10]);
+  const server = createServer((_request, response) => {
+    response.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': 'attachment; filename="docker-report.bin"',
+    }).end(bytes);
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await stubFocusedShelfWindow(app, page);
+    const connect = page.locator('.connect-prompt');
+    await expect(connect.or(page.locator('.tab-add:visible')).first()).toBeVisible();
+    const project = await (await connect.isVisible() ? connectToProject(page) : selectedProjectPage(page));
+    if (!(await project.locator('.agent-textarea:visible').isVisible())) await openAgentTab(project);
+    await expect(project.locator('.agent-textarea:visible')).toBeEditable({ timeout: 120_000 });
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await sendAgentPrompt(project, `${WEB_DOWNLOAD.tool}:${origin}/report`);
+    const prompt = await globalRequestPanel(page);
+    await expect(prompt).toContainText('Docker shelf-agent-test · /tmp');
+    await page.screenshot({ path: info.outputPath('docker-download-authorization.png'), animations: 'disabled' });
+    await prompt.getByRole('button', { name: 'Allow once', exact: true }).click();
+    const reply = project.locator('.agent-msg-reply').last();
+    await expect(reply).toContainText('"size":5');
+    const receipt = JSON.parse((await reply.innerText()).split(`${WEB_DOWNLOAD.tool} `)[1]);
+    expect(receipt.ok).toBe(true);
+    expect(receipt.data.path).toMatch(/^\/tmp\/\.tmp\/shelf\/[a-z0-9]+-docker-report\.bin$/);
+    expect(execFileSync('docker', ['exec', 'shelf-agent-test', 'cat', receipt.data.path])).toEqual(bytes);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
 });
 
 test('glibc: Copilot quota follows the dispatcher across Projects', async ({ shelfApp: { page } }) => {

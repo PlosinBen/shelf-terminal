@@ -25,8 +25,8 @@ export function hardenWebSession(): void {
 
   // Block downloads — a login surface doesn't need them, and silent writes to
   // disk from a hostile page are a risk. (Relax to a controlled flow if needed.)
-  ses.on('will-download', (event, item) => {
-    log.info('web-harden', `blocked download: ${item.getURL()}`);
+  ses.on('will-download', event => {
+    log.info('web-harden', 'Blocked Web tab download');
     event.preventDefault();
   });
 }

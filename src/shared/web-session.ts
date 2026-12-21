@@ -19,6 +19,22 @@ export const WEB_SESSION_PARTITION = 'persist:web';
  * browser session (the web tab's `persist:web` cookies) — hence `browser_fetch`:
  * browser = carries your identity, vs web = anonymous public fetch.
  */
+export const WEB_DOWNLOAD_AUTHORIZATION_KIND = 'web-download';
+
+export const WEB_DOWNLOAD = {
+  tool: 'browser_download',
+  op: 'web.download',
+  maxBytes: 25 * 1024 * 1024,
+} as const;
+
+export interface WebDownloadGrant {
+  origin: string;
+  destinationKey: string;
+  destination: string;
+}
+
+export type WebDownloadGrantsByProject = Record<string, WebDownloadGrant[]>;
+
 export const WEB_FETCH_TOOL = 'browser_fetch';
 
 export function isWebFetchTool(toolName: string): boolean {
@@ -73,6 +89,7 @@ export interface WebPermissionMeta {
   /** eTLD+1 for display highlight (null if unknown). */
   registrableDomain: string | null;
   method: string;
+  downloadDestination?: string;
 }
 
 export interface WebFetchRequest {

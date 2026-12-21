@@ -15,7 +15,7 @@ const EXPECTED_KEYS = [
   '--danger', '--on-danger', '--danger-hover', '--diff-add-fg', '--diff-add-bg',
   '--diff-del-fg', '--diff-del-bg', '--delegation-accent', '--surface-hover',
   '--surface-active', '--focus-ring', '--scrim',
-  '--agent-error', '--agent-success', '--agent-warning', '--agent-info',
+  '--agent-error', '--agent-success', '--agent-warning', '--agent-info', '--agent-permission-critical',
   '--agent-fold-label', '--agent-user-bubble',
   '--status-healthy', '--status-slow', '--status-unstable', '--status-dead',
 ].sort();
@@ -38,6 +38,23 @@ describe('buildThemeVars', () => {
     const [dark, light] = [luminance(first), luminance(second)].sort((a, b) => a - b);
     return (light + 0.05) / (dark + 0.05);
   }
+
+  it.each(themes)('$label keeps permission risks readable on the status bar and its hover background', theme => {
+    const vars = buildThemeVars(theme);
+    const error = vars['--agent-error'];
+    const criticalToken = vars['--agent-permission-critical'];
+    const criticalMix = /^color-mix\(in srgb, var\(--agent-error\) (\d+)%, var\(--text\)\)$/.exec(criticalToken);
+    const weight = Number(criticalMix?.[1] ?? 100) / 100;
+    if (!criticalMix) expect(criticalToken).toBe('var(--agent-error)');
+    const text = rgb(vars['--text']);
+    const critical = '#' + rgb(error).map((channel, index) =>
+      Math.round(channel * weight + text[index] * (1 - weight)).toString(16).padStart(2, '0'),
+    ).join('');
+    for (const background of [vars['--surface'], vars['--bg']]) {
+      expect(contrast(critical, background), 'critical').toBeGreaterThanOrEqual(4.5);
+      expect(contrast(vars['--agent-warning'], background), 'warning').toBeGreaterThanOrEqual(4.5);
+    }
+  });
 
   it.each(themes)('$label keeps user message text and source labels readable on the cyan tint', theme => {
     const token = buildThemeVars(theme)['--agent-user-bubble'];

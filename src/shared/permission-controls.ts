@@ -16,6 +16,7 @@ export interface NativePermissionControlOption {
   value: string;
   displayName: string;
   description?: string;
+  severity?: 'warning' | 'critical';
 }
 
 export interface NativePermissionControlDescriptor {

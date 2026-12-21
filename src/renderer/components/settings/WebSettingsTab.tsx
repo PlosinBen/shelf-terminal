@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { useStore } from '../../store';
-import { WEB_ORIGIN_LABEL_MAX_LENGTH, type WebSessionEntry, type WebGrantsByProject, type WebOriginLabels } from '@shared/web-session';
+import { projectDisplayLabel, useStore } from '../../store';
+import { WEB_ORIGIN_LABEL_MAX_LENGTH, type WebSessionEntry, type WebGrantsByProject, type WebDownloadGrantsByProject, type WebDownloadGrant, type WebOriginLabels } from '@shared/web-session';
 
 function SiteIdentity({ origin, label }: { origin: string; label?: string }) {
   return (
@@ -14,6 +14,8 @@ function SiteIdentity({ origin, label }: { origin: string; label?: string }) {
 export function WebSettingsTab() {
   const { projects } = useStore();
   const [sessions, setSessions] = useState<WebSessionEntry[] | null>(null);
+  const [downloads, setDownloads] = useState<WebDownloadGrantsByProject | null>(null);
+  const [downloadError, setDownloadError] = useState('');
   const [grants, setGrants] = useState<WebGrantsByProject | null>(null);
   const [labels, setLabels] = useState<WebOriginLabels | null>(null);
   const [edit, setEdit] = useState<{ origin: string; label: string } | null>(null);
@@ -25,6 +27,10 @@ export function WebSettingsTab() {
   const refresh = useCallback(() => {
     window.shelfApi.web.listSessions().then(setSessions).catch(() => setSessions([]));
     window.shelfApi.web.listGrants().then(setGrants).catch(() => setGrants({}));
+    window.shelfApi.web.listDownloadGrants().then(setDownloads).catch(() => {
+      setDownloads({});
+      setDownloadError('Could not load download grants. Reopen Settings to retry.');
+    });
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
@@ -38,8 +44,10 @@ export function WebSettingsTab() {
     return () => { current = false; };
   }, []);
 
-  const nameFor = (projectId: string) =>
-    projects.find((p) => p.id === projectId)?.name ?? projectId;
+  const nameFor = (projectId: string) => {
+    const project = projects.find(p => p.id === projectId);
+    return project ? projectDisplayLabel(project) : projectId;
+  };
 
   const onDeleteSession = async (domain: string) => {
     const confirmed = await window.shelfApi.dialog.confirm(
@@ -56,8 +64,21 @@ export function WebSettingsTab() {
     refresh();
   };
 
-  const grantEntries = Object.entries(grants ?? {});
-  const siteOrigins = [...new Set([...grantEntries.flatMap(([, origins]) => origins), ...Object.keys(labels ?? {})])].sort();
+  const onRevokeDownload = async (projectId: string, entry: WebDownloadGrant) => {
+    setDownloadError('');
+    try {
+      await window.shelfApi.web.revokeDownloadGrant(projectId, entry.origin, entry.destinationKey);
+      refresh();
+    } catch {
+      setDownloadError('Could not revoke download access. Try again.');
+    }
+  };
+
+  const grantProjects = [...new Set([...Object.keys(grants ?? {}), ...Object.keys(downloads ?? {})])];
+  const siteOrigins = [...new Set([
+    ...Object.values(grants ?? {}).flat(),
+    ...Object.keys(labels ?? {}),
+  ])].sort();
 
   const closeEditor = () => {
     restoreRenameFocus.current = edit?.origin ?? null;
@@ -159,20 +180,31 @@ export function WebSettingsTab() {
       <p className="settings-hint">
         Origins each project's agent may call with your logged-in session. Granted via the permission prompt; revoke any here.
       </p>
-      {grants === null ? (
+      {downloadError && <p className="settings-hint" role="alert">{downloadError}</p>}
+      {grants === null || downloads === null ? (
         <p className="settings-hint">Loading…</p>
-      ) : grantEntries.length === 0 ? (
+      ) : grantProjects.length === 0 ? (
         <p className="settings-hint">No grants yet.</p>
       ) : (
         <div className="web-grants">
-          {grantEntries.map(([projectId, origins]) => (
+          {grantProjects.map(projectId => (
             <div key={projectId} className="web-grants-group">
               <div className="web-grants-project">{nameFor(projectId)}</div>
               <ul className="web-list">
-                {origins.map((origin) => (
+                {(grants[projectId] ?? []).map(origin => (
                   <li key={origin} className="web-list-item">
                     <SiteIdentity origin={origin} label={labels?.[origin]} />
                     <button className="web-list-action" onClick={() => onRevoke(projectId, origin)}>Revoke</button>
+                  </li>
+                ))}
+                {(downloads[projectId] ?? []).map(entry => (
+                  <li key={JSON.stringify([entry.origin, entry.destinationKey])} className="web-list-item">
+                    <span className="web-list-stack">
+                      <span className="web-list-main">{labels?.[entry.origin] ?? entry.origin}</span>
+                      {labels?.[entry.origin] && <span className="web-list-origin">{entry.origin}</span>}
+                      <span className="web-list-origin">Download · {entry.destination}</span>
+                    </span>
+                    <button className="web-list-action" onClick={() => onRevokeDownload(projectId, entry)}>Revoke download</button>
                   </li>
                 ))}
               </ul>

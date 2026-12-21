@@ -2,6 +2,7 @@ import { net, session, type Session } from 'electron';
 import { getDomain } from 'tldts';
 import {
   WEB_SESSION_PARTITION,
+  WEB_DOWNLOAD,
   type WebFetchRequest,
   type WebFetchResult,
   type WebSessionEntry,
@@ -139,4 +140,55 @@ function flattenHeaders(headers: Record<string, string | string[]>): Record<stri
     out[key.toLowerCase()] = Array.isArray(value) ? value.join(', ') : value;
   }
   return out;
+}
+
+/** Read an already-authorized download from the shared browser session. */
+export function readBrowserDownload(url: URL, signal: AbortSignal) {
+  return new Promise<{ bytes: Buffer; headers: Record<string, string> }>((resolve, reject) => {
+    signal.throwIfAborted();
+    const request = net.request({
+      url: url.href, method: 'GET', session: getWebSession(),
+      useSessionCookies: true, redirect: 'manual',
+    });
+    let settled = false;
+    const finish = (error?: Error, result?: { bytes: Buffer; headers: Record<string, string> }) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', cancel);
+      if (error) {
+        request.abort();
+        reject(error);
+      } else if (result) resolve(result);
+    };
+    const cancel = () => finish(signal.reason);
+    const interrupted = () => finish(new Error('Browser download was interrupted'));
+    signal.addEventListener('abort', cancel, { once: true });
+    request.on('error', interrupted);
+    request.on('abort', interrupted);
+    request.on('redirect', () => finish(new Error('Browser download requires a direct URL. Redirects are blocked.')));
+    request.on('response', response => {
+      const status = response.statusCode;
+      if (status !== 200) {
+        finish(new Error(`Browser download received HTTP ${status}. A complete HTTP 200 response is required.`));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let received = 0;
+      response.on('error', interrupted);
+      response.on('aborted', interrupted);
+      response.on('data', (chunk: Buffer) => {
+        if (settled) return;
+        received += chunk.length;
+        if (received > WEB_DOWNLOAD.maxBytes) {
+          finish(new Error('Browser download exceeds the 25 MiB limit'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on('end', () => {
+        if (!settled) finish(undefined, { bytes: Buffer.concat(chunks, received), headers: flattenHeaders(response.headers) });
+      });
+    });
+    request.end();
+  });
 }

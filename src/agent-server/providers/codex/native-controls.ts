@@ -1,6 +1,7 @@
 import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-recovery';
 import { ConfigControlRejectedError } from '@shared/agent-config-control';
 import { CONFIG_EDIT_KEYS, type ConfigEditKey } from '@shared/config-ack';
+import { CODEX_WORKER_PERMISSION } from '@shared/codex-worker-permission';
 import { PERMISSION_CONTROL_STRATEGIES, type NativePermissionControlDescriptor } from '@shared/permission-controls';
 import type { ProviderCapabilities } from '../types';
 
@@ -40,7 +41,13 @@ export class CodexNativeControls {
       if (!Array.isArray(response.data)) throw new Error('Invalid permissionProfile/list response');
       for (const item of response.data) {
         if (typeof item.id !== 'string' || typeof item.allowed !== 'boolean') throw new Error('Invalid permission profile');
-        if (item.allowed) profiles.push({ value: item.id, displayName: item.id, ...(item.description ? { description: item.description } : {}) });
+        const severity = item.id === CODEX_WORKER_PERMISSION.FULL_ACCESS ? 'critical'
+          : item.id === CODEX_WORKER_PERMISSION.WORKSPACE ? 'warning' : undefined;
+        if (item.allowed) profiles.push({
+          value: item.id, displayName: item.id,
+          ...(item.description ? { description: item.description } : {}),
+          ...(severity ? { severity } : {}),
+        });
       }
       cursor = response.nextCursor ?? null;
       if (cursor && cursors.has(cursor)) throw new Error('Repeated permission profile cursor');
@@ -54,7 +61,10 @@ export class CodexNativeControls {
     });
     const requirements = record(await client.request(CODEX_NATIVE_RPC.REQUIREMENTS)).requirements;
     const allowed = requirements?.allowedApprovalPolicies;
-    this.approvals = APPROVALS.filter(value => allowed == null || allowed.includes(value)).map(value => ({ value, displayName: value }));
+    this.approvals = APPROVALS.filter(value => allowed == null || allowed.includes(value)).map(value => ({
+      value, displayName: value,
+      ...(value === 'never' ? { severity: 'critical' } : {}),
+    }));
     this.profiles = profiles;
   }
 

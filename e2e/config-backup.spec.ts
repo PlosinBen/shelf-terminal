@@ -2,6 +2,7 @@ import { test, expect, selectTheme, stubLocalFonts } from './helpers';
 import fs from 'fs';
 import path from 'path';
 import { simpleGit } from 'simple-git';
+import { expectPanelContrast, withPanelThemes } from './fixtures/panel-contrast';
 
 test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
 
@@ -167,7 +168,7 @@ test('Back up preselects intent, blocks invalid Skills, and preserves unselected
   await expect(betaCheck).not.toBeChecked();
   await expect(brokenRow.locator('input')).toBeDisabled();
   await expect(brokenRow).toContainText('Invalid');
-  await expect.soft(brokenRow.getByText('Invalid', { exact: true })).toHaveCSS('color', 'rgb(153, 33, 57)');
+  await expect.soft(brokenRow.getByText('Invalid', { exact: true })).toHaveCSS('color', 'rgb(76, 79, 105)');
   await expect(brokenRow).toContainText('does not match folder');
 
   await panel.getByRole('button', { name: 'Back up now' }).click();
@@ -462,7 +463,28 @@ test('Backup A compares on open, previews both directions and retries without lo
   await expect(panel.locator('.backup-totals')).toHaveText('2 selected · 1 will change');
   const resize = panel.getByRole('separator', { name: 'Resize Backup' });
   await expect(panel).toHaveCSS('width', '400px');
-  await expect(backupDiff.locator('svg[aria-hidden="true"]')).toBeVisible();
+  const modified = backupDiff.getByText('Modified', { exact: true });
+  await expect(modified).toBeVisible();
+  const invalid = panel.getByText('Invalid', { exact: true });
+  const newItem = panel.getByText('New', { exact: true });
+  const selectedTab = panel.getByRole('tab', { selected: true });
+  await withPanelThemes(page, async label => {
+    await selectedTab.hover();
+    await expectPanelContrast(selectedTab, label + ' hovered Backup tab');
+    await expectPanelContrast(selectedTab, label + ' hovered Backup tab', 'selection');
+    await backupDiff.hover();
+    await expectPanelContrast(modified, label + ' hovered Modified');
+    await expectPanelContrast(modified, label + ' hovered Modified', 'dot');
+    for (const badge of [invalid, newItem]) {
+      await expectPanelContrast(badge, label + ' Backup status');
+      await expectPanelContrast(badge, label + ' Backup status', 'dot');
+    }
+    const invalidCheckbox = panel.getByRole('checkbox', { name: 'broken' });
+    await expect(invalidCheckbox).toBeDisabled();
+    await expect(invalidCheckbox).toHaveCSS('opacity', '0.5');
+    await expect(invalidCheckbox).toHaveCSS('cursor', 'default');
+  });
+  await page.mouse.move(1, 1);
   await screenshot('backup-400');
   const modifiedBackground = await backupDiff.evaluate(button => getComputedStyle(button).backgroundColor);
   await backupDiff.hover();
@@ -492,6 +514,22 @@ test('Backup A compares on open, previews both directions and retries without lo
   await expect(dialog.getByRole('heading', { name: /remote-only.txt removed/ })).toBeVisible();
   await expect(dialog.getByRole('heading', { name: /local-only.txt added/ })).toBeVisible();
   await screenshot('backup-diff-unified', dialog);
+  const unified = dialog.getByRole('button', { name: 'Unified' });
+  await unified.focus();
+  await expect(unified).toBeFocused();
+  const removed = dialog.getByText('removed', { exact: true });
+  const previewModified = dialog.getByText('modified', { exact: true });
+  await withPanelThemes(page, async label => {
+    await unified.hover();
+    await expectPanelContrast(unified, label + ' hovered Backup Unified');
+    await expectPanelContrast(unified, label + ' hovered Backup Unified', 'selection');
+    await expectPanelContrast(unified, label + ' focused Backup Unified', 'focus');
+    for (const badge of [removed, previewModified]) {
+      await expectPanelContrast(badge, label + ' preview status');
+      await expectPanelContrast(badge, label + ' preview status', 'dot');
+    }
+    if (label === 'Catppuccin Latte') await screenshot('backup-diff-latte-focus', dialog);
+  });
   await page.keyboard.press('Escape');
   await expect(backupDiff).toBeFocused();
 
@@ -539,7 +577,7 @@ test('Backup A compares on open, previews both directions and retries without lo
   await expect(alphaCheck).not.toBeChecked();
   await screenshot('import-280');
   const importDiff = panel.getByRole('button', { name: 'Modified · View diff for alpha' });
-  await expect(importDiff.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await expect(importDiff.getByText('Modified', { exact: true })).toBeVisible();
   await alphaCheck.check();
   const localOnly = path.join(alpha, 'local-only.txt');
   fs.writeFileSync(localOnly, 'Local edit before preview\n');

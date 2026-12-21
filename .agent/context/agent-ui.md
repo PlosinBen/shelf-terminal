@@ -42,7 +42,7 @@ related:
 - **純顯示欄位** → `StatusSegment = { text, severity? }`，provider 把 label 翻譯、reset 倒數格式化、severity 判斷全包好，renderer 只做 `data-severity` → CSS color 對應
 - **Cycle 欄位** → `CycleOption = { value, displayName, severity? }`，provider 決定每個 option 的顯示字 + 嚴重度，renderer 負責選擇互動（點欄位開啟選單，選定後才更改）
 
-Severity 是抽象層級：`'normal' | 'info' | 'warning' | 'critical'`，map 到 CSS 顏色集中在 `.agent-status-seg[data-severity="..."]`。
+狀態資訊以 `data-severity` 表達 normal、info、warning、critical。Prefs 欄位另有文字配色契約。Model 和 Effort 採中性色，權限依 provider 的 capability option 取 normal、warning 或 critical。既有 info 權限（例如 plan）在狀態列視為 normal。各 provider 依穩定的選項 ID 提供層級，主題決定文字顏色。執行狀態的圓點仍由執行狀態控制。
 
 **Reason**：
 - Vocabulary 跟 UX 訊號是 provider 領域知識（`five_hour` / `premium_interactions` / `bypassPermissions` 各自的危險程度），散到 renderer 寫 `if rateLimitType === 'five_hour' ...` 就是違反 `agent-providers#1`

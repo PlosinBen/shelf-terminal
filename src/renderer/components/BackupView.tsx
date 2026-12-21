@@ -25,7 +25,7 @@ import { emitBackup } from '../events';
 import { RightPanel, RightPanelIconButton } from './RightPanel';
 import { closeRightSidebar } from '../store';
 import { BackupPreview, type BackupPreviewState } from './BackupPreview';
-import { ChevronDownIcon, DiffIcon, EditIcon, InfoIcon, RefreshIcon } from './icons';
+import { ChevronDownIcon, EditIcon, InfoIcon, RefreshIcon } from './icons';
 
 export function requestBackupPanelLoad(): void {
   emitBackup('backup:load-local', startBackupPanelRequest('load'));
@@ -244,7 +244,7 @@ export function BackupView() {
     >
       <PanelFilterBar className="backup-panel-tabs" role="tablist" aria-label="Backup operations">
         {(['backup', 'import'] as const).map(tab => (
-          <PanelButton key={tab} className="backup-panel-tab" role="tab"
+          <PanelButton key={tab} variant="selection" role="tab"
             aria-selected={panel.activeTab === tab} disabled={running || panel.busy === 'save-settings'}
             onClick={() => { closePreview(); setBackupActiveTab(tab); }}>
             {tab === 'backup' ? 'Back up' : 'Import'}
@@ -469,7 +469,7 @@ function ComparisonGroup({ title, items, selected, running, issue, onToggle, onP
                 : item.comparison?.status === 'modified' ? (
                   <button type="button" className="backup-modified" disabled={running || comparing}
                     aria-label={'Modified · View diff for ' + item.name} onClick={event => onPreview(item, event.currentTarget)}>
-                    <DiffIcon size={13} /> Modified
+                    <StatusBadge tone="warning">Modified</StatusBadge>
                   </button>
                 ) : item.comparison?.status === 'new' ? <StatusBadge tone="success">New</StatusBadge>
                   : item.comparison?.status === 'unknown' ? <span className="backup-row-unknown">Unknown</span> : null}

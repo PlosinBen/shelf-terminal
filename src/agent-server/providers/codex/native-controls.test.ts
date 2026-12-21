@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CODEX_WORKER_PERMISSION } from '@shared/codex-worker-permission';
 import { CodexNativeControls, CODEX_NATIVE_RPC } from './native-controls';
 
 async function setup() {
@@ -6,7 +7,12 @@ async function setup() {
   const settings = { model: 'm', effort: 'ultra', approvalPolicy: { granular: { rules: true } },
     activePermissionProfile: null, sandboxPolicy: { type: 'readOnly' }, collaborationMode: { mode: 'default' } };
   const request = vi.fn(async (method: string, params?: any): Promise<any> => {
-    if (method === CODEX_NATIVE_RPC.PROFILES) return { data: [{ id: ':workspace', allowed: true }, { id: 'blocked', allowed: false }] };
+    if (method === CODEX_NATIVE_RPC.PROFILES) return { data: [
+      { id: ':read-only', allowed: true },
+      { id: CODEX_WORKER_PERMISSION.WORKSPACE, allowed: true },
+      { id: CODEX_WORKER_PERMISSION.FULL_ACCESS, allowed: true },
+      { id: 'blocked', allowed: false },
+    ] };
     if (method === CODEX_NATIVE_RPC.MODES) {
       expect(params).toEqual({});
       return { data: [{ mode: 'default', name: 'Default' }, { mode: 'plan', name: 'Plan', reasoning_effort: 'medium' }] };
@@ -39,8 +45,12 @@ describe('native Codex controls', () => {
   it('uses native effort, filters managed options, and displays granular without making it selectable', async () => {
     const { controls } = await setup();
     expect(controls.capabilities()).toMatchObject({ effortLevels: [{ value: 'ultra' }, { value: 'max' }],
-      permissionControl: { approval: { currentDisplayName: 'Custom', options: [{ value: 'on-request' }, { value: 'never' }] },
-        permission: { options: [{ value: ':workspace' }] } } });
+      permissionControl: { approval: { currentDisplayName: 'Custom', options: [{ value: 'on-request' }, { value: 'never', severity: 'critical' }] },
+        permission: { options: [
+          { value: ':read-only' },
+          { value: CODEX_WORKER_PERMISSION.WORKSPACE, severity: 'warning' },
+          { value: CODEX_WORKER_PERMISSION.FULL_ACCESS, severity: 'critical' },
+        ] } } });
   });
   it('changes mode independently and accepts notification before RPC completion', async () => {
     const { controls, client, settings } = await setup();

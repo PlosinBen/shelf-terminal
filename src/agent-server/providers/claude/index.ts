@@ -16,7 +16,7 @@ import { displayFilePath } from '../display-path';
 import { CLAUDE_FILE_LABEL, readClaudeFileResult } from './file-result';
 import type { Query, Options, SDKMessage, SDKUserMessage, CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { createShelfSdkServer } from './shelf-tools';
-import { isWebFetchTool, WEB_FETCH_TOOL, isBrowserOpenTool, BROWSER_OPEN_TOOL } from '@shared/web-session';
+import { isWebFetchTool, isBrowserOpenTool, WEB_DOWNLOAD } from '@shared/web-session';
 import { BOARD_TOOL } from '@shared/agent-message-board';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 
@@ -466,7 +466,7 @@ export function createClaudeBackend(): ServerBackend {
     // provider-agnostic per-origin web-permission popup). Skip the provider tool
     // prompt here so the user isn't asked twice. The downstream gate runs even in
     // bypass mode (the tool still executes), so credential use stays authorized.
-    if (isWebFetchTool(toolName)) {
+    if (isWebFetchTool(toolName) || toolName === `mcp__shelf__${WEB_DOWNLOAD.tool}`) {
       return { behavior: 'allow', updatedInput: input };
     }
 

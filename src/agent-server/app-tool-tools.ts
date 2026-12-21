@@ -9,7 +9,7 @@ import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
  * See context/skills (`skills#2`, the app-skill bridge).
  */
 import { callMain } from './app-tool-client';
-import { WEB_FETCH_TOOL, BROWSER_OPEN_TOOL } from '@shared/web-session';
+import { WEB_FETCH_TOOL, BROWSER_OPEN_TOOL, WEB_DOWNLOAD } from '@shared/web-session';
 import { z } from 'zod';
 import { DELEGATION as D } from '@shared/agent-delegation';
 import { NOTES_OP, NOTES_TOOL } from '@shared/markdown-note';
@@ -234,6 +234,13 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
       headers: z.record(z.string(), z.string()).optional().describe('extra request headers, e.g. {"kbn-xsrf":"true"}'),
       body: z.string().optional().describe('request body, e.g. a JSON query string'),
     },
+  },
+  {
+    name: WEB_DOWNLOAD.tool, operation: WEB_DOWNLOAD.op,
+    description: 'Download a file using your logged-in Shelf browser session into the calling Project or Worktree. '
+      + 'Requires download authorization. Accepts a direct HTTP(S) GET URL without redirects. '
+      + 'Files up to 25 MiB are saved as original bytes. Returns path, filename, size and MIME type.',
+    inputSchema: { url: z.string().describe('direct absolute HTTP(S) download URL') },
   },
   {
     name: BROWSER_OPEN_TOOL, description: BROWSER_OPEN_DESC, operation: 'web.open',

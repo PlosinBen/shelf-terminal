@@ -1,3 +1,4 @@
+import { WEB_DOWNLOAD_AUTHORIZATION_KIND } from '@shared/web-session';
 import { useEffect, useState } from 'react';
 import type { AuthorizationRequest } from '@shared/authorization';
 import { GLOBAL_REQUEST_SURFACE_CLASS } from '@shared/shelf-modal';
@@ -13,7 +14,7 @@ export function GlobalRequestPrompts() {
   const [requests, setRequests] = useState<AuthorizationRequest[]>([]);
   const external = externalUrlIntents[0];
   const request = requests.find(item => item.kind === 'browser-open')
-    ?? requests.find(item => item.kind === 'web-fetch') ?? requests[0];
+    ?? requests.find(item => item.kind === 'web-fetch' || item.kind === WEB_DOWNLOAD_AUTHORIZATION_KIND) ?? requests[0];
   // Both authorization surfaces belong to this coordinator. Other modals keep precedence.
   const blockedForWeb = useShelfModalBlocked(GLOBAL_REQUEST_SURFACE_CLASS);
   const blockedForWorker = useShelfModalBlocked(WORKER_AUTHORIZATION_SURFACE_CLASS);

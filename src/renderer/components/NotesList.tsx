@@ -200,7 +200,7 @@ export function NotesList({
       <PanelFilterBar className="notes-filters">
         <div className="notes-status-filters" role="group" aria-label="Status">
           {statuses.map(status => (
-            <PanelButton key={status} className={`notes-filter-tab ${filter === status ? 'active' : ''}`} aria-pressed={filter === status} onClick={() => onFilterChange(status)}>
+            <PanelButton key={status} className="notes-filter-tab" variant="selection" aria-pressed={filter === status} onClick={() => onFilterChange(status)}>
               {status.charAt(0).toUpperCase() + status.slice(1)}
             </PanelButton>
           ))}

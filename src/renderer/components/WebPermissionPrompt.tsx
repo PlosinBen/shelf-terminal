@@ -14,7 +14,7 @@ export function WebPermissionPrompt({ current, resolve }: {
         ignoreRepeatedEnter
         cancellable
         onCancel={() => resolve(current.requestId, 'deny')}
-        title={<>Let the agent use <strong>your logged-in browser session</strong>?</>}
+        title={current.downloadDestination ? <>Let the agent <strong>download a file</strong> using your logged-in browser?</> : <>Let the agent use <strong>your logged-in browser session</strong>?</>}
         description={
           <div className="web-perm-desc">
             <div className="project-requester">Requested by: {current.projectName}</div>
@@ -26,12 +26,16 @@ export function WebPermissionPrompt({ current, resolve }: {
             {current.registrableDomain && (
               <div className="web-perm-domain">domain: {current.registrableDomain}</div>
             )}
-            <div className="web-perm-note">Sends requests with your identity at this origin (reads and writes).</div>
+            {current.downloadDestination ? (
+              <div className="web-perm-origin">Save to: <strong>{current.downloadDestination}</strong></div>
+            ) : (
+              <div className="web-perm-note">Sends requests with your identity at this origin (reads and writes).</div>
+            )}
           </div>
         }
         options={[
           { value: 'once',   label: 'Allow once',               kind: 'allow' },
-          { value: 'always', label: 'Always allow this origin', kind: 'allow' },
+          { value: 'always', label: current.downloadDestination ? 'Always allow downloads here' : 'Always allow this origin', kind: 'allow' },
           { value: 'deny',   label: 'Deny',                     kind: 'deny'  },
         ]}
         onSelect={(value) => resolve(current.requestId, value as 'once' | 'always' | 'deny')}

@@ -39,7 +39,7 @@ function FileList({ files, open, commit = false }: { files: GitReviewFile[]; ope
         className="git-file-row"
         title={<span className="git-file-name">{file.path.slice(slash + 1)}</span>}
         subtitle={slash !== -1 ? <span className="git-file-directory">{file.path.slice(0, slash)}</span> : undefined}
-        meta={<StatusBadge className="git-file-status" tone="accent">{file.status}</StatusBadge>}
+        meta={<StatusBadge className="git-file-status">{file.status}</StatusBadge>}
         button={{
           title: file.previousPath ? `${file.previousPath} → ${file.path}` : file.path,
           onClick: event => {
@@ -254,8 +254,8 @@ function GitDiffReview({ projectId, selection: { file, commit, untracked }, dism
         <button type="button" className="settings-close git-review-close" aria-label="Close Git diff" onClick={dismiss}><CloseIcon size={16} /></button>
       </header>
       <PanelFilterBar className="git-review-toolbar">
-        <PanelButton type="button" aria-pressed={!split} onClick={() => setSplit(false)}>Unified</PanelButton>
-        <PanelButton type="button" aria-pressed={split} onClick={() => setSplit(true)}>Split</PanelButton>
+        <PanelButton variant="selection" aria-pressed={!split} onClick={() => setSplit(false)}>Unified</PanelButton>
+        <PanelButton variant="selection" aria-pressed={split} onClick={() => setSplit(true)}>Split</PanelButton>
         <span role="status">{copyStatus}</span>
       </PanelFilterBar>
       <div className="git-review-body">
@@ -291,9 +291,9 @@ export function GitRightPanel({ projectId }: { projectId?: string }) {
         onClick={() => setRevision(revision + 1)} />}
     </>}>
     {!commit && <PanelFilterBar as="nav" aria-label="Git views">
-      <PanelButton type="button"
+      <PanelButton variant="selection"
         aria-pressed={kind === 'changes'} onClick={() => setKind('changes')}>Changes</PanelButton>
-      <PanelButton type="button"
+      <PanelButton variant="selection"
         aria-pressed={kind === 'commits'} onClick={() => setKind('commits')}>Commits</PanelButton>
     </PanelFilterBar>}
     <div className="git-panel-body" ref={list} hidden={Boolean(commit)}>

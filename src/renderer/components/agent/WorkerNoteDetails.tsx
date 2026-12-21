@@ -47,14 +47,14 @@ export function WorkerNoteDetails({ projectId, assignments, notes, refresh }: {
   return <div ref={group} tabIndex={-1}>
     {error && <div role="alert">{error}</div>}
     {currentRounds.map(({ assignment, note, issue }) => <div className="autopilot-note-detail" key={assignment.assignmentId}>
-      {note && !note.isDone ? <WorkNoteLink projectId={projectId} assignment={assignment} title={note.title || 'Untitled note'} />
+      {note && !note.isDone ? <WorkNoteLink projectId={projectId} assignment={assignment} title={note.title || 'Untitled note'} tabIndex={-1} />
         : <strong>{note?.title || assignment.noteId}</strong>}
       {assignment.acceptingRevision !== undefined && <small>Acceptance is pending.</small>}
       {issue && <small id={'work-note-issue-' + assignment.assignmentId} role="status">{issue}</small>}
       <PanelActionBar>
-        <PanelButton disabled={pending || !note || !!issue} aria-describedby={issue ? 'work-note-issue-' + assignment.assignmentId : undefined}
+        <PanelButton variant="secondary" disabled={pending || !note || !!issue} aria-describedby={issue ? 'work-note-issue-' + assignment.assignmentId : undefined}
           onClick={() => change(assignment, NOTE_ASSIGNMENT.ACTION.ACCEPT)}>{acceptanceLabel(assignment)}</PanelButton>
-        <PanelButton variant="danger" disabled={pending || !note || note.isDone}
+        <PanelButton disabled={pending || !note || note.isDone}
           onClick={() => change(assignment, NOTE_ASSIGNMENT.ACTION.RECLAIM)}>Reclaim assignment</PanelButton>
       </PanelActionBar>
     </div>)}

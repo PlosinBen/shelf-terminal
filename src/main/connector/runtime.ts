@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { saveDownloadFile } from './download-file';
 import type { FolderListResult } from '@shared/types';
 import type { ConnectorConfig } from './config';
 import type { Connector, ExecResult, Shell, ProcessRequest } from './types';
@@ -120,7 +121,8 @@ export class ConnectorRuntime implements Connector {
     return this.connector.homePath();
   }
 
-  uploadFile(cwd: string, filename: string, buffer: Buffer): Promise<string> {
+  uploadFile(cwd: string, filename: string, buffer: Buffer, downloadSignal?: AbortSignal): Promise<string> {
+    if (downloadSignal) return saveDownloadFile(this, cwd, filename, buffer, downloadSignal);
     return this.connector.uploadFile(cwd, filename, buffer);
   }
 

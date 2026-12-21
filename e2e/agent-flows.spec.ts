@@ -10,6 +10,7 @@ import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { translateCodexAppServerNotification } from '../src/agent-server/providers/codex/app-server-translate';
 import { getTheme } from '../src/renderer/themes';
 import { expectMarkdownTableStyle, expectSafeMarkdown, markdownPreview, markdownTable } from './fixtures/markdown-preview';
+import { expectPanelContrast, withPanelThemes } from './fixtures/panel-contrast';
 
 /**
  * Agent rendering flows beyond picker — exercises every other major wire
@@ -698,7 +699,7 @@ test.describe('agent flows via fake provider', () => {
       await expect.poll(readClipboard).toBe(longPath);
     });
 
-    test('Markdown code blocks preview independently and diff cards retain full reading', async ({ shelfApp: { app, page: shell } }) => {
+    test('Markdown code blocks preview independently and diff cards retain full reading', async ({ shelfApp: { app, page: shell } }, info) => {
       const page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
@@ -739,6 +740,14 @@ test.describe('agent flows via fake provider', () => {
       const replyTable = pane.locator('.agent-msg-reply .agent-markdown table');
       await expectMarkdownTableStyle(replyTable);
       await expect(replyTable).toHaveCSS('display', 'table');
+      const headerLink = replyTable.locator('th a');
+      await withPanelThemes(page, async label => {
+        await page.mouse.move(0, 0);
+        await expectPanelContrast(headerLink, `${label} table header`);
+        await headerLink.hover();
+        await expectPanelContrast(headerLink, `${label} table header hover`);
+        if (label === 'Catppuccin Latte') await page.screenshot({ path: info.outputPath('agent-latte-table-header-hover.png') });
+      });
       const metrics = (el: Element) => ({ height: el.clientHeight, total: el.scrollHeight });
       const mdBody = markdown.locator('.fold-body-markdown');
       const diffBody = diff.locator('.fold-body-diff');
@@ -1924,7 +1933,7 @@ test.describe('agent flows via fake provider', () => {
       await sendAgentPrompt(page, 'delay:3500|text:first work completed');
       const composer = page.locator('.agent-textarea:visible');
       await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
-      const high = page.locator('.agent-perm-option:visible', { hasText: 'high' });
+      const high = page.getByRole('group', { name: 'Select effort' }).getByRole('button', { name: 'high', exact: true });
       await high.hover();
       await page.mouse.down();
       try {
@@ -1954,7 +1963,7 @@ test.describe('agent flows via fake provider', () => {
       await sendAgentPrompt(page, 'delay:10000|text:work before stop');
       await expect(page.locator('.agent-status-label:visible')).toHaveText('running');
       await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
-      await page.locator('.agent-perm-option:visible', { hasText: 'high' }).click();
+      await page.getByRole('group', { name: 'Select effort' }).getByRole('button', { name: 'high', exact: true }).click();
       await expect(page.locator('.agent-config-feedback')).toHaveAttribute('data-state', 'deferred');
       await page.locator('.agent-textarea:visible').focus();
       await page.keyboard.press('Escape');
@@ -2052,7 +2061,7 @@ test.describe('agent flows via fake provider', () => {
       await model.click();
       await page.locator('.agent-perm-option:visible', { hasText: 'fake-model-pro' }).click();
       await effort.click();
-      await page.locator('.agent-perm-option:visible', { hasText: 'High' }).click();
+      await page.getByRole('group', { name: 'Select effort' }).getByRole('button', { name: 'high', exact: true }).click();
       await mode.click();
       await page.locator('.agent-perm-option:visible', { hasText: 'Plan' }).click();
       await permission.click();

@@ -1,5 +1,5 @@
 import type { DelegationPicker } from './agent-delegation';
-import type { BrowserOpenMeta, WebPermissionMeta } from './web-session';
+import { WEB_DOWNLOAD_AUTHORIZATION_KIND, type BrowserOpenMeta, type WebPermissionMeta } from './web-session';
 
 export const AUTHORIZATION_IPC = {
   current: 'authorization:current',
@@ -12,7 +12,7 @@ export const AUTHORIZATION_TIMEOUT_MS = 5 * 60_000;
 export type AuthorizationPane = { projectId: string; tabIds: string[] };
 type Request = { requestId: string; projectId: string; tabId?: string; expiresAt: number };
 export type AuthorizationRequest = Request & (
-  | { kind: 'web-fetch'; meta: WebPermissionMeta }
+  | { kind: 'web-fetch' | typeof WEB_DOWNLOAD_AUTHORIZATION_KIND; meta: WebPermissionMeta }
   | { kind: 'browser-open'; meta: BrowserOpenMeta }
   | { kind: 'worker-authorization'; picker: DelegationPicker }
 );

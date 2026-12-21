@@ -15,6 +15,7 @@ import { NOTE_ASSIGNMENT, type WorkNoteSelection } from '../src/shared/note-assi
 import { AutopilotTasks } from '../src/main/agent/autopilot-tasks';
 import { NOTES_OP } from '../src/shared/markdown-note';
 import { IPC } from '../src/shared/ipc-channels';
+import { expectPanelContrast, withPanelThemes } from './fixtures/panel-contrast';
 
 async function holdNativeConfirmation(app: ElectronApplication) {
   return app.evaluateHandle(({ dialog }) => {
@@ -729,7 +730,10 @@ test.describe('unified Autopilot takeover', () => {
       expect(await page.evaluate(id => window.shelfApi.notes.getRoot('base', id), first.id)).toMatchObject({ isDone: false, revision: 1 });
       const row = panel().locator('.autopilot-worker');
       await row.locator('.autopilot-worker-toggle').click();
-      await expect(row.getByRole('button', { name: 'Accept & mark done' })).toBeDisabled();
+      const workerAccept = row.getByRole('button', { name: 'Accept & mark done' });
+      await expect(workerAccept).toBeDisabled();
+      await expect(workerAccept).toHaveCSS('opacity', '0.5');
+      await expect(workerAccept).toHaveCSS('cursor', 'default');
       await expect(row.getByRole('button', { name: 'Reclaim assignment' })).toBeEnabled();
       await row.screenshot({ path: info.outputPath('worker-running.png'), scale: 'css', animations: 'disabled' });
 
@@ -777,6 +781,54 @@ test.describe('unified Autopilot takeover', () => {
       await notes.screenshot({ path: info.outputPath('assigned-ready-280.png'), scale: 'css', animations: 'disabled' });
       await expect(row.getByRole('button', { name: 'Accept & mark done' })).toBeEnabled();
       await row.screenshot({ path: info.outputPath('worker-ready.png'), scale: 'css', animations: 'disabled' });
+      const workerName = row.locator('.autopilot-worker-jump');
+      const workLink = row.getByRole('button', { name: 'Running Work', exact: true });
+      const workerReclaim = row.getByRole('button', { name: 'Reclaim assignment' });
+      const send = row.getByRole('button', { name: 'Send this report' });
+      const summary = row.locator('.autopilot-report > span');
+      const capture = (name: string) => panel().screenshot({
+        path: info.outputPath(name + '.png'), scale: 'css', animations: 'disabled',
+      });
+      await withPanelThemes(page, async label => {
+        await page.mouse.move(1, 1);
+        for (const control of [workerName, workLink, workerAccept, workerReclaim, send, summary]) {
+          await expectPanelContrast(control, label + ' Autopilot resting');
+        }
+        if (label === 'Dracula') await capture('dracula-autopilot-expanded');
+        for (const [name, control] of [['worker', workerName], ['note', workLink], ['accept', workerAccept],
+          ['reclaim', workerReclaim], ['send', send]] as const) {
+          await control.hover();
+          await expectPanelContrast(control, label + ' hovered ' + name);
+          await expect(control).toHaveCSS('cursor', 'pointer');
+          if (name === 'worker' || name === 'note') await expect(control).toHaveCSS('text-decoration-line', 'none');
+          if (label === 'Dracula' && (name === 'worker' || name === 'note')) await capture('dracula-hover-' + name);
+        }
+      });
+      const stop = row.getByRole('button', { name: /^Stop delegation for/ });
+      await expect(workLink).toHaveAttribute('tabindex', '-1');
+      await expect(workLink).toContainText('↗');
+      await stop.press('Tab');
+      await expect(stop).toBeFocused();
+      // The workspace handles bare Tab globally. Let Chromium exercise the
+      // sequential order here without changing the production shortcut.
+      const pressNativeTab = async (key: 'Tab' | 'Shift+Tab') => {
+        await row.evaluate(el => el.addEventListener('keydown', function allowTab(event) {
+          if ((event as KeyboardEvent).key !== 'Tab') return;
+          event.stopPropagation();
+          el.removeEventListener('keydown', allowTab);
+        }));
+        await page.keyboard.press(key);
+      };
+      await pressNativeTab('Tab');
+      await expect(workerAccept).toBeFocused();
+      await pressNativeTab('Shift+Tab');
+      await expect(stop).toBeFocused();
+      await workLink.evaluate(link => link.addEventListener('mouseup', () => {
+        link.setAttribute('data-focus-preserved', String(document.activeElement?.getAttribute('aria-label')?.startsWith('Stop delegation for')));
+      }, { once: true }));
+      await workLink.click();
+      await expect(workLink).toHaveAttribute('data-focus-preserved', 'true');
+      await expect(notes.getByRole('heading', { name: 'Running Work', exact: true })).toBeVisible();
 
       const otherGate = path.join(root, 'finish-other-round');
       await startRound(second, otherGate);
