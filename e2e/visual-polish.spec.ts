@@ -1,8 +1,72 @@
 import { writeFile } from 'node:fs/promises';
 import type { Page, TestInfo } from '@playwright/test';
-import { connectToProject, expect, openAgentTab, selectTheme, test } from './helpers';
+import { connectToProject, expect, openAgentTab, selectTheme, sendAgentPrompt, test } from './helpers';
+import { expectPanelContrast, withPanelThemes } from './fixtures/panel-contrast';
 
 test.use({ homeProjectDirectories: false, nativePermissions: true });
+
+test('Agent permission risks, tool titles and Markdown links stay readable', async ({ shelfApp: { app, page, userDataDir } }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await selectTheme(page, 'catppuccin-latte');
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Theme review', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Theme review' }).click();
+  const project = await connectToProject(page);
+  await openAgentTab(project);
+  const pane = project.locator('.agent-view:visible');
+  const bar = pane.locator('.agent-status-bar');
+  const model = bar.getByRole('button', { name: 'fake-model' });
+  const mode = bar.locator('[data-config-key="nativeMode"]');
+  const permission = bar.locator('[data-config-key="nativePermission"]');
+  const effort = bar.getByRole('button', { name: /effort:/ });
+  await expect(mode).toHaveAttribute('data-permission-risk', 'normal');
+  await expect(bar.locator('.agent-status-dot')).toHaveCount(1);
+  await capture(project, info, 'agent-latte-normal', ['.agent-status-bar']);
+  for (const [control, name] of [[mode, 'Autopilot'], [permission, 'On'], [effort, 'max'], [effort, 'xhigh']] as const) {
+    await control.click();
+    await pane.getByRole('button', { name, exact: true }).click();
+    await expect(control).toContainText(name);
+    await expect(pane.locator('.agent-textarea')).toBeFocused();
+    if (control === effort) await expect(effort).not.toHaveAttribute('data-severity');
+  }
+  await expect(mode).toHaveAttribute('data-permission-risk', 'warning');
+  await expect(permission).toHaveAttribute('data-permission-risk', 'critical');
+
+  await sendAgentPrompt(project, 'delay:2000|tool:Read|text:[Guide](./guide.md) and [`guide.md`](./guide.md)');
+  await expect(bar.locator('.agent-status-dot')).toHaveClass(/running/);
+  await capture(project, info, 'agent-latte-running', ['.agent-status-bar']);
+  await expect(bar.locator('.agent-status-dot')).toHaveClass(/idle/);
+  const tool = pane.locator('.fold-label', { hasText: 'Read' }).last();
+  const plain = pane.getByRole('link', { name: 'Guide', exact: true });
+  const code = pane.getByRole('link', { name: 'guide.md', exact: true });
+  await expect(plain).toBeVisible();
+  await withPanelThemes(project, async label => {
+    await project.mouse.move(0, 0);
+    await expectPanelContrast(bar.locator('.agent-status-dot'), label, 'glyph');
+    await expectPanelContrast(tool, `${label}: tool title`);
+    for (const [target, text] of [[model, model], [mode, mode], [permission, permission], [effort, effort], [plain, plain], [code, code.locator('code')]]) {
+      const name = await text.innerText();
+      await expectPanelContrast(text, `${label}: ${name}`);
+      await target.hover();
+      await expectPanelContrast(text, `${label} hover: ${name}`);
+      await project.mouse.move(0, 0);
+    }
+  });
+  await project.mouse.move(0, 0);
+  await capture(project, info, 'agent-latte-idle-links', ['.agent-status-bar', '.agent-markdown', '.fold-label']);
+  await code.hover();
+  await capture(project, info, 'agent-latte-code-link-hover', ['.agent-markdown a', '.agent-markdown code']);
+
+  const win = await app.browserWindow(project);
+  await win.evaluate(window => window.setContentSize(620, 720));
+  await expect.poll(async () => (await bar.boundingBox())!.width).toBeLessThan(450);
+  await expect.poll(() => bar.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(bar.locator('[data-status-separator]').first()).toBeVisible();
+  await permission.hover();
+  await capture(project, info, 'agent-latte-narrow-risk-hover', ['.agent-status-bar', '.agent-status-fields']);
+});
 
 async function capture(page: Page, info: TestInfo, scene: string, selectors: string[]) {
   const styles = await page.evaluate(selectors => {

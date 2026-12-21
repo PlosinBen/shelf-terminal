@@ -2,7 +2,7 @@ import { SettingsNumberField } from './SettingsNumberField';
 import React from 'react';
 import { AGENT_DISPLAY_KEYS, DEFAULT_AGENT_DISPLAY } from '@shared/types';
 import type { AgentDisplayMode, AppSettings } from '@shared/types';
-import { themes } from '../../themes';
+import { themes, type ShelfTheme } from '../../themes';
 import { FontSettings } from './FontSettings';
 
 interface Props {
@@ -10,7 +10,15 @@ interface Props {
   updateDraft: (partial: Partial<AppSettings>) => void;
 }
 
+function themeSwatch({ ui }: ShelfTheme): React.CSSProperties {
+  return {
+    '--theme-swatch-bg': ui.bg,
+    '--theme-swatch-accent': ui.accent,
+  } as React.CSSProperties;
+}
+
 export function AppearanceSettingsTab({ draft, updateDraft }: Props) {
+  const selectedTheme = themes.find(theme => theme.name === draft.themeName) ?? themes[0];
   return (
     <>
       <div className="settings-section-title">Theme &amp; Fonts</div>
@@ -18,12 +26,13 @@ export function AppearanceSettingsTab({ draft, updateDraft }: Props) {
         <label className="settings-label" htmlFor="settings-theme">Theme</label>
         <select
           id="settings-theme"
-          className="settings-select"
+          className="settings-select settings-theme-select"
+          style={themeSwatch(selectedTheme)}
           value={draft.themeName}
           onChange={(e) => updateDraft({ themeName: e.target.value })}
         >
           {themes.map((t) => (
-            <option key={t.name} value={t.name}>{t.label}</option>
+            <option key={t.name} value={t.name} style={themeSwatch(t)}>{t.label}</option>
           ))}
         </select>
       </div>

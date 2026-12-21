@@ -1110,7 +1110,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
         options: [
           { value: COPILOT_AGENT_MODE_ID, displayName: 'agent' },
           { value: COPILOT_PLAN_MODE_ID, displayName: 'plan' },
-          { value: COPILOT_AUTOPILOT_MODE_ID, displayName: 'autopilot' },
+          { value: COPILOT_AUTOPILOT_MODE_ID, displayName: 'autopilot', severity: 'warning' },
         ],
       },
       permission: {
@@ -1119,7 +1119,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
         currentValue: 'off',
         options: [
           { value: 'off', displayName: 'Off', description: 'Ask before protected tools' },
-          { value: 'on', displayName: 'On', description: 'Allow protected tools' },
+          { value: 'on', displayName: 'On', description: 'Allow protected tools', severity: 'critical' },
         ],
       },
     });

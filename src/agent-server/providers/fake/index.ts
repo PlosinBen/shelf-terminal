@@ -273,7 +273,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           options: [
             { value: 'agent', displayName: 'Agent' },
             { value: 'plan', displayName: 'Plan' },
-            { value: 'autopilot', displayName: 'Autopilot' },
+            { value: 'autopilot', displayName: 'Autopilot', severity: 'warning' },
           ],
         },
         permission: {
@@ -281,7 +281,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           currentValue: nativePermission,
           options: [
             { value: 'off', displayName: 'Off' },
-            { value: 'on', displayName: 'On' },
+            { value: 'on', displayName: 'On', severity: 'critical' },
           ],
         },
       },
@@ -289,6 +289,8 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
         { value: 'low', displayName: 'low' },
         { value: 'medium', displayName: 'medium' },
         { value: 'high', displayName: 'high' },
+        { value: 'xhigh', displayName: 'xhigh', severity: 'info' },
+        { value: 'max', displayName: 'max', severity: 'warning' },
       ],
       appSkillCommands: { available: true },
       slashCommands: [],

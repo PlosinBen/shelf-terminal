@@ -20,11 +20,12 @@ export async function withPanelThemes(page: Page, verify: (label: string) => Pro
   }
 }
 
-export async function expectPanelContrast(target: Locator, label: string, kind: 'text' | 'dot' | 'selection' | 'focus' = 'text') {
+export async function expectPanelContrast(target: Locator, label: string, kind: 'text' | 'glyph' | 'dot' | 'selection' | 'focus' = 'text') {
   const ratio = await target.evaluate((element, kind) => {
     const style = getComputedStyle(element);
     const foreground = {
       text: style.color,
+      glyph: style.color,
       dot: getComputedStyle(element, '::before').backgroundColor,
       selection: /^(?:rgba?|color)\([^)]+\)/.exec(style.boxShadow)?.[0],
       focus: style.outlineStyle === 'solid' ? style.outlineColor : undefined,

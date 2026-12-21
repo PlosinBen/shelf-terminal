@@ -185,7 +185,8 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && e.target instanceof Element && e.target.closest('.web-label-editor')) return;
+      if (e.key === 'Escape' && e.target instanceof Element &&
+          e.target.closest('.web-label-editor, .settings-theme-select:open')) return;
       if (!recordingAction && isSettingsCloseKey(e)) {
         e.preventDefault();
         e.stopPropagation();

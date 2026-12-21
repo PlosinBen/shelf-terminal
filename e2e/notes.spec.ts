@@ -73,7 +73,7 @@ shelfTest('Notes Preview styles Markdown tables and contains wide tables', async
   const panel = page.getByRole('complementary', { name: 'Notes' });
   await panel.getByPlaceholder('Title').fill('星灣博物館展覽');
   const editor = panel.getByRole('textbox', { name: 'Markdown body' });
-  const body = `# 星灣博物館展覽\n\n## 開幕前巡檢\n\n${markdownTable}\n\n${wideMarkdownTable}`;
+  const body = `# 星灣博物館展覽\n\n[巡檢說明](./review.md) · [\`review.md\`](./review.md)\n\n${markdownTable}\n\n${wideMarkdownTable}`;
   await editor.fill(body);
   await panel.getByRole('button', { name: 'Preview', exact: true }).click();
 
@@ -87,6 +87,25 @@ shelfTest('Notes Preview styles Markdown tables and contains wide tables', async
   await expect(panel).toHaveCSS('width', '558px');
   const tables = panel.locator('.notes-preview table');
   await expectMarkdownTableStyle(tables.first());
+  const preview = panel.locator('.notes-preview');
+  const links = [
+    preview.getByRole('link', { name: '巡檢說明' }),
+    preview.getByRole('link', { name: 'review.md' }),
+    tables.first().locator('th a'),
+  ];
+  await withPanelThemes(page, async label => {
+    for (const link of links) {
+      await page.mouse.move(0, 0);
+      const text = link.locator('code');
+      const visibleText = await text.count() ? text : link;
+      await expectPanelContrast(visibleText, label);
+      await link.hover();
+      await expectPanelContrast(visibleText, `${label} hover`);
+    }
+    if (label === 'Catppuccin Latte') {
+      await panel.screenshot({ path: testInfo.outputPath('notes-latte-links-hover.png') });
+    }
+  });
   await panel.screenshot({ path: testInfo.outputPath('notes-table-558px.png') });
 
   await separator.press('Home');

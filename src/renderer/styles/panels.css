@@ -136,10 +136,6 @@
   padding-left: calc(var(--space-4) + var(--space-2));
 }
 
-.notes-preview a {
-  color: var(--accent);
-}
-
 /* ── Agent Edit side-by-side diff ─────────────────────── */
 
 .agent-diff-hunk + .agent-diff-hunk {

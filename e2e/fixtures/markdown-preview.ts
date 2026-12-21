@@ -16,7 +16,7 @@ export const markdownPreview = [
 ].join('\n');
 
 export const markdownTable = [
-  '| 展區 | 目前準備 | 開幕前安排 |',
+  '| [展區](https://example.invalid/exhibits) | 目前準備 | 開幕前安排 |',
   '|---|---|---|',
   '| [Moon Garden 夜間花園](https://example.invalid/moon-garden) | 已完成植物標示與照明配置。導覽志工正在測試雨天動線與低照度場景。 | 邀請四組訪客依序走完展區，記錄入口等待時間以及雙語指標的閱讀情形，再調整傍晚場次安排。 |',
   '| [Paper Harbor 紙上港口](https://example.invalid/paper-harbor) | 工作坊已備妥紙張和摺疊範本。每張桌子會有示範作品與雙語說明，方便訪客自行操作。 | 使用 `harbor-kit@2.4.0` 清點材料，排練 Walk-in 與預約訪客同時到場時的分流方式，再確認各桌座位數。 |',

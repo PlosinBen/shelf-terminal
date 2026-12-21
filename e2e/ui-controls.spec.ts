@@ -1,7 +1,74 @@
 import type { Locator } from '@playwright/test';
-import { expect, selectTheme, test } from './helpers';
+import { expect, selectTheme, shelfModalPanel, stubLocalFonts, test } from './helpers';
+import { expectPanelContrast, withPanelThemes } from './fixtures/panel-contrast';
+import { themes } from '../src/renderer/themes';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+
+test('Theme preserves native selection and previews every palette in the draft', async ({ shelfApp: { page } }, info) => {
+  await stubLocalFonts(page);
+  await selectTheme(page, 'dracula');
+  const open = async () => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = await shelfModalPanel(page, '.settings-panel');
+    await settings.getByRole('tab', { name: 'Appearance', exact: true }).click();
+    return settings;
+  };
+  const settings = await open();
+  const select = settings.getByRole('combobox', { name: 'Theme' });
+  await expect(select).toHaveCSS('height', '34px');
+  const screenshot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const swatchStyle = (element: Locator) => element.evaluate(node => {
+    const style = getComputedStyle(node, '::before');
+    return [style.width, style.height, style.borderTopWidth, style.backgroundClip, style.backgroundRepeat,
+      style.getPropertyValue('--theme-swatch-bg'), style.getPropertyValue('--theme-swatch-accent')];
+  });
+  for (const theme of themes) {
+    const expected = ['22px', '16px', '1px', 'padding-box', 'no-repeat', theme.ui.bg, theme.ui.accent];
+    await select.selectOption(theme.name);
+    expect(await swatchStyle(select)).toEqual(expected);
+    const option = select.locator(`option[value="${theme.name}"]`);
+    expect(await swatchStyle(option)).toEqual(expected);
+  }
+
+  for (const name of ['dracula', 'catppuccin-latte']) {
+    await select.selectOption(name);
+    if (name === 'dracula') await screenshot('dracula-theme-closed');
+    await select.click();
+    await expect(page.locator('#settings-theme:open')).toHaveCount(1);
+    if (name === 'dracula') {
+      await withPanelThemes(page, async label => {
+        for (const theme of themes) {
+          await expectPanelContrast(select.getByRole('option', { name: theme.label, exact: true }), `${label} · ${theme.label}`);
+        }
+      });
+      await screenshot('dracula-theme-open');
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#settings-theme:open')).toHaveCount(0);
+    await expect(select).toHaveValue(name);
+  }
+
+  await select.press('Space');
+  await expect(page.locator('#settings-theme:open')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(select).not.toHaveValue('catppuccin-latte');
+  await expect(select).toBeFocused();
+  await settings.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const reopened = await open();
+  const saved = reopened.getByRole('combobox', { name: 'Theme' });
+  await expect(saved).toHaveValue('dracula');
+  await saved.click();
+  await saved.getByRole('option', { name: 'Catppuccin Latte', exact: true }).click();
+  await expect(saved).toHaveValue('catppuccin-latte');
+  await reopened.getByRole('button', { name: 'Save', exact: true }).click();
+  const latte = (await open()).getByRole('combobox', { name: 'Theme' });
+  await expect(latte).toHaveValue('catppuccin-latte');
+  await screenshot('latte-theme-closed');
+  await latte.click();
+  await screenshot('latte-theme-open');
+});
 
 function fieldStyle(field: Locator) {
   return field.evaluate(element => {

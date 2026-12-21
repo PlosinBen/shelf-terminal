@@ -176,7 +176,10 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       : authMethod, authRequired: !authenticated,
       permissionControl: { strategy: PERMISSION_CONTROL_STRATEGIES.NATIVE,
         ...(sessionState.modes ? { mode: { label: 'Mode', currentValue: sessionState.modes.currentModeId,
-          options: sessionState.modes.availableModes.map(m => ({ value: m.id, displayName: m.name })) } } : {}) } };
+          options: sessionState.modes.availableModes.map(m => ({
+            value: m.id, displayName: m.name,
+            ...(m.id === AUTO_MODE ? { severity: 'critical' as const } : {}),
+          })) } } : {}) } };
   }
   function captureSessionPreferences(caps: ProviderCapabilities) {
     intent = { ...intent,

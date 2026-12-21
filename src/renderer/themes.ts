@@ -437,6 +437,9 @@ export function buildThemeVars(theme: ShelfTheme): Record<string, string> {
     '--agent-error': semantic.error,
     '--agent-success': semantic.success,
     '--agent-warning': semantic.warning,
+    '--agent-permission-critical': theme.name === 'catppuccin-mocha' || theme.name === 'tokyo-night'
+      ? 'color-mix(in srgb, var(--agent-error) 78%, var(--text))'
+      : 'var(--agent-error)',
     '--agent-info': semantic.info,
     '--agent-fold-label': semantic.foldLabel,
     '--agent-user-bubble': `color-mix(in srgb, ${userBubbleTint} ${userBubbleOpacity}%, transparent)`,
