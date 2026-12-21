@@ -118,10 +118,10 @@ Agent composer、Notes、Skills Editor、Quick Note、Search Everywhere、Comman
 [PanelContent](../../src/renderer/components/PanelContent.tsx) 提供 Notes、Skills、Git、MCP、Backup 與 Autopilot 使用的內容元件。樣式由 [panel-content.css](../../src/renderer/styles/panel-content.css) 統一維護，優先使用 `--space-1` 到 `--space-4`。
 
 - `PanelEmptyState` 提供 14px 主文和次要文字色。
-- `PanelActionBar` 排列動作。原生 `PanelButton` 預設使用 Compact，提供 default（Ghost）、primary、secondary、danger、icon 樣式，接受原生按鈕屬性與 ref。表單底列指定 Standard。
-- `PanelFilterBar` 提供篩選列的間距與分隔線。呼叫端為 `PanelButton` 設定 `aria-pressed` 或 `aria-selected`，同時控制選取樣式。
+- `PanelActionBar` 排列動作。原生 `PanelButton` 預設使用 Compact，提供 default（Ghost）、primary、secondary、danger、icon、selection 樣式，接受原生按鈕屬性與 ref。表單底列指定 Standard。
+- `PanelFilterBar` 提供篩選列的間距與分隔線。Git、Notes、Backup 分頁與 Git／Backup 的 Unified／Split 使用 `selection`。選取時以 `--text` 和底部 2px 指示條呈現。Hover 疊加 `--surface-hover` 並保留指示條，選取鈕的鍵盤焦點環外移 1px，使兩個提示同時可見。Backup 預覽在 `--surface` 上使用 80% Accent 與 20% 正文色混合的指示條。Notes 已套用的篩選使用 `--surface` 和 `--text`。
 - `PanelList` 提供原生清單。每個 `li` 內的 `PanelListRow` 共用內距、hover 與焦點樣式，主標為 14px，副標和元資料為 12px。可操作的列用原生按鈕，有獨立動作時讓主按鈕與動作按鈕並列。
-- `StatusBadge` 提供 12px、等寬數字與 neutral、accent、warning、danger、success 語意色。
+- `StatusBadge` 使用 12px 正文色、等寬數字與次背景色。語意色呈現為 6px 色點。Git 短代碼使用 neutral 標籤。Backup 的 Modified 動作共用色點與文字，讓按鈕呈現自身的 hover 與焦點。
 
 使用 `className` 保留功能 selector 或套用領域佈局。空狀態、清單列與工具列的共用規則集中在原語樣式表。功能樣式表負責表單、編輯器、截斷與分區等領域需求。
 
@@ -131,7 +131,7 @@ Notes、Skills、Git commit 與 MCP server 內頁使用 [RightPanelDetail](../..
 
 ## Git diff
 
-Git diff overlay 的標頭和關閉鈕沿用 Remove Project 對話框的 `settings-header` 和 `settings-close`，關閉圖示使用共用 `CloseIcon`。Unified／Split 沿用 Git 面板 Changes／Commits 的分頁樣式。對話框外框、標頭與工具列分隔線及 Split 欄線使用 `--border`。鍵盤焦點沿用共用 `:focus-visible` 的內縮外框。Patch 保留等寬字型，metadata 行使用次要文字與次背景，未變更行的行號使用次要文字。新增與刪除行的行號使用各自的 diff 前景色，與同一行的內容一致。
+Git diff overlay 的標頭和關閉鈕沿用 Remove Project 對話框的 `settings-header` 和 `settings-close`，關閉圖示使用共用 `CloseIcon`。Unified／Split 沿用 Git 面板 Changes／Commits 的分頁樣式。對話框外框、標頭與工具列分隔線及 Split 欄線使用 `--border`。Patch 保留等寬字型，metadata 行使用次要文字與次背景，未變更行的行號使用次要文字。新增與刪除行的行號使用各自的 diff 前景色，與同一行的內容一致。
 
 ## 通用元件與無障礙慣例
 
@@ -148,6 +148,7 @@ New Worktree、Finish 及 Abandon 的表單由主視窗 React 控制器持有。
 - **語意互動元素**：可點擊項目一律使用 `<button>`（或完整鍵盤語意），禁止裸 `<div onClick>`；可拖曳調寬分隔線共用 `ResizeSeparator`（支援方向鍵調整）。
 - **鍵盤焦點與終端機**：按鈕、連結、核取方塊和分隔線共用 `:focus-visible`。表單容器標記 `tabFieldScope` 配合 `handleWorkspaceTab`（[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)）。工具列與狀態列維持 `tabIndex={-1}`，保留 xterm 的 Tab 輸入及既有工作區快捷鍵。
 - **滑鼠按鈕焦點**：[main.tsx](../../src/renderer/main.tsx) 取消一般按鈕在滑鼠主鍵按下時的原生焦點轉移，保留 click、鍵盤啟用和當前選取。可拖曳區域保留原生滑鼠事件。分頁列在拖曳結束或點擊已啟用的分頁時，若焦點仍在本次按下的分頁按鈕上，就還給原操作區。點擊其他分頁可觸發行內改名的失焦儲存。需要原生滑鼠焦點的按鈕可標記 `data-mouse-focus`。開啟對話框、切換工作區或進入編輯模式的元件明確轉移焦點。取消對話框時由 surface 還原開啟前的操作位置。關閉面板後的 Terminal 回焦只在焦點落到文件 body 時執行，保留接著開啟的鍵盤選單。
+- **Autopilot 展開列**的 Worker 名稱用正文色，移入時由整列底色及手形游標提示。工作 Note 入口使用 60% Accent 與 40% 正文色，移入改正文色並保留 ↗。這個入口跳過 Tab 與 Shift+Tab，沿用共用滑鼠焦點行為，點擊可開啟 Note。Accept 與 Send 使用正文色和中性細框，Reclaim 使用 Ghost，回報摘要使用次要文字。
 - **停用按鈕**：原生 `disabled` 與 `aria-disabled="true"` 的按鈕共用半透明與預設游標。動作的 hover／active 外觀限於可操作的按鈕，提示及鍵盤可見焦點仍依元件契約處理。使用 ARIA 的呼叫端負責阻止啟用。選項列維持其選單樣式及語意。
 - **Autopilot Tooltip**：滑鼠指向同面板動作時，該動作的提示優先，包含等待期間。已聚焦的控制項保留焦點與焦點樣式，移開滑鼠後恢復其鍵盤提示。
 - **右側面板**使用 `RightPanel` 外框與寬度／清理契約（見 `renderer-shell#1`–`#3`）。標題、精簡標頭動作與返回控制以 [Notes](../../src/renderer/components/NotesView.tsx) 和 [Skills](../../src/renderer/components/SkillsView.tsx) 為參考。分頁見 [NotesList](../../src/renderer/components/NotesList.tsx)，緊湊工具列動作、標題與次要資訊的層級及空狀態見 [Agent Board](../../src/renderer/components/AgentBoard.tsx)。使用上節的共用內容元件，在同一渲染環境核對同角色控制項的字級、顏色、背景、間距及選取狀態，驗收入口見 [Git RightPanel](../verification.md#git-rightpanel)。

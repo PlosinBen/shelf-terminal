@@ -9,6 +9,8 @@ export interface BackupPreviewState {
   error?: string;
 }
 
+const fileChangeTone = { added: 'success', modified: 'warning', removed: 'danger' } as const;
+
 export function BackupPreview({ direction, preview, close }: {
   direction: 'backup' | 'import'; preview: BackupPreviewState; close: () => void;
 }) {
@@ -26,8 +28,8 @@ export function BackupPreview({ direction, preview, close }: {
           <>
             <div className="backup-preview-controls">
               <span>{destination} before → {destination.toLowerCase()} after</span>
-              <PanelButton aria-pressed={!split} onClick={() => setSplit(false)}>Unified</PanelButton>
-              <PanelButton aria-pressed={split} onClick={() => setSplit(true)}>Split</PanelButton>
+              <PanelButton variant="selection" aria-pressed={!split} onClick={() => setSplit(false)}>Unified</PanelButton>
+              <PanelButton variant="selection" aria-pressed={split} onClick={() => setSplit(true)}>Split</PanelButton>
             </div>
             {preview.item.kind === 'skill' && preview.diff.files.some(file => file.change === 'removed') && (
               <p>Replacing this whole Skill removes the files marked Removed.</p>
@@ -37,7 +39,7 @@ export function BackupPreview({ direction, preview, close }: {
             <div className="backup-preview-scroll">
               {preview.diff.files.map(file => (
                 <section key={file.path}>
-                  <h4>{file.path} <StatusBadge tone={file.change === 'removed' ? 'danger' : 'accent'}>{file.change}</StatusBadge></h4>
+                  <h4>{file.path} <StatusBadge tone={fileChangeTone[file.change]}>{file.change}</StatusBadge></h4>
                   {file.executable && <p>{file.executable.after ? 'Executable permission added.' : 'Executable permission removed.'}</p>}
                   <DiffText file={file} split={split} />
                 </section>

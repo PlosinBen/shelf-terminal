@@ -13,7 +13,7 @@ export function PanelActionBar({ className, ...props }: ComponentPropsWithoutRef
 }
 
 export function PanelButton({ className, variant = 'default', size = 'compact', type = 'button', ...props }: ComponentPropsWithRef<'button'> & {
-  variant?: 'default' | 'primary' | 'secondary' | 'danger' | 'icon';
+  variant?: 'default' | 'primary' | 'secondary' | 'danger' | 'icon' | 'selection';
   size?: 'standard' | 'compact';
 }) {
   return <button className={classes('panel-button', className)} data-variant={variant} data-size={size} type={type} {...props} />;

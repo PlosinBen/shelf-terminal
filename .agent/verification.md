@@ -9,6 +9,8 @@ title: Shelf — 驗證能力與執行入口
 
 ## 共用表單控制項
 
+Git、Notes、Backup 與 Autopilot 的 Electron spec 以 `buildThemeVars` 依序套用內建八個色票，在實際元件量測文字、選取指示條、焦點環及狀態色點。量測會疊合各層 CSS 底色並使用真實 hover 與鍵盤焦點。停用控制項核對 disabled、透明度及游標。Autopilot 核對工作區原有的 Tab 處理，再於測試中讓 Chromium 原生 Tab／Shift+Tab 核對工作 Note 的順序，另驗證滑鼠保焦與開啟。Playwright 保存 Dracula 展開列及 Worker／Note hover，以及 Latte 的選取與焦點同時可見的 Backup diff 畫面。
+
 `e2e/worktree-manual-create.spec.ts` 停止最後一個 Autopilot worker 後，從 Close Autopilot 保留的焦點驗證權限與 Pause 的滑鼠提示。案例比對實際可見的 Tooltip 清單，涵蓋同列切換、等待停用、回到鍵盤提示與原 Agent 輸入，並保存 Electron 截圖。
 
 `e2e/features.spec.ts` 從分頁標題進行原生滑鼠拖曳，核對順序、活躍分頁、終端機內容、焦點與行內改名。 `e2e/link-open-intent.spec.ts` 和 `e2e/worktree-manual-create.spec.ts` 核對分頁上限、等待開啟文件及等待 Autopilot 操作的停用按鈕，包含游標、hover、按壓與可用提示。

@@ -740,16 +740,6 @@
   padding-block: 0;
 }
 
-.backup-panel-tab {
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-}
-
-.backup-panel-tab[aria-selected="true"] {
-  background: transparent;
-  border-bottom-color: var(--accent);
-}
-
 .backup-panel-body,
 .backup-config-form,
 .backup-config-summary,
@@ -900,28 +890,19 @@
 }
 
 .backup-modified {
-  display: inline-flex;
-  align-items: center;
   flex: none;
-  gap: var(--space-1);
   min-height: 23px;
-  white-space: nowrap;
-  color: var(--agent-warning);
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
-  background: color-mix(in srgb, var(--agent-warning) 8%, transparent);
-  padding: 0 var(--space-1);
-  cursor: pointer;
-  font-size: var(--text-sm);
+  padding: 0;
 }
 
-.backup-modified:enabled:is(:hover, :focus-visible) {
-  background: color-mix(in srgb, var(--agent-warning) 16%, transparent);
+.backup-modified .panel-status-badge {
+  background: transparent;
 }
 
-.backup-modified:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+.backup-modified:enabled:hover {
+  background: var(--surface-hover);
 }
 
 .backup-row-unknown,
@@ -951,6 +932,7 @@
 .backup-status-err { color: var(--agent-error); }
 
 .backup-preview {
+  --selection-indicator: color-mix(in srgb, var(--accent) 80%, var(--text));
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -1525,16 +1507,10 @@ button.git-line-number:hover {
   anchor-name: --notes-filter;
 }
 
-.notes-filters .notes-filter-tab[aria-pressed="true"] {
-  background: transparent;
-  border-radius: 0;
-  border-bottom-color: var(--accent);
-}
-
 .notes-filter-trigger[data-applied="true"],
 .notes-applied-filters .panel-button {
   background: var(--surface);
-  color: var(--accent);
+  color: var(--text);
 }
 
 .notes-filter-popover {

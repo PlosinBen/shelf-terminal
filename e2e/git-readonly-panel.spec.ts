@@ -1,4 +1,5 @@
 import { captureRightPanelDetail } from './fixtures/right-panel-detail';
+import { expectPanelContrast, withPanelThemes } from './fixtures/panel-contrast';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -103,6 +104,9 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
       await expect(panel.locator('.git-file-name').first()).toHaveCSS('font-size', '14px');
       await expect(panel.locator('.git-file-status').first()).toHaveCSS('font-size', '12px');
       await expect(panel.getByRole('button', { name: 'Changes' })).toHaveCSS('font-size', '14px');
+      const selected = panel.getByRole('button', { name: 'Changes' });
+      await expectPanelContrast(selected, theme + ' selected Changes');
+      await expect(selected).toHaveCSS('box-shadow', /inset/);
     }, 'git-changes');
     await git.getByRole('button', { name: 'Commits' }).click();
     await expect(git.locator('.git-commit-subject').first()).toHaveCSS('font-size', '14px');
@@ -385,6 +389,16 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
   const tracked = panel.getByRole('button', { name: 'tracked.txt M', exact: true });
   await expect(tracked).toHaveCount(2);
   const changes = panel.getByRole('button', { name: 'Changes' });
+  await withPanelThemes(page, async label => {
+    await changes.hover();
+    await expectPanelContrast(changes, label + ' hovered Changes');
+    await expectPanelContrast(changes, label + ' hovered Changes', 'selection');
+    await tracked.first().hover();
+    const fileStatus = tracked.first().locator('.git-file-status');
+    await expectPanelContrast(fileStatus, label + ' hovered file status');
+    expect(await fileStatus.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none');
+  });
+  await page.mouse.move(1, 1);
   const filterStyle = await changes.evaluate(el => {
     const { backgroundColor, borderColor, color, fontSize, padding } = getComputedStyle(el);
     return { backgroundColor, borderColor, color, fontSize, padding };
@@ -425,7 +439,12 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
   await expect(split).toHaveAttribute('aria-pressed', 'true');
   await expect(split).toHaveCSS('outline-style', 'solid');
   await expect(split).toHaveCSS('outline-width', '2px');
-  await expect(split).toHaveCSS('outline-offset', '-2px');
+  await expect(split).toHaveCSS('outline-offset', '1px');
+  await withPanelThemes(page, async label => {
+    await expectPanelContrast(split, label + ' focused Git Split');
+    await expectPanelContrast(split, label + ' focused Git Split', 'selection');
+    await expectPanelContrast(split, label + ' focused Git Split', 'focus');
+  });
   await expect(dialog.locator('.git-diff-pair .git-diff-delete')).toHaveCSS('border-right', `1px solid ${dividerColor}`);
   await expect(dialog.locator('.git-diff-delete code')).toHaveText('baseline');
   await dialog.screenshot({ path: testInfo.outputPath('git-diff-split.png'), animations: 'disabled' });

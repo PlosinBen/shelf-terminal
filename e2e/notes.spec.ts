@@ -1,5 +1,6 @@
 import { NOTE_ASSIGNMENT } from '../src/shared/note-assignment';
 import { captureRightPanelDetail } from './fixtures/right-panel-detail';
+import { expectPanelContrast, withPanelThemes } from './fixtures/panel-contrast';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { closeTestApp, connectToProject, openAgentFromProject, selectTheme, test as shelfTest } from './helpers';
 import { launchElectron } from './launch-electron';
@@ -366,6 +367,17 @@ test.describe('Notes panel', () => {
     const clearType = panel.getByRole('button', { name: 'Clear type filter' });
     await expect(clearType).toHaveText('Feedback');
     await expect(panel.locator('.notes-project-row .notes-list-title')).toHaveText(['Gallery audio guide translation']);
+    const selected = panel.getByRole('button', { pressed: true }).and(panel.locator('.notes-filter-tab'));
+    await withPanelThemes(page, async label => {
+      await selected.hover();
+      await expectPanelContrast(selected, label + ' hovered Notes tab');
+      await expectPanelContrast(selected, label + ' hovered Notes tab', 'selection');
+      await page.mouse.move(1, 1);
+      await expectPanelContrast(trigger, label + ' applied filter trigger');
+      await expectPanelContrast(clearType, label + ' applied type filter');
+      await clearType.hover();
+      await expectPanelContrast(clearType, label + ' hovered type filter');
+    });
     await page.mouse.move(1, 1);
     await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-c2-280-filtered.png') });
     await clearType.click();
