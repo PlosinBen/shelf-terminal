@@ -69,11 +69,13 @@ Co-Authored-By: <model name> <noreply@anthropic.com>
 
 ## Versioning
 
-使用語意化版本（Semantic Versioning）：`MAJOR.MINOR.PATCH`
+Shelf 採用 `MAJOR.MINOR.PATCH`。依升級對使用者及已承諾穩定的公開介面的影響選擇版號，同一版有多種變更時取最高層級。
 
-- **MAJOR** — 不相容的 API / 行為變更
-- **MINOR** — 新增功能（向下相容）
-- **PATCH** — bug fix、UI 微調（向下相容）
+- **MAJOR** — 既有資料無法沿用、核心設定必須手動轉換、核心操作流程有重大不相容變更、移除受支援的平台，或破壞已承諾穩定的公開介面。
+- **MINOR** — 新增功能、重整 UI、可自動遷移並保留既有資料的格式變更，以及下述 MCP 工具調整。
+- **PATCH** — 相容的錯誤修正與 UI 微調。
+
+Shelf 的 MCP 工具預設供 Agent 在呼叫前探索。Agent 可讀取當前的工具清單、說明與參數結構，因此工具增刪、改名或參數調整通常列為 MINOR。若同時符合 MAJOR 條件，仍按 MAJOR 處理。移除舊用法時，在發版說明列出受影響的工具與替代方式，方便使用固定參數的 Skill 或腳本更新。
 
 ## Important
 
