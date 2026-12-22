@@ -26,13 +26,13 @@ title: Upstream Watch
 
 ### 2026-12-22 發版回檢
 
-本機候選 `73e823e4` 與 v3.2.0 的 lockfile 僅有專案版號差異。以下為本輪上游與採用情況。先前的實機證據保留原日期，本輪未使用已登入的 provider 帳戶重測。
+以本機 `73e823e4` 為升級前基準，當時與 v3.2.0 的 lockfile 僅有專案版號差異。本次只升級 Electron。先前的實機證據保留原日期，本輪未使用已登入的 provider 帳戶重測。
 
 - **Antigravity**　Shelf 固定 1.5.30，[上游正式版](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.6.1) 已到 1.6.1。#1530 已有修正，詳見下方。#888、#1472、#1793、#1968、#2060、#1781、#1897 仍開啟。1.5.30 的權限修正仍需在 Shelf 驗收。未找到能單獨涵蓋兩條管理指令、建立 session 前查詢模型、或指定 Skill 來源的精確 tracker。
 - **Copilot**　Shelf 使用 CLI 1.0.114、SDK 2.0.1。已查到 [CLI 1.0.129](https://github.com/github/copilot-cli/releases/tag/v1.0.129) 和 SDK 2.0.16。#4363 仍開啟，#4233、#3889、#4743、#4555 已關閉。尚未取得足夠的 Shelf 驗證來解除 stdio 與完成判定的限制。未找到精確對應 ACP `/mcp show` 工具清單或 macOS 原生模組載入問題的 tracker。
 - **Codex**　Shelf 使用 0.177.4。#38638、#58883、#16028、#32188 仍開啟。[0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0) 提到暫時性 HTTP 啟動失敗後恢復 MCP 工具，未能確認清單顯示、首次 WS retry 通知或背景程序歸屬問題已解決。未找到同時涵蓋背景轉換通知與終止原因的精確 tracker。
 - **xterm 與打包**　#5759 已合併，npm 的 `@xterm/xterm` stable 和 Shelf 均為 6.0.0，未重測 Windows IME。electron-builder 的 npm latest 仍為 26.18.0，v26 的 26.18.1 早於 #10606 合併，維持預建唯一 draft 的流程。未觸發發布。
-- **Electron**　依[官方三個穩定主版本政策](https://www.electronjs.org/docs/latest/tutorial/electron-timelines)與[發行清單](https://releases.electronjs.org/releases.json)，43、44、45 受支援。[44.13.0 到 44.13.3](https://github.com/electron/electron/compare/v44.13.0...v44.13.3) 有 FFmpeg、Chromium、V8 回補。此次檢查的版本仍是 44.13.0。若換版，需重查 headers、原生模組、打包和測試。
+- **Electron**　依[官方三個穩定主版本政策](https://www.electronjs.org/docs/latest/tutorial/electron-timelines)與[發行清單](https://releases.electronjs.org/releases.json)，43、44、45 受支援。[44.13.0 到 44.13.3](https://github.com/electron/electron/compare/v44.13.0...v44.13.3) 有 FFmpeg、Chromium、V8 回補。Shelf 已從 44.13.0 升到 44.13.3。建置輸入與驗證結果見下方 node-gyp 追蹤。
 
 2026-11-25 的 Copilot 實測使用 macOS 14.1.1 arm64、CLI 1.0.114、既有 packaged app 的登入環境與獨立測試 session；不是透過 Shelf UI 執行。既有 Shelf mock unit 105 項與 fake-provider completion E2E 2 項通過，只證明現有保護；不證明移除保護後仍正確。結果摘要保留於各條，原始本機紀錄位於 `/tmp/shelf-upstream-probe-20261125/`，屬暫存佐證，其他機器或清理後須按各條情境重測。
 
@@ -101,6 +101,8 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
   - **下版回檢**。#1339 仍開啟，`@electron/rebuild@4.2.1` 仍要求 `node-gyp ^12.2.0`。待上游支援使用 tar 8 的 node-gyp，再移除 override，重驗冷快取安裝、打包和 audit。下版若仍需例外，須重新核准。
   - **候選 73e823e4，2026-12-22，尚未核准例外**。v3.2.0 與候選同日 audit 均為 6 high、3 moderate、0 critical，排除 dev 後均為 0。high 涵蓋 tar、node-gyp 及下方 plist 路徑共六個套件。兩版 `@electron/rebuild@4.2.0 → node-gyp@12.4.0 → tar@7.5.24` 相同。#1339 仍開啟，4.2.1 仍要求 node-gyp 12。npm audit 的 22 筆 tar 公告相同。比對 [node-tar 公告](https://github.com/isaacs/node-tar/security/advisories)，7.5.24 適用前述 35 筆及 [GHSA-276f-qhr9-5cp8](https://github.com/isaacs/node-tar/security/advisories/GHSA-276f-qhr9-5cp8)，共 36 筆。
   - **建置與產物**　[CI](../.github/workflows/build.yml) 以 tag 觸發，Node 從 22.24.0 改成 24.24.0。postinstall 及官方 HTTPS headers 來源不變。重取 44.13.0 headers，SHA-256 與上述官方值相同，7 個目錄、124 個一般檔案，無連結或越界路徑，逐檔與本機快取一致。node-gyp 在比對 checksum 前串流解壓，仍依賴下載來源與 runner。本機 macOS arm64 未簽章 pack 成功，已核對 app.asar 和 Resources 的 node-pty、agent-server 及建置工具路徑，未見上述建置鏈。未測 Windows、Linux 成品。上次例外只適用 v3.2.0。
+  - **Electron 44.13.3 複驗，2026-12-22**　macOS arm64 以 Node 24.24.0 執行 `npm ci`，在沒有該版 headers 快取的環境重建 node-pty。[headers 封包](https://www.electronjs.org/headers/v44.13.3/node-v44.13.3-headers.tar.gz) 的 SHA-256 `8d0a82c9e0deb2a4b4f8b5ba85e55bf0b067623440464cab392059e3aa3828dd` 符合[官方清單](https://www.electronjs.org/headers/v44.13.3/SHASUMS256.txt)。封包有 7 個目錄、124 個一般檔案，無連結或越界路徑，與安裝後快取逐檔一致。未簽章 App 的 Electron Framework 與測試版本逐位元相同，含 node-pty、agent-server，未見上述建置工具或 plist。未測 Windows、Linux 成品。
+  - **升級後風險**　與 v3.2.0、升級前基準相比，audit 公告、受影響套件及安裝路徑相同。建置依賴仍有 6 high、3 moderate，正式依賴為 0。CI 仍須信任串流解壓的來源和 runner。延後發版也會延後上述 Electron 回補。本輪 tar 和 plist 均未核准例外。
 - [plist GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp) · [electron-builder #10804](https://github.com/electron-userland/electron-builder/issues/10804) · [PR #10800](https://github.com/electron-userland/electron-builder/pull/10800) — 2026-12-22 兩票仍開啟。v3.2.0 與候選 `73e823e4` 均由 app-builder-lib 26.15.3 直接與經 @electron/osx-sign、@electron/universal 引入 plist 3.1.0，四個套件列為 high。26.18.1 仍指定 3.1.0。
   - **適用性**　公告列出 <5.0.1，觸發點在二進位 `parseBinary`。依 lockfile 完整性值核對 npm 3.1.0 封包，入口及 lib 檔與安裝內容相同，只提供 XML 解析和建構，無該函式。macOS 工具讀取 plist／entitlements，本機 App 產物未見該套件。audit 仍列 high，尚無本版例外。待上游修訂適用範圍或整條相依鏈有相容修補後重跑 audit 及打包，再移除追蹤。
 - [electron-builder #10683](https://github.com/electron-userland/electron-builder/issues/10683) · [v26 PR #10700](https://github.com/electron-userland/electron-builder/pull/10700) — minimatch 開發相依仍有 [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) 及 [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4)。待相容修補後核對整條鏈，重跑 audit、typecheck、相關 unit 及受影響平台打包。[→ context/build-packaging#9](context/build-packaging.md)
